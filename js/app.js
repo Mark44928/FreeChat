@@ -565,10 +565,11 @@ function applyLite(on) {
 // ---------- sidebar ----------
 function setSidebar(open) {
   document.documentElement.setAttribute("data-sidebar", open ? "open" : "closed");
-  localStorage.setItem(LS.sidebar, open ? "open" : "closed");
-  const scrim = $("#scrim");
   const mobile = window.matchMedia("(max-width: 839px)").matches;
-  if (scrim) scrim.classList.toggle("show", !!open && mobile);
+  // The stored preference is a desktop rail preference; a phone toggle must
+  // not hide the rail later on a wide screen.
+  if (!mobile) localStorage.setItem(LS.sidebar, open ? "open" : "closed");
+  $("#scrim")?.classList.toggle("show", !!open && mobile);
 }
 function toggleSidebar() {
   const open = document.documentElement.getAttribute("data-sidebar") !== "open";
