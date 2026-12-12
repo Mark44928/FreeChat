@@ -712,12 +712,10 @@ function wire() {
   window.addEventListener("resize", () => {
     const mobile = window.matchMedia("(max-width: 839px)").matches;
     if (!mobile) {
-      // Phones always start with the drawer closed (a stored "open" is a desktop
-  // preference and would cover the whole screen on a phone).
-  const storedSidebar = localStorage.getItem(LS.sidebar);
-  const isMobile = window.matchMedia("(max-width: 839px)").matches;
-  const startOpen = isMobile ? false : storedSidebar !== "closed";
-  setSidebar(startOpen);
+      document.documentElement.setAttribute(
+        "data-sidebar",
+        localStorage.getItem(LS.sidebar) || "open"
+      );
     }
     $("#scrim")?.classList.toggle(
       "show",
@@ -729,7 +727,11 @@ function wire() {
 async function boot() {
   applyTheme(localStorage.getItem(LS.theme) || "default");
   applyLite(localStorage.getItem(LS.lite) === "1");
-  document.documentElement.setAttribute("data-sidebar", localStorage.getItem(LS.sidebar) || "open");
+  // Phones always start with the drawer closed; a stored "open" is a desktop
+  // preference and would cover the whole screen on a phone.
+  const storedSidebar = localStorage.getItem(LS.sidebar);
+  const isMobile = window.matchMedia("(max-width: 839px)").matches;
+  setSidebar(isMobile ? false : storedSidebar !== "closed");
   $("#custom-instr").value = state.custom;
   wire();
   current = activeChat();
