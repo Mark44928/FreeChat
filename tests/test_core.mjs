@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import * as core from "../js/core.js";
+import { toWire, explainError } from "../js/chat.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 let passed = 0;
@@ -92,6 +93,19 @@ const appThemes = new Set(
 const themeMismatch = [...selectThemes].filter((t) => !cssThemes.has(t));
 check(`theme select (${selectThemes.size}) all have CSS`, themeMismatch.length === 0, themeMismatch.join(","));
 check(`app THEMES (${appThemes.size}) matches select`, [...appThemes].every((t) => selectThemes.has(t)));
+
+// ---------- tool-call passthrough (regression: tools re-called forever) ----------
+const wireIn = [
+  { role: "assistant", content: null, tool_calls: [{ id: "c1", type: "function", function: { name: "get_weather", arguments: "{}" } }] },
+  { role: "tool", tool_call_id: "c1", content: '{"ok":true}' },
+];
+const wireOut = toWire(wireIn);
+check("toWire keeps tool_calls", Array.isArray(wireOut[0].tool_calls) && wireOut[0].tool_calls[0].id === "c1");
+check("toWire keeps tool_call_id", wireOut[1].tool_call_id === "c1");
+check("toWire copies (no shared object)", wireOut[0] !== wireIn[0]);
+
+check("429 error text is actionable", explainError(429, "rate", "").includes("Rate-limited"));
+check("context error mentions context", explainError(400, "context", "").includes("context"));
 
 // ---------- stylesheet actually linked ----------
 check("index links css/styles.css", /<link[^>]+href="css\/styles\.css"/.test(html));

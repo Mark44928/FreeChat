@@ -57,6 +57,12 @@ export function buildMessages(history, files) {
   return msgs;
 }
 
+// Keep full message objects: assistant turns carrying tool_calls and tool
+// results must survive round-trips or the model re-calls the tool forever.
+export function toWire(messages) {
+  return messages.map((m) => ({ ...m }));
+}
+
 export async function streamChat(opts) {
   const {
     gateway,
@@ -75,7 +81,7 @@ export async function streamChat(opts) {
   for (let round = 0; round < 4; round++) {
     const body = {
       model,
-      messages: messages.map((m) => ({ role: m.role, content: m.content })),
+      messages: toWire(messages),
       stream: true,
       max_tokens: 2048,
     };
@@ -96,10 +102,13 @@ export async function streamChat(opts) {
         });
       } catch (err) {
         if (err.name === "AbortError") throw err;
-        throw new ChatError(
-          "Network blocked or offline. If this is BlockRun, your browser may be blocking it (no CORS); switch to Kilo.",
-          { kind: "network" }
-        );
+        const hint =
+          gateway.browserOk === false
+            ? "This gateway sends no CORS headers, so browsers usually block it — switch to a Kilo model."
+            : "Check your connection and try again.";
+        throw new ChatError("Network error talking to " + gateway.name + ". " + hint, {
+          kind: "network",
+        });
       }
       if (res.ok) break;
       const text = await res.text().catch(() => "");
