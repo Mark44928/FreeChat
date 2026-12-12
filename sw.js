@@ -1,5 +1,7 @@
-// KeylessChat service worker: app shell cached, network-first for CDN/modules.
-const VERSION = "keylesschat-v1";
+// KeylessChat service worker.
+// Code (JS/CSS/HTML) is network-first so deployments take effect immediately;
+// the cache is the offline fallback. Media/icons stay cache-first.
+const VERSION = "keylesschat-v2";
 const SHELL = [
   "./",
   "./index.html",
@@ -16,7 +18,10 @@ const SHELL = [
 
 self.addEventListener("install", (e) => {
   e.waitUntil(
-    caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())
+    caches
+      .open(VERSION)
+      .then((c) => c.addAll(SHELL))
+      .then(() => self.skipWaiting())
   );
 });
 
@@ -34,35 +39,34 @@ self.addEventListener("fetch", (e) => {
   if (req.method !== "GET") return;
   const url = new URL(req.url);
 
-  // Never cache model/gateway API traffic.
-  if (/ai-gateway\.kilo\.ai|blockrun\.ai|open-meteo\.com|geocoding-api\.open-meteo\.com/.test(url.host)) {
-    return; // let the network handle it
-  }
-
-  // Same-origin app shell: cache-first, refresh in background.
-  if (url.origin === self.location.origin) {
-    e.respondWith(
-      caches.match(req).then((hit) => {
-        const net = fetch(req)
-          .then((res) => {
-            if (res.ok) caches.open(VERSION).then((c) => c.put(req, res.clone()));
-            return res;
-          })
-          .catch(() => hit);
-        return hit || net;
-      })
-    );
+  // Never cache model/gateway/tool traffic.
+  if (/ai-gateway\.kilo\.ai|blockrun\.ai|open-meteo\.com|geocoding-api\.open-meteo\.com|jsdelivr\.net/.test(url.host)) {
     return;
   }
 
-  // Cross-origin (CDN modules, highlight.js): network-first, fall back to cache.
+  const isCode = /\.(js|css|html|webmanifest)$/.test(url.pathname) || url.pathname.endsWith("/");
+
+  // Network-first for code and documents, cache-first for static assets.
   e.respondWith(
-    fetch(req)
-      .then((res) => {
-        const copy = res.clone();
-        caches.open(VERSION).then((c) => c.put(req, copy)).catch(() => {});
+    (async () => {
+      const cache = await caches.open(VERSION);
+      if (!isCode) {
+        const hit = await cache.match(req);
+        if (hit) return hit;
+      }
+      try {
+        const res = await fetch(req);
+        if (res && res.ok) cache.put(req, res.clone()).catch(() => {});
         return res;
-      })
-      .catch(() => caches.match(req))
+      } catch {
+        const hit = await cache.match(req);
+        if (hit) return hit;
+        if (req.mode === "navigate") {
+          const offline = await cache.match("./offline.html");
+          if (offline) return offline;
+        }
+        throw new Error("offline and not cached");
+      }
+    })()
   );
 });

@@ -22,6 +22,8 @@ Static, dependency-free browser AI chat. Four ES modules + one stylesheet + one 
 - **Context meter** estimates tokens at ~4 chars/token; warns at 80%, "full" at 95%. Keep the banner honest (it says answers may be cut).
 - **Mobile-first.** Test at 360px: sidebar is a drawer under 840px, tapping the scrim closes it. Don't add desktop-only controls.
 - **Lite mode** must strip animation/blur/shadow and keep the app usable on weak devices.
+- **The worker caches code.** `sw.js` is network-first for JS/CSS/HTML so deploys apply; cache-first for static assets. Bump `VERSION` when the shell changes, or returning visitors keep stale modules.
+- **Phones never boot with the sidebar open** (a stored desktop preference must not cover a phone screen).
 - **`make check` is the gate**: `node --check` on every JS file, manifest/sitemap parse, and `tests/test_core.mjs` (including the HTML↔JS id contract and theme sync).
 
 ## Error taxonomy (js/chat.js)
