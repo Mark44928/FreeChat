@@ -566,6 +566,9 @@ function applyLite(on) {
 function setSidebar(open) {
   document.documentElement.setAttribute("data-sidebar", open ? "open" : "closed");
   localStorage.setItem(LS.sidebar, open ? "open" : "closed");
+  const scrim = $("#scrim");
+  const mobile = window.matchMedia("(max-width: 839px)").matches;
+  if (scrim) scrim.classList.toggle("show", !!open && mobile);
 }
 function toggleSidebar() {
   const open = document.documentElement.getAttribute("data-sidebar") !== "open";
@@ -614,6 +617,7 @@ function wire() {
   wireCopyButtons($("#messages"));
   $("#sidebar-toggle").addEventListener("click", toggleSidebar);
   $("#scrim").addEventListener("click", () => setSidebar(false));
+  $("#sidebar-close").addEventListener("click", () => setSidebar(false));
   $("#new-chat").addEventListener("click", () => {
     current = newChat();
     renderChatList();
@@ -706,9 +710,17 @@ function wire() {
     }
   });
   window.addEventListener("resize", () => {
-    if (!window.matchMedia("(max-width: 839px)").matches) {
-      document.documentElement.setAttribute("data-sidebar", localStorage.getItem(LS.sidebar) || "open");
+    const mobile = window.matchMedia("(max-width: 839px)").matches;
+    if (!mobile) {
+      const storedSidebar = localStorage.getItem(LS.sidebar);
+  const isMobile = window.matchMedia("(max-width: 839px)").matches;
+  const startOpen = storedSidebar ? storedSidebar === "open" : !isMobile;
+  setSidebar(startOpen);
     }
+    $("#scrim")?.classList.toggle(
+      "show",
+      mobile && document.documentElement.getAttribute("data-sidebar") === "open"
+    );
   });
 }
 
