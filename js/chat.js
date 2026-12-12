@@ -144,7 +144,13 @@ export async function streamChat(opts) {
       const text = msg.content || "";
       if (text) onToken(text);
       const merged = [carried, text].filter(Boolean).join("\n\n");
-      return { text: merged || lastToolResult, model: data.model || model };
+      const finalText = merged || lastToolResult;
+      if (finalText && finalText.trim()) {
+        return { text: finalText, model: data.model || model };
+      }
+      throw new ChatError("This model returned an empty reply. Trying another free model…", {
+        kind: "empty",
+      });
     }
 
     const reader = res.body.getReader();
@@ -205,7 +211,16 @@ export async function streamChat(opts) {
       }
     }
     if (text) carried = carried ? carried + "\n\n" + text : text;
-    return { text: text || carried || lastToolResult, model: answeredModel };
+    const finalText = text || carried || lastToolResult;
+    if (finalText && finalText.trim()) {
+      return { text: finalText, model: answeredModel };
+    }
+    // Reasoning-only replies (common on router models) land here with no
+    // content and no tool calls. Signal it so the caller can try another model.
+    throw new ChatError(
+      "This model returned an empty reply (it spent the budget thinking). Trying another free model…",
+      { kind: "empty" }
+    );
   }
   throw new ChatError("Tool loop exceeded 4 rounds. Try a more specific question.", { kind: "tools" });
 }

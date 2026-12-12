@@ -321,26 +321,57 @@ async function send(text) {
   ];
 
   try {
-    const out = await streamChat({
-      gateway,
-      model: state.model,
-      messages: reqMessages,
-      effort: state.effort,
-      signal: state.abort.signal,
-      onToken: (tok) => {
-        assistant.content += tok;
-        if (bubble) bubble.innerHTML = renderMarkdown(assistant.content);
-        if (liveStatus.isConnected || liveStatus.parentNode) liveStatus.textContent = "";
-        scrollToBottom();
-      },
-      onTool: (name, args) => {
-        liveStatus.textContent = `using ${name}…`;
-      },
-    });
-    assistant.content = out.text || assistant.content;
-    if (out.model && out.model !== state.model) {
-      current.servedBy = out.model;
+    // Try the chosen model, then fall back to other free models when a reply
+    // comes back empty (router/reasoning-only models) or the gateway hiccups.
+    const tried = [];
+    const fallbackable = new Set(["empty", "server", "rate", "model", "network"]);
+    let out = null;
+    let lastErr = null;
+    const order = [
+      state.model,
+      ...state.models[state.gateway]
+        .filter((m) => m.id !== state.model)
+        .map((m) => m.id),
+    ].slice(0, 4);
+
+    for (const modelId of order) {
+      if (state.abort.signal.aborted) break;
+      tried.push(modelId);
+      assistant.content = "";
+      if (bubble) bubble.innerHTML = "";
+      try {
+        out = await streamChat({
+          gateway,
+          model: modelId,
+          messages: reqMessages,
+          effort: state.effort,
+          signal: state.abort.signal,
+          onToken: (tok) => {
+            assistant.content += tok;
+            if (bubble) bubble.innerHTML = renderMarkdown(assistant.content);
+            liveStatus.textContent = "";
+            scrollToBottom();
+          },
+          onTool: (name) => {
+            liveStatus.textContent = `using ${name}…`;
+          },
+        });
+        if (out.model && out.model !== modelId) current.servedBy = out.model;
+        if (modelId !== state.model) {
+          toast(`"${state.model}" gave an empty reply — answered with ${modelId}.`, "info", 5000);
+        }
+        break;
+      } catch (err) {
+        lastErr = err;
+        if (err.name === "AbortError") throw err;
+        const kind = err.kind || "http";
+        if (!fallbackable.has(kind) || tried.length >= order.length) throw err;
+        liveStatus.textContent = `trying another model…`;
+      }
     }
+    if (!out) throw lastErr || new ChatError("No free model replied.", { kind: "model" });
+
+    assistant.content = out.text || assistant.content;
     liveStatus.remove();
     saveChats();
     renderChat();
