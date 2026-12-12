@@ -1,0 +1,14 @@
+{
+  "name": "KeylessChat",
+  "short_name": "KeylessChat",
+  "description": "Free AI chat with no login: Kilo and BlockRun free models, files, weather and web tools, themes.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0b0d12",
+  "theme_color": "#0b0d12",
+  "icons": [
+    { "src": "assets/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "assets/favicon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

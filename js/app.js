@@ -1,0 +1,707 @@
+// App shell: sidebar, chat list, composer, model picker, settings, themes, lite mode.
+import * as core from "./core.js";
+import { renderMarkdown, wireCopyButtons } from "./markdown.js";
+import { streamChat, ChatError, buildMessages } from "./chat.js";
+
+const $ = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+
+const LS = {
+  theme: "kc-theme",
+  lite: "kc-lite",
+  gate: "kc-gateway",
+  model: "kc-model",
+  effort: "kc-effort",
+  sidebar: "kc-sidebar",
+  custom: "kc-custom",
+  chats: "kc-chats",
+  active: "kc-active",
+  disabled: "kc-disabled-models",
+};
+
+const state = {
+  gateway: localStorage.getItem(LS.gate) || "kilo",
+  model: localStorage.getItem(LS.model) || "",
+  effort: localStorage.getItem(LS.effort) || "",
+  custom: localStorage.getItem(LS.custom) || "",
+  disabled: new Set(JSON.parse(localStorage.getItem(LS.disabled) || "[]")),
+  models: { kilo: [], blockrun: [] },
+  chats: JSON.parse(localStorage.getItem(LS.chats) || "[]"),
+  activeId: localStorage.getItem(LS.active) || null,
+  streaming: false,
+  abort: null,
+  files: [],
+  search: "",
+  filterFree: true,
+};
+
+const providers = [];
+let current = null; // active chat object
+
+// ---------- persistence ----------
+function saveChats() {
+  localStorage.setItem(LS.chats, JSON.stringify(state.chats.slice(0, 60)));
+}
+function activeChat() {
+  return state.chats.find((c) => c.id === state.activeId) || null;
+}
+function newChat() {
+  const c = {
+    id: "c" + Date.now().toString(36),
+    title: "New chat",
+    messages: [],
+    model: state.model,
+    updated: Date.now(),
+  };
+  state.chats.unshift(c);
+  state.activeId = c.id;
+  localStorage.setItem(LS.active, c.id);
+  saveChats();
+  return c;
+}
+
+// ---------- toast ----------
+function toast(message, kind = "info", ms = 4200) {
+  const el = document.createElement("div");
+  el.className = `toast toast-${kind}`;
+  el.textContent = message;
+  $("#toasts").appendChild(el);
+  setTimeout(() => {
+    el.classList.add("out");
+    setTimeout(() => el.remove(), 300);
+  }, ms);
+}
+
+// ---------- models ----------
+async function loadModels() {
+  const tasks = Object.values(core.GATEWAYS).map(async (gw) => {
+    try {
+      const res = await fetch(gw.base + gw.modelsPath);
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const data = await res.json();
+      const rows = Array.isArray(data.data) ? data.data : Array.isArray(data) ? data : [];
+      state.models[gw.id] = rows
+        .filter(gw.isFree)
+        .map((m) => ({
+          id: m.id,
+          gate: gw.id,
+          label: gw.label(m),
+          ctx: core.ctxLimit(m),
+          caps: core.modelCapabilities(m),
+          reasoningOptions: (m.reasoning_options || []).length
+            ? core.effortOptions(m)
+            : null,
+        }));
+    } catch (err) {
+      state.models[gw.id] = [];
+      if (gw.id === state.gateway) {
+        toast(`Could not load ${gw.name} models (${err.message}).`, "error");
+      }
+    }
+  });
+  await Promise.all(tasks);
+  const all = [...state.models.kilo, ...state.models.blockrun];
+  if (!state.model || !all.some((m) => m.id === state.model && m.gate === state.gateway)) {
+    const first = state.models[state.gateway][0] || all[0];
+    if (first) {
+      state.gateway = first.gate;
+      state.model = first.id;
+    }
+  }
+  renderModels();
+  renderModelPill();
+  renderEffort();
+}
+
+function currentModelMeta() {
+  return (
+    state.models[state.gateway].find((m) => m.id === state.model) ||
+    state.models[state.gateway][0] ||
+    null
+  );
+}
+
+function renderModelPill() {
+  const meta = currentModelMeta();
+  const pill = $("#model-pill");
+  if (!meta) {
+    pill.textContent = "No models";
+    return;
+  }
+  pill.innerHTML = `<span class="dot"></span> ${escapeHtml(meta.label)}
+    <span class="pill-gate">${escapeHtml(core.GATEWAYS[meta.gate].name)}</span>`;
+  pill.title = `${meta.gate}/${meta.id}${meta.ctx ? ` · ${formatNum(meta.ctx)} ctx` : ""}`;
+}
+
+function renderModels() {
+  const list = $("#model-list");
+  const q = state.search.toLowerCase();
+  const gates = state.gateway === "kilo" ? ["kilo", "blockrun"] : ["blockrun", "kilo"];
+  const rows = [];
+  for (const g of gates) {
+    const models = state.models[g].filter(
+      (m) => !state.disabled.has(`${g}:${m.id}`) && (!q || m.id.toLowerCase().includes(q) || m.label.toLowerCase().includes(q))
+    );
+    if (!models.length) continue;
+    rows.push(`<div class="model-group">${escapeHtml(core.GATEWAYS[g].name)} <span class="count">${models.length}</span></div>`);
+    for (const m of models) {
+      const active = m.gate === state.gateway && m.id === state.model;
+      const cors =
+        core.GATEWAYS[m.gate].browserOk === false
+          ? `<span class="chip cap-cors" title="Sends no CORS headers; browsers usually block it.">cors</span>`
+          : "";
+      rows.push(`<button class="model-row ${active ? "active" : ""}" data-gate="${m.gate}" data-id="${escapeAttr(m.id)}">
+        <span class="m-name">${escapeHtml(m.label)}</span>
+        <span class="m-meta">
+          ${m.ctx ? `<span class="chip">${formatNum(m.ctx)}</span>` : ""}
+          ${cors}
+          ${m.caps.map((c) => `<span class="chip cap-${c}">${c}</span>`).join("")}
+        </span>
+      </button>`);
+    }
+  }
+  list.innerHTML = rows.join("") || `<div class="empty">No free models match.</div>`;
+  $$(".model-row", list).forEach((btn) =>
+    btn.addEventListener("click", () => {
+      state.gateway = btn.dataset.gate;
+      state.model = btn.dataset.id;
+      if (core.GATEWAYS[state.gateway].browserOk === false) {
+        toast(
+          "BlockRun sends no CORS headers, so browsers usually block it. If a send fails, switch to a Kilo model.",
+          "info",
+          6500
+        );
+      }
+      localStorage.setItem(LS.gate, state.gateway);
+      localStorage.setItem(LS.model, state.model);
+      closeModelSheet();
+      renderModels();
+      renderModelPill();
+      renderEffort();
+      if (current) current.model = state.model;
+    })
+  );
+}
+
+function renderEffort() {
+  const wrap = $("#effort-wrap");
+  const meta = currentModelMeta();
+  const opts = (meta && meta.reasoningOptions) || [];
+  if (!opts.length) {
+    wrap.hidden = true;
+    return;
+  }
+  wrap.hidden = false;
+  const sel = $("#effort");
+  sel.innerHTML = `<option value="">default</option>` + opts.map((o) => `<option value="${escapeAttr(o)}">${escapeHtml(o)}</option>`).join("");
+  sel.value = opts.includes(state.effort) ? state.effort : "";
+}
+
+// ---------- chat rendering ----------
+function renderChat() {
+  const box = $("#messages");
+  if (!current || !current.messages.length) {
+    $("#welcome").hidden = false;
+    box.innerHTML = "";
+    renderContext();
+    return;
+  }
+  $("#welcome").hidden = true;
+  box.innerHTML = current.messages
+    .map((m, i) => messageHtml(m, i))
+    .join("");
+  wireMessageExtras();
+  scrollToBottom();
+  renderContext();
+}
+
+function messageHtml(m, i) {
+  if (m.role === "tool") {
+    let pretty = m.content;
+    try {
+      pretty = JSON.stringify(JSON.parse(m.content), null, 2);
+    } catch {}
+    return `<div class="msg msg-tool"><div class="tool-head">tool result</div><pre>${escapeHtml(pretty)}</pre></div>`;
+  }
+  if (m.role === "user") {
+    return `<div class="msg msg-user"><div class="bubble">${escapeHtml(m.content)}</div></div>`;
+  }
+  return `<div class="msg msg-assistant"><div class="bubble md">${renderMarkdown(m.content)}</div>
+    <div class="msg-tools">
+      <button class="mini" data-copy-msg="${i}">Copy</button>
+      <button class="mini" data-regen="${i}">Regenerate</button>
+    </div></div>`;
+}
+
+function wireMessageExtras() {
+  $$("[data-copy-msg]").forEach((b) =>
+    b.addEventListener("click", async () => {
+      const m = current.messages[Number(b.dataset.copyMsg)];
+      try {
+        await navigator.clipboard.writeText(m.content || "");
+        toast("Copied", "ok", 1400);
+      } catch {
+        toast("Clipboard blocked by the browser.", "error");
+      }
+    })
+  );
+  $$("[data-regen]").forEach((b) =>
+    b.addEventListener("click", () => regenerate(Number(b.dataset.regen)))
+  );
+}
+
+function renderContext() {
+  const meta = currentModelMeta();
+  const used = core.estimateTokens(current && current.messages ? current.messages : []);
+  const st = core.contextState(used, meta ? meta.ctx : 0);
+  const bar = $("#ctx-bar");
+  const label = $("#ctx-label");
+  bar.style.width = st.limit ? Math.min(100, st.ratio * 100).toFixed(1) + "%" : "0%";
+  bar.className = "ctx-fill lvl-" + st.level;
+  label.textContent = st.limit
+    ? `~${formatNum(used)} / ${formatNum(st.limit)} tokens`
+    : `~${formatNum(used)} tokens`;
+  const warn = $("#ctx-warn");
+  if (st.level === "full" || st.level === "high") {
+    warn.hidden = false;
+    warn.textContent =
+      st.level === "full"
+        ? "Context almost full — answers may be cut. Start a new chat or pick a bigger-context model."
+        : "Context getting full — consider a new chat soon.";
+    warn.className = "ctx-warn " + st.level;
+  } else {
+    warn.hidden = true;
+  }
+}
+
+// ---------- sending ----------
+async function send(text) {
+  if (state.streaming) return;
+  const content = (text || $("#input").value || "").trim();
+  if (!content && !state.files.length) return;
+  if (!currentModelMeta()) {
+    toast("No free model available yet — wait for the catalog or check your network.", "error");
+    return;
+  }
+  if (!current) current = newChat();
+  if (current.title === "New chat") {
+    current.title = content.slice(0, 48) || "Attachment";
+    renderChatList();
+  }
+  const files = state.files.slice();
+  current.messages.push({ role: "user", content });
+  current.model = state.model;
+  current.updated = Date.now();
+  saveChats();
+  clearFiles();
+  $("#input").value = "";
+  autoGrow();
+
+  const assistant = { role: "assistant", content: "" };
+  current.messages.push(assistant);
+  renderChat();
+  const bubble = $("#messages").lastElementChild?.querySelector(".bubble");
+  const liveStatus = document.createElement("div");
+  liveStatus.className = "live-status";
+  liveStatus.textContent = "thinking…";
+  if (bubble) bubble.after(liveStatus);
+
+  state.streaming = true;
+  $("#send").disabled = true;
+  $("#stop").hidden = false;
+  state.abort = new AbortController();
+
+  const gateway = core.GATEWAYS[state.gateway];
+  const reqMessages = [
+    { role: "system", content: core.composeSystem(state.custom) },
+    ...buildMessages(
+      current.messages.filter((m) => m !== assistant),
+      files
+    ),
+  ];
+
+  try {
+    const out = await streamChat({
+      gateway,
+      model: state.model,
+      messages: reqMessages,
+      effort: state.effort,
+      signal: state.abort.signal,
+      onToken: (tok) => {
+        assistant.content += tok;
+        if (bubble) bubble.innerHTML = renderMarkdown(assistant.content);
+        if (liveStatus.isConnected || liveStatus.parentNode) liveStatus.textContent = "";
+        scrollToBottom();
+      },
+      onTool: (name, args) => {
+        liveStatus.textContent = `using ${name}…`;
+      },
+    });
+    assistant.content = out.text || assistant.content;
+    if (out.model && out.model !== state.model) {
+      current.servedBy = out.model;
+    }
+    liveStatus.remove();
+    saveChats();
+    renderChat();
+  } catch (err) {
+    liveStatus.remove();
+    if (err.name === "AbortError") {
+      current.messages.pop();
+      renderChat();
+      toast("Stopped.", "info", 1600);
+    } else {
+      const msg =
+        err instanceof ChatError ? err.message : String(err.message || err);
+      current.messages.pop();
+      renderChat();
+      showError(msg, err.kind);
+      if (!assistant.content) {
+        // keep user message so they can retry
+        saveChats();
+      }
+    }
+  } finally {
+    state.streaming = false;
+    state.abort = null;
+    $("#send").disabled = false;
+    $("#stop").hidden = true;
+    renderContext();
+  }
+}
+
+function showError(msg, kind) {
+  toast(msg, "error", 7000);
+  const box = $("#error-actions");
+  if (kind === "context") {
+    box.hidden = false;
+  }
+}
+
+function regenerate(index) {
+  if (!current || state.streaming) return;
+  const m = current.messages[index];
+  if (!m || m.role !== "assistant") return;
+  // drop this assistant + everything after, resend the preceding user turn
+  const cut = current.messages.slice(index);
+  const lastUser = current.messages.slice(0, index).filter((x) => x.role === "user").pop();
+  current.messages = current.messages.slice(0, index);
+  if (lastUser) {
+    current.messages.pop();
+    saveChats();
+    renderChat();
+    send(lastUser.content);
+  } else {
+    current.messages.push(...cut);
+    toast("Nothing to regenerate from.", "info");
+  }
+}
+
+// ---------- chat list ----------
+function renderChatList() {
+  const list = $("#chat-list");
+  if (!state.chats.length) {
+    list.innerHTML = `<div class="empty">No chats yet</div>`;
+    return;
+  }
+  list.innerHTML = state.chats
+    .map(
+      (c) => `<button class="chat-row ${c.id === state.activeId ? "active" : ""}" data-id="${c.id}">
+      <span class="c-title">${escapeHtml(c.title || "Chat")}</span>
+      <span class="c-del" data-del="${c.id}" title="Delete">×</span>
+    </button>`
+    )
+    .join("");
+  $$(".chat-row", list).forEach((b) =>
+    b.addEventListener("click", (e) => {
+      if (e.target.dataset.del) {
+        deleteChat(e.target.dataset.del);
+        return;
+      }
+      state.activeId = b.dataset.id;
+      localStorage.setItem(LS.active, state.activeId);
+      current = activeChat();
+      renderChatList();
+      renderChat();
+      closeSidebarMobile();
+    })
+  );
+}
+
+function deleteChat(id) {
+  state.chats = state.chats.filter((c) => c.id !== id);
+  if (state.activeId === id) {
+    state.activeId = state.chats[0]?.id || null;
+    localStorage.setItem(LS.active, state.activeId || "");
+    current = activeChat();
+  }
+  saveChats();
+  renderChatList();
+  renderChat();
+}
+
+// ---------- files ----------
+const MAX_FILE = 12 * 1024 * 1024; // 12MB guard
+const MAX_TEXT = 200 * 1024; // 200KB inlined text
+
+async function addFiles(fileList) {
+  for (const file of fileList) {
+    if (state.files.length >= 4) {
+      toast("Max 4 attachments per message.", "error");
+      break;
+    }
+    if (file.size > MAX_FILE) {
+      toast(`${file.name} is too large (max 12 MB).`, "error");
+      continue;
+    }
+    const isImage = file.type.startsWith("image/");
+    if (isImage) {
+      const dataUrl = await readAsDataUrl(file);
+      state.files.push({ name: file.name, kind: "image", dataUrl, size: file.size });
+    } else if (
+      file.type.startsWith("text/") ||
+      /\.(md|txt|json|js|mjs|ts|py|c|cpp|h|css|html|yml|yaml|sh|toml|ini|log|csv)$/i.test(file.name)
+    ) {
+      const text = await readAsText(file);
+      state.files.push({
+        name: file.name,
+        kind: "text",
+        text: text.slice(0, MAX_TEXT),
+        size: file.size,
+      });
+    } else {
+      toast(`${file.name}: only images and text files can be sent (models don't accept other types).`, "error");
+      continue;
+    }
+  }
+  renderFiles();
+}
+
+function readAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(r.result);
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(file);
+  });
+}
+function readAsText(file) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result || ""));
+    r.onerror = () => reject(r.error);
+    r.readAsText(file);
+  });
+}
+
+function renderFiles() {
+  const wrap = $("#file-chips");
+  wrap.innerHTML = state.files
+    .map(
+      (f, i) => `<span class="file-chip">
+      ${f.kind === "image" ? `<img src="${f.dataUrl}" alt="">` : `<span class="ficon">txt</span>`}
+      <span class="fname">${escapeHtml(f.name)}</span>
+      <button data-rm="${i}" aria-label="Remove ${escapeAttr(f.name)}">×</button>
+    </span>`
+    )
+    .join("");
+  wrap.hidden = !state.files.length;
+  $$("[data-rm]", wrap).forEach((b) =>
+    b.addEventListener("click", () => {
+      state.files.splice(Number(b.dataset.rm), 1);
+      renderFiles();
+    })
+  );
+}
+function clearFiles() {
+  state.files = [];
+  renderFiles();
+}
+
+// ---------- theme + lite ----------
+const THEMES = ["default", "midnight", "solar", "nord", "dracula", "gruvbox", "mono", "light"];
+function applyTheme(t) {
+  document.documentElement.setAttribute("data-theme", t);
+  localStorage.setItem(LS.theme, t);
+  $("#theme").value = t;
+}
+function applyLite(on) {
+  document.documentElement.classList.toggle("lite", on);
+  localStorage.setItem(LS.lite, on ? "1" : "0");
+  $("#lite").checked = on;
+}
+
+// ---------- sidebar ----------
+function setSidebar(open) {
+  document.documentElement.setAttribute("data-sidebar", open ? "open" : "closed");
+  localStorage.setItem(LS.sidebar, open ? "open" : "closed");
+}
+function toggleSidebar() {
+  const open = document.documentElement.getAttribute("data-sidebar") !== "open";
+  setSidebar(open);
+}
+function closeSidebarMobile() {
+  if (window.matchMedia("(max-width: 839px)").matches) setSidebar(false);
+}
+
+// ---------- misc ----------
+function escapeHtml(s) {
+  return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+}
+function escapeAttr(s) {
+  return escapeHtml(s).replace(/`/g, "&#96;");
+}
+function formatNum(n) {
+  if (!n) return "0";
+  if (n >= 1e6) return (n / 1e6).toFixed(n >= 1e7 ? 0 : 1) + "M";
+  if (n >= 1e3) return Math.round(n / 1e3) + "k";
+  return String(n);
+}
+function scrollToBottom() {
+  const area = $("#chat-scroll");
+  area.scrollTop = area.scrollHeight;
+}
+function autoGrow() {
+  const ta = $("#input");
+  ta.style.height = "auto";
+  ta.style.height = Math.min(180, ta.scrollHeight) + "px";
+}
+
+// ---------- model sheet ----------
+function openModelSheet() {
+  $("#model-sheet").classList.add("open");
+  $("#model-sheet").setAttribute("aria-hidden", "false");
+  $("#model-search").focus();
+}
+function closeModelSheet() {
+  $("#model-sheet").classList.remove("open");
+  $("#model-sheet").setAttribute("aria-hidden", "true");
+}
+
+// ---------- boot ----------
+function wire() {
+  wireCopyButtons($("#messages"));
+  $("#sidebar-toggle").addEventListener("click", toggleSidebar);
+  $("#scrim").addEventListener("click", () => setSidebar(false));
+  $("#new-chat").addEventListener("click", () => {
+    current = newChat();
+    renderChatList();
+    renderChat();
+    closeSidebarMobile();
+    $("#input").focus();
+  });
+  $("#model-pill").addEventListener("click", openModelSheet);
+  $("#model-close").addEventListener("click", closeModelSheet);
+  $("#model-sheet").addEventListener("click", (e) => {
+    if (e.target.id === "model-sheet") closeModelSheet();
+  });
+  $("#model-search").addEventListener("input", (e) => {
+    state.search = e.target.value;
+    renderModels();
+  });
+  $("#refresh-models").addEventListener("click", async () => {
+    toast("Refreshing catalog…", "info", 1200);
+    await loadModels();
+  });
+  $("#effort").addEventListener("change", (e) => {
+    state.effort = e.target.value;
+    localStorage.setItem(LS.effort, state.effort);
+  });
+  $("#theme").addEventListener("change", (e) => applyTheme(e.target.value));
+  $("#lite").addEventListener("change", (e) => applyLite(e.target.checked));
+  $("#composer").addEventListener("submit", (e) => {
+    e.preventDefault();
+    send();
+  });
+  $("#stop").addEventListener("click", () => {
+    if (state.abort) state.abort.abort();
+  });
+  $("#input").addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+      e.preventDefault();
+      send();
+    }
+  });
+  $("#input").addEventListener("input", autoGrow);
+  $("#attach").addEventListener("click", () => $("#file-input").click());
+  $("#file-input").addEventListener("change", (e) => {
+    addFiles(e.target.files);
+    e.target.value = "";
+  });
+  const drop = $("#chat-scroll");
+  ["dragover", "dragenter"].forEach((ev) =>
+    drop.addEventListener(ev, (e) => {
+      e.preventDefault();
+      drop.classList.add("dragging");
+    })
+  );
+  ["dragleave", "drop"].forEach((ev) =>
+    drop.addEventListener(ev, (e) => {
+      e.preventDefault();
+      drop.classList.remove("dragging");
+    })
+  );
+  drop.addEventListener("drop", (e) => {
+    if (e.dataTransfer?.files?.length) addFiles(e.dataTransfer.files);
+  });
+  $("#custom-instr").addEventListener("input", (e) => {
+    state.custom = e.target.value;
+    localStorage.setItem(LS.custom, state.custom);
+  });
+  $("#clear-chat").addEventListener("click", () => {
+    if (!current) return;
+    current.messages = [];
+    current.title = "New chat";
+    saveChats();
+    renderChatList();
+    renderChat();
+    toast("Chat cleared.", "ok", 1500);
+  });
+  $$(".suggest").forEach((b) =>
+    b.addEventListener("click", () => {
+      $("#input").value = b.dataset.prompt;
+      autoGrow();
+      send();
+    })
+  );
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      closeModelSheet();
+      if (window.matchMedia("(max-width: 839px)").matches) setSidebar(false);
+    }
+    if ((e.ctrlKey || e.metaKey) && e.key === "k") {
+      e.preventDefault();
+      openModelSheet();
+    }
+  });
+  window.addEventListener("resize", () => {
+    if (!window.matchMedia("(max-width: 839px)").matches) {
+      document.documentElement.setAttribute("data-sidebar", localStorage.getItem(LS.sidebar) || "open");
+    }
+  });
+}
+
+async function boot() {
+  applyTheme(localStorage.getItem(LS.theme) || "default");
+  applyLite(localStorage.getItem(LS.lite) === "1");
+  document.documentElement.setAttribute("data-sidebar", localStorage.getItem(LS.sidebar) || "open");
+  $("#custom-instr").value = state.custom;
+  wire();
+  current = activeChat();
+  if (!current && state.chats.length) current = state.chats[0];
+  renderChatList();
+  renderChat();
+  renderModels();
+  await loadModels();
+  current = activeChat();
+  renderChat();
+  if (!navigator.onLine) toast("You're offline — free models need a network.", "error", 6000);
+
+  if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+    navigator.serviceWorker.register("./sw.js").catch(() => {
+      /* optional: ignore failures (private mode, file://) */
+    });
+  }
+}
+
+boot();

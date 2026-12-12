@@ -1,0 +1,43 @@
+# AGENTS.md — KeylessChat
+
+## Project
+
+Static, dependency-free browser AI chat. Four ES modules + one stylesheet + one HTML shell. Talks OpenAI-compatible chat to two anonymous free gateways (Kilo, BlockRun) and streams replies. CDN-only externals: markdown-it v15 (ESM) and highlight.js (UMD + theme CSS). Deploys to GitHub Pages as-is; no build step.
+
+## Termux Notes
+
+- Working dir: `~/repos/KeylessChat`
+- Use `TMPDIR=/data/data/com.termux/files/usr/tmp`; preview with `make start` (ES modules + SW need http, not file://).
+- No FHS paths, no root, no `sudo`.
+
+## Invariants
+
+- **Keyless.** No API key field, no account. Never add a default key or a server of ours between user and gateway.
+- **Free only.** Use `GATEWAYS.<id>.isFree` to filter. Kilo = `:free` suffix / `isFree`; BlockRun = `categories` includes `free` / `billing_mode: "free"`. Zero pricing alone is not proof of free.
+- **BlockRun has no CORS.** Its free chat endpoint sends no `Access-Control-Allow-Origin`, so browsers block it. Keep `browserOk: false` and the `cors` chip; do not silently "fix" it with a proxy unless the user asks.
+- **Never hardcode a free model id.** Catalog churns; always fetch `/models` and let the user pick (or auto-pick first free).
+- **XSS safety:** markdown renders with `html: false` (markdown-it). Do not flip it to `true` without adding DOMPurify. Code is escaped by the parser.
+- **Custom instructions are additive.** `composeSystem()` appends user text *after* `SYSTEM_PROMPT` and states they cannot override the rules. Never let custom text replace the base prompt.
+- **Tool loop is bounded** (4 rounds). Tools run client-side: weather = Open-Meteo (keyless, CORS-clean). Never invent tool results.
+- **Context meter** estimates tokens at ~4 chars/token; warns at 80%, "full" at 95%. Keep the banner honest (it says answers may be cut).
+- **Mobile-first.** Test at 360px: sidebar is a drawer under 840px, tapping the scrim closes it. Don't add desktop-only controls.
+- **Lite mode** must strip animation/blur/shadow and keep the app usable on weak devices.
+- **`make check` is the gate**: `node --check` on every JS file, manifest/sitemap parse, and `tests/test_core.mjs` (including the HTML↔JS id contract and theme sync).
+
+## Error taxonomy (js/chat.js)
+
+`ChatError.kind` ∈ auth | context | rate | server | model | network | parse | tools. Messages are user-facing; keep them actionable ("switch to a Kilo model", "clear the chat"). Retries: 429/5xx with `Retry-After` honored, max 2.
+
+## Commands
+
+```bash
+make check     # gate
+make start     # local preview on :8791
+node tests/test_core.mjs
+```
+
+## Tasks
+
+- New theme: add `[data-theme="x"]` vars in `css/styles.css`, an `<option>` in `index.html`, and add the id to `THEMES` in `js/app.js` — the test enforces all three.
+- New tool: add schema to `TOOLS` and a branch in `runTool()` (js/core.js); keep it CORS-clean and keyless.
+- New gateway: extend `GATEWAYS` with `isFree`, `modelsPath`, `browserOk`; verify CORS and free filtering by probe before wiring.

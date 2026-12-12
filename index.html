@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en" data-theme="default" data-sidebar="open">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>KeylessChat — free AI chat, no login</title>
+<meta name="description" content="A polished, mobile-first AI chat with no login and no API key: switch between Kilo and BlockRun free models, attach files, use weather and web tools, pick themes. Runs entirely in your browser.">
+<meta name="author" content="Mark44928">
+<meta name="theme-color" content="#0b0d12">
+<link rel="canonical" href="https://mark44928.github.io/KeylessChat/">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Mark44928">
+<meta property="og:title" content="KeylessChat — free AI chat, no login">
+<meta property="og:description" content="Chat with free models from Kilo and BlockRun. No login, no API key, no server. File attachments, weather + web tools, themes, mobile-first.">
+<meta property="og:url" content="https://mark44928.github.io/KeylessChat/">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="KeylessChat — free AI chat, no login">
+<meta name="twitter:description" content="Chat with free models from Kilo and BlockRun. No login, no API key, no server.">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebApplication", "name": "KeylessChat", "url": "https://mark44928.github.io/KeylessChat/", "description": "Keyless AI chat app: free models from Kilo and BlockRun, file attachments, weather and web tools, themes, no login.", "author": {"@type": "Person", "name": "Mark44928", "url": "https://github.com/Mark44928"}, "license": "https://github.com/Mark44928/KeylessChat/blob/main/LICENSE", "applicationCategory": "UtilitiesApplication", "operatingSystem": "Android, iOS, Windows, macOS, Linux", "browserRequirements": "Requires JavaScript"}</script>
+<link rel="preconnect" href="https://ai-gateway.kilo.ai">
+<link rel="preconnect" href="https://blockrun.ai">
+<link rel="preconnect" href="https://cdn.jsdelivr.net">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.12.0/styles/github-dark.min.css">
+<style>
+
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" id="sidebar" aria-label="Chats and settings">
+    <div class="side-head">
+      <span class="brand">Keyless<small>Chat</small></span>
+      <span class="grow"></span>
+      <button class="icon-btn" id="sidebar-close" aria-label="Close sidebar" style="display:none">×</button>
+    </div>
+    <button class="btn-new" id="new-chat">+ New chat</button>
+    <div class="chat-list" id="chat-list"></div>
+    <div class="side-foot">
+      <label>Theme <select id="theme">
+        <option value="default">Default</option>
+        <option value="midnight">Midnight</option>
+        <option value="solar">Solar</option>
+        <option value="nord">Nord</option>
+        <option value="dracula">Dracula</option>
+        <option value="gruvbox">Gruvbox</option>
+        <option value="mono">Mono</option>
+        <option value="light">Light</option>
+      </select></label>
+      <label><span>Lite graphics</span> <input type="checkbox" id="lite"></label>
+      <label style="flex-direction:column;align-items:stretch;gap:.3rem">
+        <span>Custom instructions</span>
+        <textarea id="custom-instr" placeholder="e.g. answer in Filipino, be brief" maxlength="2000"></textarea>
+      </label>
+      <p class="side-note">No login, no keys. Free models from Kilo &amp; BlockRun; your chats stay in this browser.</p>
+    </div>
+  </aside>
+  <div class="scrim" id="scrim"></div>
+
+  <main class="main">
+    <header class="topbar">
+      <button class="icon-btn" id="sidebar-toggle" aria-label="Toggle sidebar" aria-controls="sidebar">☰</button>
+      <button class="model-pill" id="model-pill" aria-haspopup="dialog"><span class="dot"></span> Loading models…</button>
+      <div class="ctx" title="Estimated context usage for the current model">
+        <div class="ctx-track"><div class="ctx-fill" id="ctx-bar"></div></div>
+        <span id="ctx-label">~0 tokens</span>
+      </div>
+      <span class="grow"></span>
+      <label id="effort-wrap" hidden title="Reasoning effort (from models.dev)">
+        <select id="effort"></select>
+      </label>
+      <button class="icon-btn" id="clear-chat" aria-label="Clear chat" title="Clear chat">⟲</button>
+    </header>
+
+    <div id="ctx-warn" class="ctx-warn" hidden></div>
+    <div class="chat-scroll" id="chat-scroll">
+      <section class="welcome" id="welcome">
+        <h1>Ask anything. No login.</h1>
+        <p>Free models from Kilo and BlockRun, switched from one dropdown. Files, weather and web tools included.</p>
+        <div class="suggestions">
+          <button class="suggest" data-prompt="What's the weather in Manila right now?">What's the weather in Manila?</button>
+          <button class="suggest" data-prompt="Explain how the context window works, with a small table.">Explain context windows (table)</button>
+          <button class="suggest" data-prompt="Write a Python function that retries a flaky HTTP call with backoff.">Python retry with backoff</button>
+          <button class="suggest" data-prompt="Compare Kilo and BlockRun free model access in three bullets.">Compare free model gateways</button>
+        </div>
+      </section>
+      <div class="messages" id="messages"></div>
+    </div>
+
+    <div class="composer-wrap">
+      <form class="composer" id="composer">
+        <div class="file-chips" id="file-chips" hidden></div>
+        <div class="composer-row">
+          <button type="button" class="icon-btn" id="attach" aria-label="Attach files" title="Attach image or text file">📎</button>
+          <textarea id="input" rows="1" placeholder="Message KeylessChat… (Enter to send, Shift+Enter for newline)" aria-label="Message"></textarea>
+          <button type="submit" class="send" id="send" aria-label="Send">↑</button>
+          <button type="button" class="stop" id="stop" hidden aria-label="Stop">Stop</button>
+        </div>
+        <div class="composer-foot">
+          <span class="hint"><kbd>Ctrl</kbd>+<kbd>K</kbd> models · <kbd>Esc</kbd> close</span>
+          <span id="error-actions" hidden><button type="button" class="mini" id="clear-chat-2">Clear chat</button></span>
+        </div>
+        <input type="file" id="file-input" accept="image/*,text/*,.md,.txt,.json,.js,.mjs,.ts,.py,.c,.cpp,.h,.css,.html,.yml,.yaml,.sh,.toml,.ini,.log,.csv" multiple hidden>
+      </form>
+    </div>
+  </main>
+</div>
+
+<div class="sheet" id="model-sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" aria-hidden="true">
+  <div class="sheet-panel">
+    <div class="sheet-head">
+      <strong id="sheet-title">Free models</strong>
+      <input id="model-search" type="search" placeholder="Filter models…" aria-label="Filter models">
+      <button class="icon-btn" id="refresh-models" title="Refresh catalog" aria-label="Refresh catalog">⟳</button>
+      <button class="icon-btn" id="model-close" aria-label="Close">×</button>
+    </div>
+    <div class="model-list" id="model-list"></div>
+  </div>
+</div>
+
+<div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+
+<script src="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.12.0/build/highlight.min.js" defer></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

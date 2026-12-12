@@ -1,0 +1,240 @@
+// Chat runtime: streaming SSE, tool-call loop, file parts, retries. Browser only.
+import * as core from "./core.js";
+
+const RETRY = { 408: 1, 429: 2, 500: 1, 502: 1, 503: 2, 504: 1 };
+
+function sleep(ms) {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+function retryAfter(res, attempt) {
+  const h = res.headers.get("retry-after");
+  if (h) {
+    const s = Number(h);
+    if (!Number.isNaN(s)) return Math.min(15000, s * 1000);
+    const when = Date.parse(h);
+    if (!Number.isNaN(when)) return Math.min(15000, Math.max(500, when - Date.now()));
+  }
+  return Math.min(8000, 700 * Math.pow(2, attempt));
+}
+
+export class ChatError extends Error {
+  constructor(message, { status = 0, kind = "unknown", retryable = false } = {}) {
+    super(message);
+    this.status = status;
+    this.kind = kind;
+    this.retryable = retryable;
+  }
+}
+
+function classify(status, text) {
+  const low = (text || "").toLowerCase();
+  if (status === 401 || status === 403) return "auth";
+  if (/context|too many tokens|maximum context/.test(low)) return "context";
+  if (status === 429) return "rate";
+  if (status >= 500) return "server";
+  if (/model.*not found|unknown model/.test(low)) return "model";
+  return "http";
+}
+
+// Build request messages, folding files/images into the last user message.
+export function buildMessages(history, files) {
+  const msgs = history.map((m) => ({ role: m.role, content: m.content }));
+  if (files && files.length) {
+    const last = msgs[msgs.length - 1];
+    if (last && last.role === "user") {
+      const parts = [{ type: "text", text: typeof last.content === "string" ? last.content : "" }];
+      for (const f of files) {
+        if (f.kind === "image" && f.dataUrl) {
+          parts.push({ type: "image_url", image_url: { url: f.dataUrl } });
+        } else if (f.text) {
+          parts.push({ type: "text", text: `\n\n--- File: ${f.name} ---\n${f.text}` });
+        }
+      }
+      last.content = parts;
+    }
+  }
+  return msgs;
+}
+
+export async function streamChat(opts) {
+  const {
+    gateway,
+    model,
+    messages,
+    effort,
+    signal,
+    tools = core.TOOLS,
+    useTools = true,
+    onToken,
+    onTool,
+  } = opts;
+
+  let attempt = 0;
+  // tool loop: model may answer, or request tool calls, up to 4 rounds
+  for (let round = 0; round < 4; round++) {
+    const body = {
+      model,
+      messages: messages.map((m) => ({ role: m.role, content: m.content })),
+      stream: true,
+      max_tokens: 2048,
+    };
+    if (useTools) {
+      body.tools = tools;
+      body.tool_choice = "auto";
+    }
+    core.applyEffort(body, effort);
+
+    let res;
+    for (;;) {
+      try {
+        res = await fetch(gateway.base + "/chat/completions", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+          signal,
+        });
+      } catch (err) {
+        if (err.name === "AbortError") throw err;
+        throw new ChatError(
+          "Network blocked or offline. If this is BlockRun, your browser may be blocking it (no CORS); switch to Kilo.",
+          { kind: "network" }
+        );
+      }
+      if (res.ok) break;
+      const text = await res.text().catch(() => "");
+      const kind = classify(res.status, text);
+      const canRetry = ["rate", "server", "http"].includes(kind) || !!RETRY[res.status];
+      if (canRetry && attempt < 2) {
+        attempt += 1;
+        await sleep(retryAfter(res, attempt));
+        continue;
+      }
+      throw new ChatError(explainError(res.status, kind, text), {
+        status: res.status,
+        kind,
+        retryable: !!RETRY[res.status],
+      });
+    }
+
+    // streaming parse (SSE) or plain JSON (some proxies ignore stream)
+    const ctype = res.headers.get("content-type") || "";
+    if (!ctype.includes("text/event-stream")) {
+      const data = await res.json().catch(() => ({}));
+      const msg = data.choices && data.choices[0] && data.choices[0].message;
+      if (!msg) throw new ChatError("Gateway returned an unexpected payload.", { kind: "parse" });
+      if (msg.tool_calls && msg.tool_calls.length) {
+        const handled = await handleTools(msg.tool_calls, messages, onTool);
+        if (handled) continue;
+      }
+      const text = msg.content || "";
+      if (text) onToken(text);
+      return { text, model: data.model || model };
+    }
+
+    const reader = res.body.getReader();
+    const dec = new TextDecoder();
+    let buf = "";
+    let text = "";
+    const toolCalls = new Map();
+    let answeredModel = model;
+
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let idx;
+      while ((idx = buf.indexOf("\n")) >= 0) {
+        const line = buf.slice(0, idx).trim();
+        buf = buf.slice(idx + 1);
+        if (!line.startsWith("data:")) continue;
+        const payload = line.slice(5).trim();
+        if (payload === "[DONE]") continue;
+        let chunk;
+        try {
+          chunk = JSON.parse(payload);
+        } catch {
+          continue;
+        }
+        if (chunk.model) answeredModel = chunk.model;
+        const ch = chunk.choices && chunk.choices[0];
+        if (!ch) continue;
+        const delta = ch.delta || {};
+        if (delta.content) {
+          text += delta.content;
+          onToken(delta.content);
+        }
+        if (delta.tool_calls) {
+          for (const tc of delta.tool_calls) {
+            const k = tc.index || 0;
+            const cur = toolCalls.get(k) || { id: "", name: "", args: "" };
+            if (tc.id) cur.id = tc.id;
+            if (tc.function && tc.function.name) cur.name += tc.function.name;
+            if (tc.function && tc.function.arguments) cur.args += tc.function.arguments;
+            toolCalls.set(k, cur);
+          }
+        }
+      }
+    }
+
+    if (toolCalls.size) {
+      const calls = [...toolCalls.values()].map((c) => ({
+        id: c.id || "call_" + Math.random().toString(36).slice(2),
+        type: "function",
+        function: { name: c.name, arguments: c.args || "{}" },
+      }));
+      const handled = await handleTools(calls, messages, onTool);
+      if (handled) continue;
+    }
+    return { text, model: answeredModel };
+  }
+  throw new ChatError("Tool loop exceeded 4 rounds. Try a more specific question.", { kind: "tools" });
+}
+
+async function handleTools(calls, messages, onTool) {
+  if (!calls.length) return false;
+  messages.push({
+    role: "assistant",
+    content: null,
+    tool_calls: calls,
+  });
+  for (const call of calls) {
+    let args = {};
+    try {
+      args = JSON.parse(call.function.arguments || "{}");
+    } catch {
+      args = {};
+    }
+    if (onTool) onTool(call.function.name, args);
+    let result;
+    try {
+      result = await core.runTool(call.function.name, args);
+    } catch (err) {
+      result = { error: String(err.message || err) };
+    }
+    messages.push({
+      role: "tool",
+      tool_call_id: call.id,
+      content: JSON.stringify(result),
+    });
+  }
+  return true;
+}
+
+export function explainError(status, kind, raw) {
+  const snippet = (raw || "").slice(0, 180).replace(/\s+/g, " ");
+  switch (kind) {
+    case "auth":
+      return "This model needs a key (401/403). Pick another free model.";
+    case "context":
+      return "Conversation is full for this model's context window. Clear the chat or switch to a bigger-context model (see the context meter).";
+    case "rate":
+      return "Rate-limited (429). Free tiers are per-IP; wait a moment or switch models.";
+    case "server":
+      return `Gateway hiccup (${status}). Retried; try again or switch models. ${snippet}`;
+    case "model":
+      return `That model isn't available right now. ${snippet}`;
+    default:
+      return `Request failed (${status}). ${snippet}`;
+  }
+}

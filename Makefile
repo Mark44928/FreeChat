@@ -1,0 +1,30 @@
+# KeylessChat Makefile — multi-file app, no build step.
+# Termux + Linux. TMPDIR honored via environment.
+
+TMPDIR ?= /data/data/com.termux/files/usr/tmp
+PY ?= python3
+
+.PHONY: check lint test start clean
+
+# Gate: syntax, JSON, stylesheet sanity, and the real test suite.
+check: lint test
+	@echo "check: OK"
+
+lint:
+	@for f in js/app.js js/chat.js js/core.js js/markdown.js sw.js; do \
+		node --check "$$f" || exit 1; \
+	done
+	@$(PY) -c "import json; json.load(open('manifest.webmanifest')); print('manifest JSON: OK')"
+	@$(PY) -c "import xml.etree.ElementTree as ET; ET.parse('sitemap.xml'); print('sitemap XML: OK')"
+	@echo "lint: OK"
+
+test:
+	@node tests/test_core.mjs
+
+# Local preview (needed for ES modules + service worker; file:// won't work).
+start:
+	@echo "http://127.0.0.1:8791/"
+	@$(PY) -m http.server 8791 --bind 127.0.0.1
+
+clean:
+	@rm -rf node_modules .DS_Store
