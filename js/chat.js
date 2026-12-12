@@ -77,6 +77,8 @@ export async function streamChat(opts) {
   } = opts;
 
   let attempt = 0;
+  let carried = "";        // text seen in earlier rounds (e.g. a preamble)
+  let lastToolResult = ""; // fallback so a silent final round never shows nothing
   // tool loop: model may answer, or request tool calls, up to 4 rounds
   for (let round = 0; round < 4; round++) {
     const body = {
@@ -134,11 +136,15 @@ export async function streamChat(opts) {
       if (!msg) throw new ChatError("Gateway returned an unexpected payload.", { kind: "parse" });
       if (msg.tool_calls && msg.tool_calls.length) {
         const handled = await handleTools(msg.tool_calls, messages, onTool);
-        if (handled) continue;
+        if (handled) {
+          lastToolResult = handled;
+          continue;
+        }
       }
       const text = msg.content || "";
       if (text) onToken(text);
-      return { text, model: data.model || model };
+      const merged = [carried, text].filter(Boolean).join("\n\n");
+      return { text: merged || lastToolResult, model: data.model || model };
     }
 
     const reader = res.body.getReader();
@@ -193,20 +199,25 @@ export async function streamChat(opts) {
         function: { name: c.name, arguments: c.args || "{}" },
       }));
       const handled = await handleTools(calls, messages, onTool);
-      if (handled) continue;
+      if (handled) {
+        lastToolResult = handled;
+        continue;
+      }
     }
-    return { text, model: answeredModel };
+    if (text) carried = carried ? carried + "\n\n" + text : text;
+    return { text: text || carried || lastToolResult, model: answeredModel };
   }
   throw new ChatError("Tool loop exceeded 4 rounds. Try a more specific question.", { kind: "tools" });
 }
 
 async function handleTools(calls, messages, onTool) {
-  if (!calls.length) return false;
+  if (!calls.length) return "";
   messages.push({
     role: "assistant",
     content: null,
     tool_calls: calls,
   });
+  let summary = "";
   for (const call of calls) {
     let args = {};
     try {
@@ -226,8 +237,23 @@ async function handleTools(calls, messages, onTool) {
       tool_call_id: call.id,
       content: JSON.stringify(result),
     });
+    summary = summariseTool(call.function.name, args, result);
   }
-  return true;
+  return summary;
+}
+
+// Plain-text fallback so a model that stays silent after a tool call still
+// gives the user the result it fetched.
+export function summariseTool(name, args, result) {
+  if (!result || result.error) return "";
+  if (name === "get_weather" && result.temperature_c !== undefined) {
+    return (
+      `Weather in ${result.place}: ${result.temperature_c} °C (feels like ${result.feels_like_c} °C), ` +
+      `${result.condition}, humidity ${result.humidity_pct}%, wind ${result.wind_kmh} km/h ` +
+      `— from Open-Meteo.`
+    );
+  }
+  return `${name}: ${JSON.stringify(result)}`;
 }
 
 export function explainError(status, kind, raw) {

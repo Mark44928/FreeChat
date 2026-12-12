@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import * as core from "../js/core.js";
-import { toWire, explainError } from "../js/chat.js";
+import { toWire, explainError, summariseTool } from "../js/chat.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 let passed = 0;
@@ -103,6 +103,14 @@ const wireOut = toWire(wireIn);
 check("toWire keeps tool_calls", Array.isArray(wireOut[0].tool_calls) && wireOut[0].tool_calls[0].id === "c1");
 check("toWire keeps tool_call_id", wireOut[1].tool_call_id === "c1");
 check("toWire copies (no shared object)", wireOut[0] !== wireIn[0]);
+
+const wx = summariseTool("get_weather", { city: "Manila" }, {
+  place: "Manila, Philippines", temperature_c: 27, feels_like_c: 31,
+  humidity_pct: 70, wind_kmh: 2.5, condition: "mainly clear",
+});
+check("tool summary includes temp", wx.includes("27 °C"));
+check("tool summary cites source", wx.includes("Open-Meteo"));
+check("tool summary empty on error", summariseTool("get_weather", {}, { error: "nope" }) === "");
 
 check("429 error text is actionable", explainError(429, "rate", "").includes("Rate-limited"));
 check("context error mentions context", explainError(400, "context", "").includes("context"));
