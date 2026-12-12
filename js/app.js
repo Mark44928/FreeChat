@@ -712,9 +712,11 @@ function wire() {
   window.addEventListener("resize", () => {
     const mobile = window.matchMedia("(max-width: 839px)").matches;
     if (!mobile) {
-      const storedSidebar = localStorage.getItem(LS.sidebar);
+      // Phones always start with the drawer closed (a stored "open" is a desktop
+  // preference and would cover the whole screen on a phone).
+  const storedSidebar = localStorage.getItem(LS.sidebar);
   const isMobile = window.matchMedia("(max-width: 839px)").matches;
-  const startOpen = storedSidebar ? storedSidebar === "open" : !isMobile;
+  const startOpen = isMobile ? false : storedSidebar !== "closed";
   setSidebar(startOpen);
     }
     $("#scrim")?.classList.toggle(
