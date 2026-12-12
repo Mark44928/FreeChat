@@ -3,7 +3,10 @@
 // that is why we can render straight into innerHTML without a sanitizer.
 // Code fences are highlighted with highlight.js (global hljs from CDN).
 
-import MarkdownIt from "https://cdn.jsdelivr.net/npm/markdown-it@15.0.3/dist/markdown-it.mjs";
+// jsDelivr bundles markdown-it + its deps (mdurl, entities) as one ESM
+// module. The raw dist/*.mjs imports the bare specifier "mdurl", which
+// browsers cannot resolve.
+import MarkdownIt from "https://cdn.jsdelivr.net/npm/markdown-it@15.0.3/+esm";
 
 const md = new MarkdownIt({
   html: false,

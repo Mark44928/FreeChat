@@ -99,7 +99,7 @@ check("no dead empty <style> block", !/<style>\s*<\/style>/.test(html));
 
 // ---------- markdown module shape ----------
 const mdSrc = readFileSync(join(ROOT, "js/markdown.js"), "utf8");
-check("markdown uses markdown-it", mdSrc.includes("markdown-it@15"));
+check("markdown uses bundled markdown-it", mdSrc.includes("markdown-it@15.0.3/+esm"));
 check("markdown html disabled (XSS-safe)", /html:\s*false/.test(mdSrc));
 check("markdown exports renderMarkdown", mdSrc.includes("export function renderMarkdown"));
 
