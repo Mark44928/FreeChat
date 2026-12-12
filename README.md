@@ -28,7 +28,8 @@ No server of ours sits in the middle. Your prompts go straight to the gateway yo
 - **Eight themes** — default, midnight, solar, nord, dracula, gruvbox, mono, light.
 - **Lite graphics mode** — kills animations, blur and shadows for weak devices; also respects `prefers-reduced-motion`.
 - **Phone/tablet-first** — collapsible sidebar (drawer under 840px, rail on desktop), 100dvh layout, big touch targets, safe-area friendly.
-- **Real error handling** — typed `ChatError`s for auth, context-full, rate-limit (honors `Retry-After`), server, network blocked, and model missing; automatic retries with backoff; toasts that explain what to do.
+- **Real error handling** — typed `ChatError`s for auth, context-full, rate-limit (honors `Retry-After`), server, network blocked, and model missing; retries with backoff; if a model answers with nothing (router/reasoning-only), the app quietly falls back to another free model and tells you which one replied; if a model calls a tool and then goes silent, the app answers from the tool result instead of a blank bubble.
+- **Deploy-safe caching** — the offline worker fetches code from the network first, so fixes reach returning visitors; static assets stay cached for offline use.
 - **Offline shell** — service worker caches the app; a clear offline page explains that models need a network.
 - **Accessible** — labels, `aria-live` toasts, keyboard: `Enter` send, `Shift+Enter` newline, `Ctrl/⌘+K` models, `Esc` closes.
 
