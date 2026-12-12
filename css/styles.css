@@ -241,11 +241,14 @@ button, input, textarea, select { font: inherit; color: inherit; }
 /* ---------- responsive ---------- */
 @media (max-width: 839px) {
   .app { position: relative; }
+  /* Closed by default: opening must be requested explicitly, so the drawer
+     can never cover the screen before (or without) JavaScript. */
   .sidebar {
     position: fixed; inset: 0 auto 0 0; z-index: 30; width: min(86vw, 320px); flex-basis: auto;
-    transform: translateX(0); box-shadow: 20px 0 50px -30px rgba(0,0,0,.8);
+    transform: translateX(-102%); box-shadow: 20px 0 50px -30px rgba(0,0,0,.8);
+    transition: transform var(--dur) ease;
   }
-  [data-sidebar="closed"] .sidebar { transform: translateX(-102%); width: min(86vw, 320px); flex-basis: auto; padding: .9rem; border-right: 1px solid var(--line); }
+  [data-sidebar="open"] .sidebar { transform: translateX(0); }
   .scrim.show { display: block; position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 25; }
   #sidebar-close { display: grid !important; }
   .topbar { padding: .55rem .6rem; }

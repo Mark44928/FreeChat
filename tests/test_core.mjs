@@ -115,6 +115,11 @@ check("tool summary empty on error", summariseTool("get_weather", {}, { error: "
 check("429 error text is actionable", explainError(429, "rate", "").includes("Rate-limited"));
 check("context error mentions context", explainError(400, "context", "").includes("context"));
 
+const cssText = readFileSync(join(ROOT, "css/styles.css"), "utf8");
+const mobileBlock = cssText.slice(cssText.indexOf("@media (max-width: 839px)"));
+check("mobile drawer closed by default in CSS", /\.sidebar \{[^}]*translateX\(-102%\)/.test(mobileBlock));
+check("mobile drawer opens only on [data-sidebar=open]", mobileBlock.includes('[data-sidebar="open"] .sidebar'));
+
 check("html defaults to a closed sidebar", /<html[^>]+data-sidebar="closed"/.test(html));
 
 // ---------- stylesheet actually linked ----------
