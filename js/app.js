@@ -704,4 +704,27 @@ async function boot() {
   }
 }
 
-boot();
+// Surface any startup failure instead of a dead page (module/CDN/network).
+window.addEventListener("error", (e) => {
+  console.error(e.error || e.message);
+  try {
+    toast("Startup error: " + (e.message || "see console"), "error", 9000);
+  } catch {
+    /* toast may not be mounted yet */
+  }
+});
+window.addEventListener("unhandledrejection", (e) => {
+  console.error(e.reason);
+  try {
+    toast("Startup error: " + (e.reason?.message || e.reason || "promise"), "error", 9000);
+  } catch {}
+});
+
+boot().catch((err) => {
+  console.error(err);
+  const pill = $("#model-pill");
+  if (pill) pill.textContent = "Startup failed — check console";
+  try {
+    toast("Could not start: " + (err?.message || err), "error", 10000);
+  } catch {}
+});

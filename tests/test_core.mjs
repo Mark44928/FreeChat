@@ -93,6 +93,10 @@ const themeMismatch = [...selectThemes].filter((t) => !cssThemes.has(t));
 check(`theme select (${selectThemes.size}) all have CSS`, themeMismatch.length === 0, themeMismatch.join(","));
 check(`app THEMES (${appThemes.size}) matches select`, [...appThemes].every((t) => selectThemes.has(t)));
 
+// ---------- stylesheet actually linked ----------
+check("index links css/styles.css", /<link[^>]+href="css\/styles\.css"/.test(html));
+check("no dead empty <style> block", !/<style>\s*<\/style>/.test(html));
+
 // ---------- markdown module shape ----------
 const mdSrc = readFileSync(join(ROOT, "js/markdown.js"), "utf8");
 check("markdown uses markdown-it", mdSrc.includes("markdown-it@15"));
