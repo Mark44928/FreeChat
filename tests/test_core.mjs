@@ -115,6 +115,8 @@ check("tool summary empty on error", summariseTool("get_weather", {}, { error: "
 check("429 error text is actionable", explainError(429, "rate", "").includes("Rate-limited"));
 check("context error mentions context", explainError(400, "context", "").includes("context"));
 
+check("html defaults to a closed sidebar", /<html[^>]+data-sidebar="closed"/.test(html));
+
 // ---------- stylesheet actually linked ----------
 check("index links css/styles.css", /<link[^>]+href="css\/styles\.css"/.test(html));
 check("no dead empty <style> block", !/<style>\s*<\/style>/.test(html));
