@@ -687,8 +687,10 @@ function wire() {
   $("#input").addEventListener("input", autoGrow);
   $("#attach").addEventListener("click", () => $("#file-input").click());
   $("#file-input").addEventListener("change", (e) => {
-    addFiles(e.target.files);
+    // Snapshot first: resetting .value clears the live FileList mid-read.
+    const picked = [...e.target.files];
     e.target.value = "";
+    addFiles(picked);
   });
   const drop = $("#chat-scroll");
   ["dragover", "dragenter"].forEach((ev) =>
