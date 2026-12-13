@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import * as core from "../js/core.js";
-import { toWire, explainError, summariseTool } from "../js/chat.js";
+import { toWire, explainError, summariseTool, buildMessages } from "../js/chat.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 let passed = 0;
@@ -128,6 +128,13 @@ check("mobile drawer opens only on [data-sidebar=open]", mobileBlock.includes('[
 check("html defaults to a closed sidebar", /<html[^>]+data-sidebar="closed"/.test(html));
 
 check("fallback uses flat model list", !appSrc.includes("state.models[state.gateway]"));
+
+const thumbMsgs = buildMessages(
+  [{ role: "user", content: "hi", attachments: [{ name: "p.png", kind: "image", dataUrl: "", thumbDataUrl: "data:image/jpeg;base64,AAA" }] }],
+  []
+);
+check("thumb-only attachments expanded to wire parts",
+  Array.isArray(thumbMsgs[0].content) && thumbMsgs[0].content.some((p) => p.type === "image_url"));
 
 // ---------- stylesheet actually linked ----------
 check("index links css/styles.css", /<link[^>]+href="css\/styles\.css"/.test(html));

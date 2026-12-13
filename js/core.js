@@ -225,8 +225,131 @@ async function wikipediaSearch(query, maxResults) {
   });
 }
 
+// --- Whole-web keyless search: Exa MCP (mcp.exa.ai, no key, ~50/day/IP) ---
+// JSON-RPC over POST; CORS * verified. Falls back to Tavily keyless, then
+// Wikipedia/DDG below. Session id is cached from initialize.
+let _exaSession = null;
+let _exaInitPromise = null;
+
+async function mcpCall(method, params, id) {
+  const headers = {
+    "Content-Type": "application/json",
+    Accept: "application/json, text/event-stream",
+  };
+  if (_exaSession) headers["Mcp-Session-Id"] = _exaSession;
+  const res = await fetch("https://mcp.exa.ai/mcp", {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ jsonrpc: "2.0", id, method, params }),
+  });
+  const sid = res.headers.get("mcp-session-id");
+  if (sid) _exaSession = sid;
+  if (!res.ok) throw new Error("exa mcp " + res.status);
+  const text = await res.text();
+  // SSE framing: pull the JSON payload out of data: lines (or plain JSON).
+  for (const line of text.split("\n")) {
+    const line2 = line.trim();
+    if (line2.startsWith("data:")) {
+      try {
+        return JSON.parse(line2.slice(5).trim());
+      } catch {
+        /* keep scanning */
+      }
+    }
+  }
+  return JSON.parse(text);
+}
+
+async function exaReady() {
+  if (_exaSession) return;
+  if (!_exaInitPromise) {
+    _exaInitPromise = mcpCall(
+      "initialize",
+      {
+        protocolVersion: "2025-03-26",
+        capabilities: {},
+        clientInfo: { name: "KeylessChat", version: "1.0" },
+      },
+      1
+    ).catch((e) => {
+      _exaInitPromise = null;
+      throw e;
+    });
+  }
+  await _exaInitPromise;
+}
+
+function parseExaResults(result) {
+  const blocks = (result && result.result && result.result.content) || [];
+  const text = blocks.find((b) => b.type === "text")?.text || "";
+  const out = [];
+  // Exa renders results as Title:/URL:/Published:/Highlights: stanzas.
+  const chunks = text.split(/\n(?=Title: )/);
+  for (const chunk of chunks) {
+    const mUrl = chunk.match(/\nURL: ([^\n]+)/);
+    const mTitle = chunk.match(/^Title: ([^\n]+)/);
+    const mPub = chunk.match(/\nPublished: ([^\n]+)/);
+    const mHi = chunk.match(/Highlights:\n([\s\S]*?)(?=\nTitle:|$)/);
+    if (!mUrl) continue;
+    out.push({
+      title: (mTitle?.[1] || "").trim(),
+      url: mUrl[1].trim(),
+      snippet: (mHi?.[1] || "").replace(/\s+/g, " ").trim().slice(0, 500),
+      published: mPub?.[1]?.slice(0, 10) || null,
+    });
+  }
+  return out;
+}
+
+async function exaSearch(query, n) {
+  await exaReady();
+  const r = await mcpCall(
+    "tools/call",
+    {
+      name: "web_search_exa",
+      arguments: { query, numResults: n },
+    },
+    2
+  );
+  return parseExaResults(r);
+}
+
+async function tavilySearch(query, n) {
+  const res = await fetch("https://api.tavily.com/search", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Tavily-Access-Mode": "keyless",
+    },
+    body: JSON.stringify({ query, max_results: Math.min(8, n), topic: "general" }),
+  });
+  if (!res.ok) return [];
+  const d = await res.json();
+  return (d.results || []).map((x) => ({
+    title: x.title || "",
+    url: x.url || "",
+    snippet: (x.content || "").replace(/\s+/g, " ").trim().slice(0, 500),
+    published: x.published_date ? String(x.published_date).slice(0, 10) : null,
+  }));
+}
+
 export async function webSearchTool(query, maxResults = 5) {
   const n = Math.max(1, Math.min(8, Math.floor(maxResults) || 5));
+  // Whole-web first (Exa keyless MCP), then Tavily keyless, then the
+  // encyclopedic stack. First non-empty wins; errors fall through.
+  for (const source of [
+    () => exaSearch(query, n),
+    () => tavilySearch(query, n),
+  ]) {
+    try {
+      const hits = await source();
+      if (hits && hits.length) {
+        return { query, source: source.name === "exaSearch" ? "exa" : "tavily", results: hits.slice(0, n + 2) };
+      }
+    } catch {
+      /* try the next source */
+    }
+  }
   const [wiki, ddg] = await Promise.allSettled([
     wikipediaSearch(query, n),
     ddgInstant(query),
@@ -244,7 +367,7 @@ export async function webSearchTool(query, maxResults = 5) {
   if (!results.length) {
     return { error: `No results for "${query}". Try different keywords.` };
   }
-  return { query, results: results.slice(0, n + 2) };
+  return { query, source: "wikipedia+ddg", results: results.slice(0, n + 2) };
 }
 
 export const TOOLS = [WEATHER_TOOL, WEB_SEARCH_TOOL];

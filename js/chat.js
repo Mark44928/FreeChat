@@ -38,20 +38,34 @@ function classify(status, text) {
 }
 
 // Build request messages, folding files/images into the last user message.
+function attachmentParts(atts) {
+  const parts = [];
+  for (const f of atts || []) {
+    const url = f.dataUrl || f.thumbDataUrl;
+    if (f.kind === "image" && url) {
+      parts.push({ type: "image_url", image_url: { url } });
+    } else if (f.text) {
+      parts.push({ type: "text", text: `\n\n--- File: ${f.name} ---\n${f.text}` });
+    }
+  }
+  return parts;
+}
+
 export function buildMessages(history, files) {
-  const msgs = history.map((m) => ({ role: m.role, content: m.content }));
+  const msgs = history.map((m) => {
+    // Reloaded messages keep thumbDataUrl only (full bytes are never stored);
+    // expand stored attachments so images still reach the model.
+    const parts = attachmentParts(m.attachments);
+    if (parts.length) {
+      return { role: m.role, content: [{ type: "text", text: typeof m.content === "string" ? m.content : "" }, ...parts] };
+    }
+    return { role: m.role, content: m.content };
+  });
   if (files && files.length) {
     const last = msgs[msgs.length - 1];
     if (last && last.role === "user") {
-      const parts = [{ type: "text", text: typeof last.content === "string" ? last.content : "" }];
-      for (const f of files) {
-        if (f.kind === "image" && f.dataUrl) {
-          parts.push({ type: "image_url", image_url: { url: f.dataUrl } });
-        } else if (f.text) {
-          parts.push({ type: "text", text: `\n\n--- File: ${f.name} ---\n${f.text}` });
-        }
-      }
-      last.content = parts;
+      const existing = Array.isArray(last.content) ? last.content : [{ type: "text", text: typeof last.content === "string" ? last.content : "" }];
+      last.content = [...existing, ...attachmentParts(files)];
     }
   }
   return msgs;

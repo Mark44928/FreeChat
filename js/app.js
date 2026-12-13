@@ -40,8 +40,50 @@ const providers = [];
 let current = null; // active chat object
 
 // ---------- persistence ----------
+// Persistence copy: image payloads and long text bodies are the quota
+// killers (a 3 MB photo's base64 alone can exceed localStorage). Strip
+// dataUrls on save (thumbnails still show via display copies in memory),
+// and truncate stored text. The in-memory chat stays complete.
+function storableChats() {
+  return state.chats.slice(0, 60).map((c) => ({
+    ...c,
+    messages: c.messages.map((m) => {
+      if (!Array.isArray(m.attachments)) return m;
+      return {
+        ...m,
+        attachments: m.attachments.map((a) =>
+          a.kind === "image"
+            ? { name: a.name, kind: "image", dataUrl: a.thumbDataUrl || "" }
+            : { name: a.name, kind: "text", text: (a.text || "").slice(0, 8000) }
+        ),
+      };
+    }),
+  }));
+}
+
 function saveChats() {
-  localStorage.setItem(LS.chats, JSON.stringify(state.chats.slice(0, 60)));
+  const payload = JSON.stringify(storableChats());
+  try {
+    localStorage.setItem(LS.chats, payload);
+  } catch (err) {
+    // Quota: shed oldest chats, then fall back to the active chat only.
+    try {
+      state.chats = state.chats.slice(0, 10);
+      localStorage.setItem(LS.chats, JSON.stringify(storableChats()));
+    } catch {
+      try {
+        const active = state.chats.find((c) => c.id === state.activeId);
+        state.chats = active ? [active] : [];
+        localStorage.setItem(LS.chats, JSON.stringify(storableChats()));
+      } catch (err2) {
+        toast(
+          "Browser storage is full — chats may not survive a reload. Clear old chats from the sidebar.",
+          "error",
+          8000
+        );
+      }
+    }
+  }
 }
 function activeChat() {
   return state.chats.find((c) => c.id === state.activeId) || null;
@@ -223,7 +265,7 @@ function messageHtml(m, i) {
     const atts = (m.attachments || [])
       .map((a) =>
         a.kind === "image"
-          ? `<img class="att-img" src="${escapeAttr(a.dataUrl || "")}" alt="${escapeAttr(a.name || "image")}">`
+          ? `<img class="att-img" src="${escapeAttr(a.thumbDataUrl || a.dataUrl || "")}" alt="${escapeAttr(a.name || "image")}">`
           : `<span class="att-file"><span class="ficon">txt</span>${escapeHtml(a.name || "file")}</span>`
       )
       .join("");
@@ -306,6 +348,7 @@ async function send(text) {
       name: f.name,
       kind: f.kind,
       dataUrl: f.dataUrl,
+      thumbDataUrl: f.thumbDataUrl,
       text: f.text,
     })),
   });
@@ -494,6 +537,31 @@ function deleteChat(id) {
 const MAX_FILE = 12 * 1024 * 1024; // 12MB guard
 const MAX_TEXT = 200 * 1024; // 200KB inlined text
 
+// Downscale to a small JPEG data URL for display + persistence. The original
+// bytes are only needed for the wire call, which re-reads the file there.
+async function thumbDataUrl(file, maxSide = 512) {
+  try {
+    const url = URL.createObjectURL(file);
+    const img = await new Promise((resolve, reject) => {
+      const i = new Image();
+      i.onload = () => resolve(i);
+      i.onerror = reject;
+      i.src = url;
+    });
+    const scale = Math.min(1, maxSide / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+    const w = Math.max(1, Math.round((img.naturalWidth || 1) * scale));
+    const h = Math.max(1, Math.round((img.naturalHeight || 1) * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    canvas.getContext("2d").drawImage(img, 0, 0, w, h);
+    URL.revokeObjectURL(url);
+    return canvas.toDataURL("image/jpeg", 0.72);
+  } catch {
+    return "";
+  }
+}
+
 async function addFiles(fileList) {
   state.staging += fileList.length;
   try {
@@ -510,7 +578,8 @@ async function addFiles(fileList) {
     const isImage = file.type.startsWith("image/");
     if (isImage) {
       const dataUrl = await readAsDataUrl(file);
-      state.files.push({ name: file.name, kind: "image", dataUrl, size: file.size });
+      const thumb = await thumbDataUrl(file);
+      state.files.push({ name: file.name, kind: "image", dataUrl, thumbDataUrl: thumb, size: file.size });
       renderFiles();
     } else if (
       file.type.startsWith("text/") ||
