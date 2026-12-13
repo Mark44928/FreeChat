@@ -38,14 +38,11 @@ check("horde vision cap from architecture", core.modelCapabilities({ architectur
 check("flm static auto model", core.GATEWAYS.flm.staticModels[0].id === "auto");
 check("flm isFree auto only", core.GATEWAYS.flm.isFree({ id: "auto" }) && !core.GATEWAYS.flm.isFree({ id: "pro" }));
 check("flm caps include reasoning+tools", core.modelCapabilities(core.GATEWAYS.flm.staticModels[0]).includes("reasoning") && core.modelCapabilities(core.GATEWAYS.flm.staticModels[0]).includes("tools"));
-check("llm7 direct gateway removed (still reachable via LLMFaucet)", core.GATEWAYS.llm7 === undefined);
+check("llm7 direct gateway removed", core.GATEWAYS.llm7 === undefined);
 check("pollinations direct gateway removed", core.GATEWAYS.pollinations === undefined);
 check("nvidia gateway absent (no ACAO on errors)", core.GATEWAYS.nvidia === undefined);
 check("deepseek gateway absent (no free tier)", core.GATEWAYS.deepseek === undefined);
-check("llmfaucet gateway present (workers.dev)", !!core.GATEWAYS.llmfaucet && core.GATEWAYS.llmfaucet.base.includes("workers.dev"));
-check("llmfaucet static auto model", core.GATEWAYS.llmfaucet.staticModels[0].id === "auto");
-check("llmfaucet Bearer free auth", core.gatewayHeaders(core.GATEWAYS.llmfaucet).Authorization === "Bearer free");
-check("llmfaucet keeps chat-capable rows only", core.GATEWAYS.llmfaucet.isFree({ id: "pollinations/gpt-5", capabilities: ["chat"] }) && !core.GATEWAYS.llmfaucet.isFree({ id: "ovh/bge-m3", capabilities: ["embeddings"] }));
+check("llmfaucet gateway removed", core.GATEWAYS.llmfaucet === undefined && !core.GATEWAY_ORDER.includes("llmfaucet"));
 check("google/groq/openrouter/requesty keyed", ["google", "groq", "openrouter", "requesty"].every((id) => core.GATEWAYS[id]?.keyed === true));
 check("google free ids (published free tier)", core.GATEWAYS.google.isFree({ id: "models/gemini-3.8-flash" }) && !core.GATEWAYS.google.isFree({ id: "gemini-4-carbon" }));
 check("groq free ids (published free plan)", core.GATEWAYS.groq.isFree({ id: "openai/gpt-oss-120b" }) && !core.GATEWAYS.groq.isFree({ id: "llama-3.3-70b-versatile" }));

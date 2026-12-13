@@ -190,7 +190,7 @@ async function loadModels() {
       const sourceRows = rows.length ? rows : gw.staticModels || [];
       perGate[gw.id] = mapCatalogRows(gw, sourceRows);
     } catch (err) {
-      // Static catalogs (FLM auto, LLMFaucet auto) still list models offline.
+      // Static catalogs (FLM auto) still list models offline.
       const fallbackRows = gw.staticModels || [];
       perGate[gw.id] = mapCatalogRows(gw, fallbackRows);
       if (!fallbackRows.length && gw.id === state.gateway) {
@@ -638,7 +638,6 @@ async function send(text) {
       modelMeta:
         state.models.find((m) => m.id === modelId && m.gate === state.gateway) || null,
       apiKey: state.keys[state.gateway] || "",
-      maxTokens: state.gateway === "llmfaucet" ? 1024 : 2048,
       messages: reqMessages,
       effort: state.effort,
       signal: state.abort.signal,

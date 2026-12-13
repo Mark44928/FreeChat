@@ -1,9 +1,7 @@
 // Providers, model catalog, reasoning effort, tools. Pure enough to test in node.
 // Probe-verified 2026-12-13 (browser-direct CORS unless noted):
 //   Keyless: Kilo :free models (reasoning under opencode.reasoning_options),
-//   FLM auto-router, AI Horde (Bearer 0000000000), OVHcloud KEPLER chat rows,
-//   LLMFaucet workers.dev catalog (api.llmfaucet.dev is NXDOMAIN; chat 422
-//   no_chat_model at probe time — catalog honest, retry may work later).
+//   FLM auto-router, AI Horde (Bearer 0000000000), OVHcloud KEPLER chat rows.
 //   Keyed (user's own free-tier key, stored only in their browser):
 //   Google AI Studio (Bearer, ACAO echo), Groq (ACAO *), OpenRouter (:free /
 //   zero-pricing rows only, ACAO *), Requesty (zero-price tiers only, ACAO *).
@@ -72,32 +70,6 @@ export const GATEWAYS = {
     },
     label: (m) => String(m.id || ""),
     visionHint: (m) => /(^|[^a-z])vl([^a-z]|$)|vision|omni/i.test(String(m.id || "")),
-  },
-  llmfaucet: {
-    id: "llmfaucet",
-    name: "LLMFaucet",
-    base: "https://llmfaucet.pcg0255.workers.dev/v1",
-    modelsPath: "/models",
-    browserOk: true,
-    staticModels: [
-      {
-        id: "auto",
-        created: 0,
-        owned_by: "llmfaucet",
-        reasoning: true,
-        tools: true,
-        context_window: { tokens: 128000 },
-      },
-    ],
-    note: "Bearer free · 20 req/day/IP anon · keyless router (chat may 422 when upstreams are down)",
-    auth: () => ({ Authorization: "Bearer free" }),
-    // Live catalog rows carry capabilities; keep chat-capable rows only.
-    isFree: (m) => {
-      const caps = m.capabilities || [];
-      if (Array.isArray(caps) && caps.length) return caps.includes("chat");
-      return String(m.id || "") === "auto";
-    },
-    label: (m) => String(m.id || ""),
   },
   google: {
     id: "google",
@@ -168,7 +140,7 @@ export const GATEWAYS = {
   },
 };
 
-export const GATEWAY_ORDER = ["kilo", "flm", "horde", "ovh", "llmfaucet", "google", "groq", "openrouter", "requesty"];
+export const GATEWAY_ORDER = ["kilo", "flm", "horde", "ovh", "google", "groq", "openrouter", "requesty"];
 
 // Published free-plan model ids (official pricing/rate-limit pages).
 export const GOOGLE_FREE_IDS = new Set([
