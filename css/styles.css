@@ -170,6 +170,8 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .chat-row:hover .c-del { opacity: 0.55; }
 .c-del:hover { opacity: 1 !important; color: var(--err); }
 .side-settings { border-top: 1px solid var(--line); padding-top: 8px; }
+.side-settings[open] { overflow-y: auto; min-height: 0; scrollbar-width: thin; }
+.side-settings[open] > .side-foot { overflow: visible; }
 .side-settings summary {
   display: flex; align-items: center; justify-content: space-between; cursor: pointer; list-style: none;
   font-family: var(--font-mono); font-size: 10px; text-transform: uppercase; letter-spacing: 0.12em; color: var(--muted);
@@ -183,8 +185,10 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .side-foot label { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--muted); }
 .side-foot select, .side-foot textarea, .side-foot input[type="password"] {
   background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px;
-  color: var(--ink); width: 100%; font-size: 13px;
+  color: var(--ink); width: 100%; min-width: 0; font-size: 13px;
 }
+.side-foot label { min-width: 0; }
+.side-foot label > span { flex: 0 0 auto; }
 .key-fields { display: flex; flex-direction: column; gap: 6px; padding-top: 2px; }
 .key-fields label { flex-direction: column; align-items: stretch; gap: 4px; }
 .key-title { font-family: var(--font-mono); font-size: 10px; text-transform: uppercase; letter-spacing: .14em; color: var(--muted); }
@@ -480,7 +484,11 @@ html.temp-mode .composer { border-style: dashed; }
 
 @media (max-width: 839px) {
   /* mobile inputs at 16px: stops iOS Safari focus auto-zoom (openclaw #63644) */
-  #input, .side-foot textarea, .side-foot select, .chat-search input { font-size: 16px; }
+  #input, .side-foot textarea, .side-foot select, .side-foot input[type="password"], .chat-search input { font-size: 16px; }
+  /* Key fields: stack label above input, single column, never clipped. */
+  .side-foot label { flex-direction: column; align-items: stretch; gap: 4px; }
+  .side-foot label > span { flex: none; }
+  .sidebar { overflow-y: auto; max-height: 100dvh; }
   .app { position: relative; }
   .sidebar {
     position: fixed; inset: 0 auto 0 0; z-index: 30; width: min(86vw, 320px); flex-basis: auto;
@@ -507,8 +515,8 @@ html.temp-mode .composer { border-style: dashed; }
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
 
-.chat-scroll::-webkit-scrollbar, .model-list::-webkit-scrollbar, .chat-list::-webkit-scrollbar { width: 8px; }
-.chat-scroll::-webkit-scrollbar-thumb, .model-list::-webkit-scrollbar-thumb, .chat-list::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 4px; }
+.chat-scroll::-webkit-scrollbar, .model-list::-webkit-scrollbar, .chat-list::-webkit-scrollbar, .side-settings::-webkit-scrollbar, .sidebar::-webkit-scrollbar { width: 8px; }
+.chat-scroll::-webkit-scrollbar-thumb, .model-list::-webkit-scrollbar-thumb, .chat-list::-webkit-scrollbar-thumb, .side-settings::-webkit-scrollbar-thumb, .sidebar::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 4px; }
 
 /* ---------- thinking / reasoning disclosure ---------- */
 .think {
