@@ -3,7 +3,6 @@
 //   Kilo:        /api/v1/models, anonymous :free models; reasoning nested
 //                under opencode.reasoning_options.
 //   LLM7:        /v1/models, tier "turbo" free with Bearer unused (~30 RPM).
-//   Pollinations Classic: /openai, anonymous openai-fast (45s spacing, 100/day).
 //   Tavily:      keyless whole-web search (X-Tavily-Access-Mode: keyless).
 //   Open-Meteo:  ACAO "*", keyless weather + geocoding.
 
@@ -30,28 +29,6 @@ export const GATEWAYS = {
     note: "Keyless turbo tier, shared-IP quota (429s happen)", 
     isFree: (m) => m.tier === "turbo",
     label: (m) => String(m.id || ""),
-  },
-  pollinations: {
-    id: "pollinations",
-    name: "Pollinations",
-    base: "https://text.pollinations.ai/openai",
-    modelsPath: "/models",
-    browserOk: true,
-    staticModels: [
-      {
-        id: "openai-fast",
-        name: "openai-fast",
-        tier: "anonymous",
-        reasoning: false,
-        input_modalities: ["text"],
-        vision: false,
-        tools: true,
-        context_window: { tokens: 16000 },
-      },
-    ],
-    note: "Anonymous lane, 1 req / 45s, 100/day",
-    isFree: (m) => m.tier === "anonymous" || String(m.id || "") === "openai-fast",
-    label: (m) => String(m.id || m.name || ""),
   },
 };
 

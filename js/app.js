@@ -126,7 +126,6 @@ async function loadModels() {
       if (!res.ok) throw new Error("HTTP " + res.status);
       const data = await res.json();
       let rows = Array.isArray(data.data) ? data.data : Array.isArray(data) ? data : [];
-      // Pollinations /models is a bare array with `name` ids; normalize.
       rows = rows.map((m) => (m && !m.id && m.name ? { ...m, id: m.name } : m));
       perGate[gw.id] = rows
         .filter(gw.isFree)
@@ -147,7 +146,7 @@ async function loadModels() {
     }
   });
   await Promise.all(tasks);
-  const order = ["kilo", "llm7", "pollinations"];
+  const order = ["kilo", "llm7"];
   state.models = order.flatMap((g) => perGate[g] || []);
   // A stored pick must match its gateway too (ids can collide across gates).
   const storedOk =
@@ -199,7 +198,7 @@ function renderModels() {
   const q = state.search.toLowerCase();
   const rows = [];
   let miGlobal = 0;
-  for (const g of ["kilo", "llm7", "pollinations"]) {
+  for (const g of ["kilo", "llm7"]) {
     const gw = core.GATEWAYS[g];
     const models = state.models.filter(
       (m) =>
