@@ -93,9 +93,15 @@ function thoughtSignatureOf(tc) {
     (g && g.thought_signature) ||
     tc.thought_signature ||
     tc.thoughtSignature ||
+    tc.reasoning_signature ||
     (tc.extra_content && tc.extra_content.thought_signature) ||
     ""
   );
+}
+
+function reasoningSignatureOf(obj) {
+  if (!obj || typeof obj !== "object") return "";
+  return obj.reasoning_signature || obj.reasoningSignature || "";
 }
 
 // Visible thinking can arrive as delta.reasoning (OpenRouter/Kilo),
@@ -172,12 +178,16 @@ export async function streamChat(opts) {
       // 400s with "enable tool_config.include_server_side_tool_invocations".
       // Shape is gateway-specific (Exa-checked):
       //   OpenRouter: top-level snake_case boolean (translated upstream).
+      //   Requesty: nested snake_case tool_config (passthrough), Gemini routes only.
       //   Direct Google OpenAI-compat: rejects every shape (Unknown name),
       //     and this app never sends built-in tools, so send nothing there.
-      //   Requesty: unverified — send nothing; unknown fields risk a 400.
-      // Scope to Gemini models on OpenRouter only.
-      if (gateway.id === "openrouter" && /(^|\/)gemini(-|$)/i.test(String(model || ""))) {
+      // Scope to Gemini models on those gateways only.
+      const isGeminiModel = /(^|\/)gemini(-|$|[@:\\s])/i.test(String(model || ""));
+      if (isGeminiModel && gateway.id === "openrouter") {
         body.include_server_side_tool_invocations = true;
+      }
+      if (isGeminiModel && gateway.id === "requesty") {
+        body.tool_config = { include_server_side_tool_invocations: true };
       }
     }
     core.applyEffort(body, effort);
@@ -266,7 +276,7 @@ export async function streamChat(opts) {
             tc.extra_content = { ...(tc.extra_content || {}), google: { thought_signature: sig } };
           }
         }
-        const handled = await handleTools(msg.tool_calls, messages, onTool);
+        const handled = await handleTools(msg.tool_calls, messages, onTool, reasoningSignatureOf(msg));
         if (handled) {
           lastToolResult = handled;
           continue;
@@ -289,6 +299,7 @@ export async function streamChat(opts) {
     const dec = new TextDecoder();
     let buf = "";
     let text = "";
+    let reasoningSignature = "";
     const toolCalls = new Map();
     let answeredModel = model;
 
@@ -313,6 +324,8 @@ export async function streamChat(opts) {
         const ch = chunk.choices && chunk.choices[0];
         if (!ch) continue;
         const delta = ch.delta || {};
+        const deltaSig = reasoningSignatureOf(delta);
+        if (deltaSig) reasoningSignature = deltaSig;
         noteReasoning(extractReasoning(delta));
         armSilence(SILENCE_MS);
         if (delta.content) {
@@ -347,7 +360,7 @@ export async function streamChat(opts) {
         return call;
       });
       if (silenceErr) throw silenceErr;
-      const handled = await handleTools(calls, messages, onTool);
+      const handled = await handleTools(calls, messages, onTool, reasoningSignature);
       if (handled) {
         lastToolResult = handled;
         continue;
@@ -374,13 +387,15 @@ export async function streamChat(opts) {
   throw new ChatError("Tool loop exceeded 4 rounds. Try a more specific question.", { kind: "tools" });
 }
 
-async function handleTools(calls, messages, onTool) {
+async function handleTools(calls, messages, onTool, reasoningSignature = "") {
   if (!calls.length) return "";
-  messages.push({
+  const assistantMsg = {
     role: "assistant",
     content: null,
     tool_calls: calls,
-  });
+  };
+  if (reasoningSignature) assistantMsg.reasoning_signature = reasoningSignature;
+  messages.push(assistantMsg);
   let summary = "";
   for (const call of calls) {
     let args = {};
