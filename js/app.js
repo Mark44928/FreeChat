@@ -145,8 +145,20 @@ async function loadModels() {
           supportedParams: m.supported_parameters || [],
         }));
     } catch (err) {
-      perGate[gw.id] = [];
-      if (gw.id === state.gateway) {
+      // Static catalogs (FLM auto, Duck) still list their models offline.
+      const fallbackRows = gw.staticModels || [];
+      perGate[gw.id] = fallbackRows
+        .filter(gw.isFree)
+        .map((m) => ({
+          id: m.id,
+          gate: gw.id,
+          label: gw.label(m),
+          ctx: core.ctxLimit(m),
+          caps: core.modelCapabilities(m),
+          reasoningOptions: core.effortOptions(m),
+          supportedParams: m.supported_parameters || [],
+        }));
+      if (!fallbackRows.length && gw.id === state.gateway) {
         toast(`Could not load ${gw.name} models (${err.message}).`, "error");
       }
     }
