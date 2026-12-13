@@ -2,7 +2,7 @@
 
 ## Project
 
-Static, dependency-free browser AI chat. Four ES modules + one stylesheet + one HTML shell. Talks OpenAI-compatible chat to the anonymous Kilo gateway and streams replies. CDN-only externals: markdown-it v15 (ESM) and highlight.js (UMD + theme CSS). Deploys to GitHub Pages as-is; no build step.
+Static, dependency-free browser AI chat. Four ES modules + one stylesheet + one HTML shell. Talks OpenAI-compatible chat to the anonymous Kilo and FLM gateways and streams replies. CDN-only externals: markdown-it v15 (ESM) and highlight.js (UMD + theme CSS). Deploys to GitHub Pages as-is; no build step.
 
 ## Termux Notes
 
@@ -14,7 +14,7 @@ Static, dependency-free browser AI chat. Four ES modules + one stylesheet + one 
 
 - **Keyless.** No API key field, no account. Never add a default key or a server of ours between user and gateway.
 - **Free only.** Use `GATEWAYS.kilo.isFree` to filter. Kilo = `:free` suffix / `isFree`. Zero pricing alone is not proof of free.
-- **BlockRun was removed on purpose** (no module should re-add it without a CORS-capable, keyless route). Kilo is the only gateway.
+- **BlockRun was removed on purpose** (no module should re-add it without a CORS-capable, keyless route). Gateways: Kilo (primary) and FLM (flm.stonech.at auto-router, keyless, reasoning+tools).
 - **Never hardcode a free model id.** Catalog churns; always fetch `/models` and let the user pick (or auto-pick first free).
 - **XSS safety:** markdown renders with `html: false` (markdown-it). Do not flip it to `true` without adding DOMPurify. Code is escaped by the parser.
 - **Custom instructions are additive.** `composeSystem()` appends user text *after* `SYSTEM_PROMPT` and states they cannot override the rules. Never let custom text replace the base prompt.

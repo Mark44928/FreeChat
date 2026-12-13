@@ -153,7 +153,7 @@ export async function streamChat(opts) {
       silenceTimer = setTimeout(() => {
         try { ctrl.abort(); } catch {}
         silenceErr = new ChatError(
-          `No response from ${model} for ${Math.round(ms / 1000)}s. It may be overloaded — tap Retry to try again, or pick another model.`,
+          `${lastToolResult ? "The model stalled after the tool ran" : "No response from " + model} for ${Math.round(ms / 1000)}s. It may be overloaded — tap Retry to try again, or pick another model.`,
           { kind: "timeout" }
         );
       }, ms);
@@ -217,6 +217,7 @@ export async function streamChat(opts) {
       const msg = data.choices && data.choices[0] && data.choices[0].message;
       if (!msg) throw new ChatError("Gateway returned an unexpected payload.", { kind: "parse" });
       if (msg.tool_calls && msg.tool_calls.length) {
+        if (silenceErr) throw silenceErr;
         const handled = await handleTools(msg.tool_calls, messages, onTool);
         if (handled) {
           lastToolResult = handled;
@@ -289,6 +290,7 @@ export async function streamChat(opts) {
         type: "function",
         function: { name: c.name, arguments: c.args || "{}" },
       }));
+      if (silenceErr) throw silenceErr;
       const handled = await handleTools(calls, messages, onTool);
       if (handled) {
         lastToolResult = handled;

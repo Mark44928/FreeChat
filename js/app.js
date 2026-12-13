@@ -127,7 +127,8 @@ async function loadModels() {
       const data = await res.json();
       let rows = Array.isArray(data.data) ? data.data : Array.isArray(data) ? data : [];
       rows = rows.map((m) => (m && !m.id && m.name ? { ...m, id: m.name } : m));
-      perGate[gw.id] = rows
+      const sourceRows = rows.length ? rows : gw.staticModels || [];
+      perGate[gw.id] = sourceRows
         .filter(gw.isFree)
         .map((m) => ({
           id: m.id,
@@ -146,7 +147,7 @@ async function loadModels() {
     }
   });
   await Promise.all(tasks);
-  const order = ["kilo"];
+  const order = ["kilo", "flm"];
   state.models = order.flatMap((g) => perGate[g] || []);
   // A stored pick must match its gateway too (ids can collide across gates).
   const storedOk =
@@ -198,7 +199,7 @@ function renderModels() {
   const q = state.search.toLowerCase();
   const rows = [];
   let miGlobal = 0;
-  for (const g of ["kilo"]) {
+  for (const g of ["kilo", "flm"]) {
     const gw = core.GATEWAYS[g];
     const models = state.models.filter(
       (m) =>

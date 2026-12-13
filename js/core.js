@@ -16,6 +16,26 @@ export const GATEWAYS = {
     isFree: (m) => String(m.id || "").endsWith(":free") || m.isFree === true,
     label: (m) => String(m.id || "").replace(":free", ""),
   },
+  flm: {
+    id: "flm",
+    name: "FLM",
+    base: "https://flm.stonech.at/v1",
+    modelsPath: "/models",
+    browserOk: true,
+    staticModels: [
+      {
+        id: "auto",
+        created: 0,
+        owned_by: "flm",
+        reasoning: true,
+        tools: true,
+        context_window: { tokens: 65536 },
+      },
+    ],
+    note: "Keyless auto-router · 60/min · 20K/day per IP",
+    isFree: (m) => String(m.id || "") === "auto",
+    label: (m) => "auto (router)",
+  }
 };
 
 export function gatewayHeaders(gw) {
