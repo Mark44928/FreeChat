@@ -33,32 +33,35 @@
     <div class="side-head">
       <span class="brand">Keyless<small>Chat</small></span>
       <span class="grow"></span>
-      <button class="icon-btn" id="sidebar-close" aria-label="Close sidebar" style="display:none">×</button>
+      <button class="icon-btn icon-sm" id="sidebar-close" aria-label="Close sidebar" style="display:none">×</button>
     </div>
     <div class="new-row">
       <div class="chat-search"><input id="chat-search" type="search" placeholder="Search chats…" aria-label="Search chats"></div>
     <button class="btn-new" id="new-chat">+ New chat</button>
       <button class="btn-new btn-secret" id="new-secret" title="Nothing is saved; disappears on reload">🔒 Secret</button>
     </div>
-    <button class="btn-clear" id="clear-all">Clear all saved chats</button>
+    <button class="btn-clear" id="clear-all">Clear saved</button>
     <div class="chat-list" id="chat-list"></div>
-    <div class="side-foot">
-      <label>Theme <select id="theme">
-        <option value="default">Default</option>
-        <option value="midnight">Midnight</option>
-        <option value="solar">Solar</option>
-        <option value="nord">Nord</option>
-        <option value="dracula">Dracula</option>
-        <option value="gruvbox">Gruvbox</option>
-        <option value="mono">Mono</option>
-        <option value="light">Light</option>
-      </select></label>
-      <label style="flex-direction:column;align-items:stretch;gap:.3rem">
-        <span>Custom instructions</span>
-        <textarea id="custom-instr" placeholder="e.g. answer in Spanish, be brief" maxlength="2000"></textarea>
-      </label>
-      <p class="side-note">No login, no keys. Free Kilo models; your chats stay in this browser.</p>
-    </div>
+    <details class="side-settings">
+      <summary><span>Settings</span><span class="set-chev">▾</span></summary>
+      <div class="side-foot">
+        <label>Theme <select id="theme">
+          <option value="default">Default</option>
+          <option value="midnight">Midnight</option>
+          <option value="solar">Solar</option>
+          <option value="nord">Nord</option>
+          <option value="dracula">Dracula</option>
+          <option value="gruvbox">Gruvbox</option>
+          <option value="mono">Mono</option>
+          <option value="light">Light</option>
+        </select></label>
+        <label style="flex-direction:column;align-items:stretch;gap:.3rem">
+          <span>Custom instructions</span>
+          <textarea id="custom-instr" placeholder="e.g. answer in Spanish, be brief" maxlength="2000"></textarea>
+        </label>
+        <p class="side-note">No login, no keys. Free models; chats stay in this browser.</p>
+      </div>
+    </details>
   </aside>
   <div class="scrim" id="scrim"></div>
 
