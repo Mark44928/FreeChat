@@ -348,7 +348,7 @@ async function send(text) {
     let lastErr = null;
     const order = [
       state.model,
-      ...state.models[state.gateway]
+      ...state.models
         .filter((m) => m.id !== state.model)
         .map((m) => m.id),
     ].slice(0, 4);

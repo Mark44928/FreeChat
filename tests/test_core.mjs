@@ -127,6 +127,8 @@ check("mobile drawer opens only on [data-sidebar=open]", mobileBlock.includes('[
 
 check("html defaults to a closed sidebar", /<html[^>]+data-sidebar="closed"/.test(html));
 
+check("fallback uses flat model list", !appSrc.includes("state.models[state.gateway]"));
+
 // ---------- stylesheet actually linked ----------
 check("index links css/styles.css", /<link[^>]+href="css\/styles\.css"/.test(html));
 check("no dead empty <style> block", !/<style>\s*<\/style>/.test(html));
