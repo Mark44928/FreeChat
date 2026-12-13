@@ -24,8 +24,10 @@ export const GATEWAYS = {
     base: "https://api.llm7.io/v1",
     modelsPath: "/models",
     browserOk: true,
-    auth: () => ({ Authorization: "Bearer unused" }),
-    note: "Keyless turbo tier (~30 req/min/IP)",
+    // No Authorization header: LLM7's CORS preflight rejects it (allow-headers
+    // omits Authorization), so browsers cannot read responses at all. The
+    // anonymous lane works header-less; quota is shared per IP.
+    note: "Keyless turbo tier, shared-IP quota (429s happen)", 
     isFree: (m) => m.tier === "turbo",
     label: (m) => String(m.id || ""),
   },

@@ -29,7 +29,7 @@ check("blockrun gateway removed", core.GATEWAYS.blockrun === undefined);
 check("kilo gateway present", !!core.GATEWAYS.kilo);
 check("llm7 turbo free", core.GATEWAYS.llm7.isFree({ id: "gemma4:31b", tier: "turbo" }));
 check("llm7 pro not free", !core.GATEWAYS.llm7.isFree({ id: "x", tier: "pro" }));
-check("llm7 auth header present", core.gatewayHeaders(core.GATEWAYS.llm7).Authorization === "Bearer unused");
+check("llm7 sends no auth header (CORS preflight rejects Authorization)", !("Authorization" in core.gatewayHeaders(core.GATEWAYS.llm7)));
 check("pollinations static model", core.GATEWAYS.pollinations.staticModels[0].id === "openai-fast");
 check("pollinations anon free", core.GATEWAYS.pollinations.isFree({ id: "openai-fast", tier: "anonymous" }));
 check("llm7 ctx from tokens obj", core.ctxLimit({ context_window: { tokens: 256000 } }) === 256000);
