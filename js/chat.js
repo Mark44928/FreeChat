@@ -73,8 +73,29 @@ export function buildMessages(history, files) {
 
 // Keep full message objects: assistant turns carrying tool_calls and tool
 // results must survive round-trips or the model re-calls the tool forever.
+// Gemini 3 tool calls carry extra_content.google.thought_signature, and
+// Google rejects the tool-result follow-up with a 400 when it is not echoed
+// verbatim on the first call. We preserve it at parse so toWire's spread
+// carries it through.
 export function toWire(messages) {
   return messages.map((m) => ({ ...m }));
+}
+
+// Capture a Gemini thought_signature from a streamed delta tool call or a
+// plain-JSON message tool call. Shapes seen in the wild:
+//   tc.extra_content.google.thought_signature (official OpenAI-compat)
+//   tc.thought_signature / tc.thoughtSignature (flattened gateways)
+//   tc.extra_content.thought_signature
+function thoughtSignatureOf(tc) {
+  if (!tc || typeof tc !== "object") return "";
+  const g = tc.extra_content && tc.extra_content.google;
+  return (
+    (g && g.thought_signature) ||
+    tc.thought_signature ||
+    tc.thoughtSignature ||
+    (tc.extra_content && tc.extra_content.thought_signature) ||
+    ""
+  );
 }
 
 // Visible thinking can arrive as delta.reasoning (OpenRouter/Kilo),
@@ -146,6 +167,18 @@ export async function streamChat(opts) {
     if (useTools) {
       body.tools = tools;
       body.tool_choice = "auto";
+      // Gemini 3 mixes built-in tools (Google Search grounding injected by
+      // the gateway) with function calling: without this flag the request
+      // 400s with "enable tool_config.include_server_side_tool_invocations".
+      // Shape is gateway-specific (Exa-checked):
+      //   OpenRouter: top-level snake_case boolean (translated upstream).
+      //   Direct Google OpenAI-compat: rejects every shape (Unknown name),
+      //     and this app never sends built-in tools, so send nothing there.
+      //   Requesty: unverified — send nothing; unknown fields risk a 400.
+      // Scope to Gemini models on OpenRouter only.
+      if (gateway.id === "openrouter" && /(^|\/)gemini(-|$)/i.test(String(model || ""))) {
+        body.include_server_side_tool_invocations = true;
+      }
     }
     core.applyEffort(body, effort);
 
@@ -225,6 +258,14 @@ export async function streamChat(opts) {
       if (!msg) throw new ChatError("Gateway returned an unexpected payload.", { kind: "parse" });
       if (msg.tool_calls && msg.tool_calls.length) {
         if (silenceErr) throw silenceErr;
+        // Same Gemini signature preservation as the SSE path: normalize any
+        // flattened signature onto the canonical extra_content shape.
+        for (const tc of msg.tool_calls) {
+          const sig = thoughtSignatureOf(tc);
+          if (sig && !(tc.extra_content && tc.extra_content.google && tc.extra_content.google.thought_signature)) {
+            tc.extra_content = { ...(tc.extra_content || {}), google: { thought_signature: sig } };
+          }
+        }
         const handled = await handleTools(msg.tool_calls, messages, onTool);
         if (handled) {
           lastToolResult = handled;
@@ -281,10 +322,12 @@ export async function streamChat(opts) {
         if (delta.tool_calls) {
           for (const tc of delta.tool_calls) {
             const k = tc.index || 0;
-            const cur = toolCalls.get(k) || { id: "", name: "", args: "" };
+            const cur = toolCalls.get(k) || { id: "", name: "", args: "", sig: "" };
             if (tc.id) cur.id = tc.id;
             if (tc.function && tc.function.name) cur.name += tc.function.name;
             if (tc.function && tc.function.arguments) cur.args += tc.function.arguments;
+            const sig = thoughtSignatureOf(tc);
+            if (sig) cur.sig = sig;
             toolCalls.set(k, cur);
           }
         }
@@ -292,11 +335,17 @@ export async function streamChat(opts) {
     }
 
     if (toolCalls.size) {
-      const calls = [...toolCalls.values()].map((c) => ({
-        id: c.id || "call_" + Math.random().toString(36).slice(2),
-        type: "function",
-        function: { name: c.name, arguments: c.args || "{}" },
-      }));
+      const calls = [...toolCalls.values()].map((c) => {
+        const call = {
+          id: c.id || "call_" + Math.random().toString(36).slice(2),
+          type: "function",
+          function: { name: c.name, arguments: c.args || "{}" },
+        };
+        // Gemini 3 rejects the tool-result follow-up without this echoed
+        // verbatim. Replays safely elsewhere: other gateways ignore it.
+        if (c.sig) call.extra_content = { google: { thought_signature: c.sig } };
+        return call;
+      });
       if (silenceErr) throw silenceErr;
       const handled = await handleTools(calls, messages, onTool);
       if (handled) {

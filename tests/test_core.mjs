@@ -137,11 +137,19 @@ check(`app THEMES (${appThemes.size}) matches select`, [...appThemes].every((t) 
 
 // ---------- tool-call passthrough (regression: tools re-called forever) ----------
 const wireIn = [
-  { role: "assistant", content: null, tool_calls: [{ id: "c1", type: "function", function: { name: "get_weather", arguments: "{}" } }] },
+  {
+    role: "assistant", content: null,
+    tool_calls: [{
+      id: "c1", type: "function",
+      function: { name: "get_weather", arguments: "{}" },
+      extra_content: { google: { thought_signature: "SIG_A" } },
+    }],
+  },
   { role: "tool", tool_call_id: "c1", content: '{"ok":true}' },
 ];
 const wireOut = toWire(wireIn);
 check("toWire keeps tool_calls", Array.isArray(wireOut[0].tool_calls) && wireOut[0].tool_calls[0].id === "c1");
+check("toWire keeps thought_signature (Gemini 3 echo)", wireOut[0].tool_calls[0].extra_content?.google?.thought_signature === "SIG_A");
 check("toWire keeps tool_call_id", wireOut[1].tool_call_id === "c1");
 check("toWire copies (no shared object)", wireOut[0] !== wireIn[0]);
 
@@ -238,6 +246,9 @@ check("keyed gate stored per provider", appSrc.includes("memoryKey") && appSrc.i
 check("kc to fc storage migration present", appSrc.includes("migrateStorage") && appSrc.includes("kc-chats"));
 check("key prompt before send", appSrc.includes("promptForKey") && appSrc.includes("needsKey"));
 check("apiKey threaded to streamChat", appSrc.includes("apiKey: state.keys"));
+const chatSrc = readFileSync(join(ROOT, "js/chat.js"), "utf8");
+check("gemini thought_signature preserved at parse", chatSrc.includes("thoughtSignatureOf") && chatSrc.includes("extra_content") && chatSrc.includes("thought_signature: c.sig"));
+check("gemini server-side tools flag scoped to openrouter gemini", chatSrc.includes("include_server_side_tool_invocations") && chatSrc.includes('gateway.id === "openrouter"') && !chatSrc.includes("body.tool_config"));
 check("key fields in HTML settings", ["key-google", "key-groq", "key-openrouter", "key-requesty"].every((id) => html.includes(`id="${id}"`)));
 check("settings is a dedicated sheet, not sidebar details", html.includes('id="settings-sheet"') && html.includes('id="settings-open"') && !html.includes("side-settings") && appSrc.includes("openSettingsSheet") && appSrc.includes("closeSettingsSheet"));
 
