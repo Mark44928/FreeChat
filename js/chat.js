@@ -142,6 +142,8 @@ export async function streamChat(opts) {
   } = opts;
 
   let attempt = 0;
+  // shortcut: server-side-tool fallback stages run once per call, not per round; upgrade to per-round if a later round 400s again.
+  let serverToolStage = 0;
   let carried = "";        // text seen in earlier rounds (e.g. a preamble)
   let lastToolResult = ""; // fallback so a silent final round never shows nothing
   let reasoning = "";      // visible thinking trace (streamed or whole)
@@ -172,7 +174,6 @@ export async function streamChat(opts) {
     };
     if (useTools) {
       body.tools = tools;
-      body.tool_choice = "auto";
       // Gemini 3 mixes built-in tools (Google Search grounding injected by
       // the gateway) with function calling: without this flag the request
       // 400s with "enable tool_config.include_server_side_tool_invocations".
@@ -183,6 +184,10 @@ export async function streamChat(opts) {
       //     and this app never sends built-in tools, so send nothing there.
       // Scope to Gemini models on those gateways only.
       const isGeminiModel = /(^|\/)gemini(-|$|[@:\\s])/i.test(String(model || ""));
+      const isGeminiComboGateway = isGeminiModel && (gateway.id === "openrouter" || gateway.id === "requesty");
+      // Mixed built-in + function tools require Gemini's VALIDATED mode;
+      // AUTO is incompatible once server-side invocations are enabled.
+      body.tool_choice = isGeminiComboGateway ? "validated" : "auto";
       if (isGeminiModel && gateway.id === "openrouter") {
         body.include_server_side_tool_invocations = true;
       }
@@ -246,6 +251,27 @@ export async function streamChat(opts) {
       if (silenceErr) throw silenceErr;
       if (res.ok) break;
       const text = await res.text().catch(() => "");
+      // Some Requesty routes strip/ignore tool_config and ask for the flag
+      // anyway. Staged downgrade, each stage once per call, then the normal
+      // error path: (1) top-level flag + validated, (2) no flag + auto,
+      // (3) no tools at all (text-only) so the chat still answers.
+      if (text.includes("include_server_side_tool_invocations") && serverToolStage < 3) {
+        serverToolStage += 1;
+        if (serverToolStage === 1) {
+          delete body.tool_config;
+          body.include_server_side_tool_invocations = true;
+        } else if (serverToolStage === 2) {
+          delete body.tool_config;
+          delete body.include_server_side_tool_invocations;
+          if (body.tool_choice === "validated") body.tool_choice = "auto";
+        } else {
+          delete body.tools;
+          delete body.tool_choice;
+          delete body.tool_config;
+          delete body.include_server_side_tool_invocations;
+        }
+        continue;
+      }
       const kind = classify(res.status, text);
       const canRetry = ["rate", "server", "http"].includes(kind) || !!RETRY[res.status];
       if (canRetry && attempt < 2) {

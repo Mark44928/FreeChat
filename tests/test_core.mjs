@@ -250,6 +250,8 @@ check("apiKey threaded to streamChat", appSrc.includes("apiKey: state.keys"));
 const chatSrc = readFileSync(join(ROOT, "js/chat.js"), "utf8");
 check("gemini thought_signature preserved at parse", chatSrc.includes("thoughtSignatureOf") && chatSrc.includes("extra_content") && chatSrc.includes("thought_signature: c.sig"));
 check("gemini server-side tools flag scoped per gateway", chatSrc.includes("include_server_side_tool_invocations") && chatSrc.includes('gateway.id === "openrouter"') && chatSrc.includes('gateway.id === "requesty"') && chatSrc.includes("body.tool_config = { include_server_side_tool_invocations: true }") && !chatSrc.includes('gateway.id === "google"'));
+check("gemini combo uses validated tool_choice", chatSrc.includes('isGeminiComboGateway ? "validated" : "auto"'));
+check("server-side-tool 400 has staged fallback", chatSrc.includes("serverToolStage") && chatSrc.includes('text.includes("include_server_side_tool_invocations")') && chatSrc.includes("delete body.tool_config") && chatSrc.includes("delete body.tools"));
 check("requesty reasoning_signature echoed on assistant tool turn", chatSrc.includes("reasoningSignatureOf") && chatSrc.includes("assistantMsg.reasoning_signature = reasoningSignature") && chatSrc.includes("reasoningSignatureOf(msg)"));
 check("key fields in HTML settings", ["key-google", "key-groq", "key-openrouter", "key-requesty"].every((id) => html.includes(`id="${id}"`)));
 check("settings is a dedicated sheet, not sidebar details", html.includes('id="settings-sheet"') && html.includes('id="settings-open"') && !html.includes("side-settings") && appSrc.includes("openSettingsSheet") && appSrc.includes("closeSettingsSheet"));
