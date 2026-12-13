@@ -31,6 +31,7 @@ const state = {
   streaming: false,
   abort: null,
   files: [],
+  staging: 0,
   search: "",
   filterFree: true,
 };
@@ -275,6 +276,10 @@ function renderContext() {
 // ---------- sending ----------
 async function send(text) {
   if (state.streaming) return;
+  // let in-flight file reads land before capturing attachments
+  for (let i = 0; i < 40 && state.staging > 0; i++) {
+    await new Promise((r) => setTimeout(r, 100));
+  }
   const content = (text || $("#input").value || "").trim();
   if (!content && !state.files.length) return;
   if (!currentModelMeta()) {
@@ -485,6 +490,8 @@ const MAX_FILE = 12 * 1024 * 1024; // 12MB guard
 const MAX_TEXT = 200 * 1024; // 200KB inlined text
 
 async function addFiles(fileList) {
+  state.staging += fileList.length;
+  try {
   for (const file of fileList) {
     if (state.files.length >= 4) {
       toast("Max 4 attachments per message.", "error");
@@ -498,6 +505,7 @@ async function addFiles(fileList) {
     if (isImage) {
       const dataUrl = await readAsDataUrl(file);
       state.files.push({ name: file.name, kind: "image", dataUrl, size: file.size });
+      renderFiles();
     } else if (
       file.type.startsWith("text/") ||
       /\.(md|txt|json|js|mjs|ts|py|c|cpp|h|css|html|yml|yaml|sh|toml|ini|log|csv)$/i.test(file.name)
@@ -509,12 +517,16 @@ async function addFiles(fileList) {
         text: text.slice(0, MAX_TEXT),
         size: file.size,
       });
+      renderFiles();
     } else {
       toast(`${file.name}: only images and text files can be sent (models don't accept other types).`, "error");
       continue;
     }
   }
-  renderFiles();
+  } finally {
+    state.staging = Math.max(0, state.staging - fileList.length);
+    renderFiles();
+  }
 }
 
 function readAsDataUrl(file) {
