@@ -172,7 +172,7 @@ export const WEATHER_TOOL = {
       "Get current weather (temperature, wind, condition) for a city. Use when the user asks about weather anywhere.",
     parameters: {
       type: "object",
-      properties: { city: { type: "string", description: "City name, e.g. Manila" } },
+      properties: { city: { type: "string", description: "City name, e.g. New York, Tokyo, or Berlin" } },
       required: ["city"],
     },
   },
@@ -483,7 +483,7 @@ export function contextState(used, limit) {
 // no clock; without this it answers "I don't have access to a clock".
 export function dateLine(date = new Date()) {
   // Device-local "now": the browser clock + this visitor's IANA zone, so a
-  // user in Manila and one in New York each get their own correct time.
+  // every visitor gets their own device-local time, wherever they are.
   // (No server exists to disagree with.) Date fields are LOCAL calendar
   // fields; UTC is stated separately to keep cross-zone talk unambiguous.
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";

@@ -35,7 +35,11 @@
       <span class="grow"></span>
       <button class="icon-btn" id="sidebar-close" aria-label="Close sidebar" style="display:none">×</button>
     </div>
-    <button class="btn-new" id="new-chat">+ New chat</button>
+    <div class="new-row">
+      <button class="btn-new" id="new-chat">+ New chat</button>
+      <button class="btn-new btn-secret" id="new-secret" title="Nothing is saved; disappears on reload">🔒 Secret</button>
+    </div>
+    <button class="btn-clear" id="clear-all">Clear all saved chats</button>
     <div class="chat-list" id="chat-list"></div>
     <div class="side-foot">
       <label>Theme <select id="theme">
@@ -50,7 +54,7 @@
       </select></label>
       <label style="flex-direction:column;align-items:stretch;gap:.3rem">
         <span>Custom instructions</span>
-        <textarea id="custom-instr" placeholder="e.g. answer in Filipino, be brief" maxlength="2000"></textarea>
+        <textarea id="custom-instr" placeholder="e.g. answer in Spanish, be brief" maxlength="2000"></textarea>
       </label>
       <p class="side-note">No login, no keys. Free Kilo models; your chats stay in this browser.</p>
     </div>
@@ -79,7 +83,7 @@
         <h1>Ask anything. <em>No login.</em></h1>
         <p class="lede">Free Kilo models in one dropdown — attachments, weather tool and reasoning effort included. Your chats stay in this browser.</p>
         <div class="suggestions">
-          <button class="suggest" style="--i:0" data-prompt="What's the weather in Manila right now?"><span class="s-num">01</span>What's the weather in Manila?</button>
+          <button class="suggest" style="--i:0" data-prompt="What's the weather where I am right now? Use the tool."><span class="s-num">01</span>What's the weather where I am?</button>
           <button class="suggest" style="--i:1" data-prompt="Explain how the context window works, with a small table."><span class="s-num">02</span>Explain context windows (table)</button>
           <button class="suggest" style="--i:2" data-prompt="Write a Python function that retries a flaky HTTP call with backoff."><span class="s-num">03</span>Python retry with backoff</button>
           <button class="suggest" style="--i:3" data-prompt="What free models are available and which is best for coding?"><span class="s-num">04</span>Which free model for coding?</button>

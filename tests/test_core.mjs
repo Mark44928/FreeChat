@@ -179,6 +179,10 @@ check("index links css/styles.css", /<link[^>]+href="css\/styles\.css"/.test(htm
 check("no dead empty <style> block", !/<style>\s*<\/style>/.test(html));
 
 check("lite mode gone from app", !appSrc.includes("applyLite") && !html.includes('id="lite"'));
+check("row menu wired (rename/delete)", appSrc.includes("chat-menu-btn") && appSrc.includes("renameChatInline"));
+check("delete has confirm + undo", appSrc.includes("requestDeleteChat") && appSrc.includes("toastWithUndo"));
+check("secret chats excluded from storage", appSrc.includes(".filter((c) => !c.secret)"));
+check("no country-specific demo copy", !html.includes("Manila") && !html.includes("Filipino") && !core.SYSTEM_PROMPT.includes("Manila"));
 check("custom persists per chat", appSrc.includes("current.custom") && appSrc.includes("syncCustomBox"));
 
 // ---------- markdown module shape ----------

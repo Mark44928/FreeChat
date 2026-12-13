@@ -114,7 +114,48 @@ button, input, textarea, select { font: inherit; color: inherit; }
 }
 .btn-new:hover { background: color-mix(in srgb, var(--accent) 88%, black); }
 .btn-new:active { transform: scale(0.96); }
+.new-row { display: flex; gap: 8px; }
+.new-row .btn-new { flex: 1; }
+.btn-secret { background: var(--surface); color: var(--ink); border-color: var(--line-strong); }
+.btn-secret:hover { background: var(--surface-2); }
+.btn-clear {
+  background: transparent; border: 1px dashed var(--line-strong); color: var(--muted);
+  border-radius: 6px; padding: 7px 10px; font-size: 12px; cursor: pointer;
+  transition: color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+}
+.btn-clear:hover { color: var(--err); border-color: var(--err); }
+.chat-row.secret { border: 1px dashed var(--line-strong); }
 .chat-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+.chat-wrap { position: relative; display: flex; gap: 2px; }
+.chat-wrap .chat-row { flex: 1; min-width: 0; }
+.chat-menu-btn {
+  background: transparent; border: 0; color: var(--muted); border-radius: 6px;
+  width: 30px; flex: 0 0 auto; cursor: pointer; opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+.chat-wrap:hover .chat-menu-btn, .chat-wrap:focus-within .chat-menu-btn { opacity: 1; }
+.chat-menu-btn:hover { background: var(--surface-2); color: var(--ink); }
+.chat-menu-btn:active { transform: scale(0.94); }
+.chat-menu {
+  position: absolute; right: 6px; top: calc(100% - 2px); z-index: 20; min-width: 140px;
+  background: var(--surface); border: 1px solid var(--line-strong); border-radius: 8px;
+  box-shadow: var(--shadow-ring); padding: 5px; display: flex; flex-direction: column;
+  animation: toast-in 180ms var(--ease-spring) both;
+}
+.chat-menu button {
+  text-align: left; background: transparent; border: 0; border-radius: 5px;
+  padding: 7px 10px; font-size: 13px; color: var(--ink); cursor: pointer;
+}
+.chat-menu button:hover { background: var(--surface-2); }
+.chat-menu button.danger { color: var(--err); }
+.chat-menu button.danger:hover { background: color-mix(in srgb, var(--err) 10%, var(--surface)); }
+.rename-input {
+  flex: 1; min-width: 0; background: var(--surface); border: 1px solid var(--accent);
+  border-radius: 5px; padding: 7px 9px; font-size: 13.5px; color: var(--ink); outline: none;
+  box-shadow: 0 0 0 3px var(--accent-tint);
+}
+.toast-action { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.undo-btn { flex: 0 0 auto; font-family: var(--font-mono); font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; }
 .chat-row {
   display: flex; align-items: center; gap: 8px; width: 100%; text-align: left;
   background: transparent; border: 0; border-radius: 6px; padding: 8px 10px;

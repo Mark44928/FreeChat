@@ -44,7 +44,12 @@ let current = null; // active chat object
 // dataUrls on save (thumbnails still show via display copies in memory),
 // and truncate stored text. The in-memory chat stays complete.
 function storableChats() {
-  return state.chats.slice(0, 60).map((c) => ({
+  // Secret chats are never written to storage (session-only). Filtering here
+  // means EVERY save path (quota fallback included) respects that.
+  return state.chats
+    .filter((c) => !c.secret)
+    .slice(0, 60)
+    .map((c) => ({
     ...c,
     messages: c.messages.map((m) => {
       if (!Array.isArray(m.attachments)) return m;
@@ -87,18 +92,19 @@ function saveChats() {
 function activeChat() {
   return state.chats.find((c) => c.id === state.activeId) || null;
 }
-function newChat() {
+function newChat(secret = false) {
   const c = {
     id: "c" + Date.now().toString(36),
-    title: "New chat",
+    title: secret ? "Secret chat" : "New chat",
     messages: [],
     model: state.model,
     custom: "",
+    secret: !!secret,
     updated: Date.now(),
   };
   state.chats.unshift(c);
   state.activeId = c.id;
-  localStorage.setItem(LS.active, c.id);
+  if (!c.secret) localStorage.setItem(LS.active, c.id);
   saveChats();
   return c;
 }
@@ -588,38 +594,145 @@ function renderChatList() {
   }
   list.innerHTML = state.chats
     .map(
-      (c) => `<button class="chat-row ${c.id === state.activeId ? "active" : ""}" data-id="${c.id}">
-      <span class="c-title">${escapeHtml(c.title || "Chat")}</span>
-      <span class="c-del" data-del="${c.id}" title="Delete">×</span>
-    </button>`
+      (c) => `<div class="chat-wrap ${c.secret ? "secret" : ""}">
+      <button class="chat-row ${c.id === state.activeId ? "active" : ""}" data-id="${c.id}" ${c.secret ? 'data-secret="1"' : ""} aria-current="${c.id === state.activeId ? "page" : "false"}">
+        <span class="c-title">${c.secret ? "🔒 " : ""}${escapeHtml(c.title || "Chat")}</span>
+      </button>
+      <button class="chat-menu-btn" data-menu="${c.id}" aria-haspopup="menu" aria-label="More actions for ${escapeAttr(c.title || "Chat")}" title="More actions">⋯</button>
+      <div class="chat-menu" role="menu" hidden>
+        <button role="menuitem" data-act="rename" data-id="${c.id}">Rename</button>
+        <button role="menuitem" class="danger" data-act="delete" data-id="${c.id}">Delete</button>
+      </div>
+    </div>`
     )
     .join("");
   $$(".chat-row", list).forEach((b) =>
-    b.addEventListener("click", (e) => {
-      if (e.target.dataset.del) {
-        deleteChat(e.target.dataset.del);
-        return;
-      }
+    b.addEventListener("click", () => {
       state.activeId = b.dataset.id;
-      localStorage.setItem(LS.active, state.activeId);
+      if (!b.dataset.secret) localStorage.setItem(LS.active, state.activeId);
       current = activeChat();
       renderChatList();
       renderChat();
       closeSidebarMobile();
     })
   );
+  $$(".chat-menu-btn", list).forEach((b) =>
+    b.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const menu = b.parentElement.querySelector(".chat-menu");
+      const wasOpen = !menu.hidden;
+      closeChatMenus();
+      if (!wasOpen) menu.hidden = false;
+    })
+  );
+  $$(".chat-menu [data-act]", list).forEach((b) =>
+    b.addEventListener("click", () => {
+      closeChatMenus();
+      if (b.dataset.act === "delete") requestDeleteChat(b.dataset.id);
+      else if (b.dataset.act === "rename") renameChatInline(b.dataset.id);
+    })
+  );
+}
+
+function closeChatMenus() {
+  $$(".chat-menu").forEach((m) => (m.hidden = true));
+}
+
+function renameChatInline(id) {
+  const row = document.querySelector(`.chat-row[data-id="${CSS.escape(id)}"]`);
+  const chat = state.chats.find((c) => c.id === id);
+  if (!row || !chat) return;
+  const input = document.createElement("input");
+  input.className = "rename-input";
+  input.value = chat.title || "";
+  input.setAttribute("aria-label", "Rename chat");
+  row.replaceWith(input);
+  input.focus();
+  input.select();
+  const done = (save) => {
+    const v = input.value.trim();
+    if (save && v) chat.title = v.slice(0, 80);
+    saveChats();
+    renderChatList();
+    renderChat();
+    document.querySelector(`.chat-row[data-id="${CSS.escape(id)}"]`)?.focus();
+  };
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") done(true);
+    else if (e.key === "Escape") done(false);
+  });
+  input.addEventListener("blur", () => done(true));
+}
+
+function requestDeleteChat(id) {
+  const chat = state.chats.find((c) => c.id === id);
+  if (!chat) return;
+  const label = chat.title || "Chat";
+  if (confirm(`Delete "${label}"?` + (chat.secret ? "" : "\nThis cannot be undone."))) {
+    deleteChat(id);
+  }
 }
 
 function deleteChat(id) {
-  state.chats = state.chats.filter((c) => c.id !== id);
+  const idx = state.chats.findIndex((c) => c.id === id);
+  if (idx < 0) return;
+  const [removed] = state.chats.splice(idx, 1);
   if (state.activeId === id) {
-    state.activeId = state.chats[0]?.id || null;
-    localStorage.setItem(LS.active, state.activeId || "");
-    current = activeChat();
+    const next = state.chats.find((c) => !c.secret) || state.chats[0] || null;
+    state.activeId = next?.id || null;
+    if (next && !next.secret) localStorage.setItem(LS.active, next.id);
+    else if (!next) localStorage.setItem(LS.active, "");
+    current = next;
+    if (!current) current = newChat(false);
   }
   saveChats();
   renderChatList();
   renderChat();
+  const label = removed.title || "Chat";
+  toastWithUndo(
+    removed.secret ? "Secret chat deleted (it was never saved)." : `Deleted "${label}"`,
+    () => {
+      state.chats.splice(Math.min(idx, state.chats.length), 0, removed);
+      saveChats();
+      renderChatList();
+      renderChat();
+    }
+  );
+}
+
+function toastWithUndo(message, onUndo, ms = 5000) {
+  const el = document.createElement("div");
+  el.className = "toast toast-action";
+  el.setAttribute("role", "status");
+  const span = document.createElement("span");
+  span.textContent = message;
+  const btn = document.createElement("button");
+  btn.className = "mini undo-btn";
+  btn.textContent = "Undo";
+  let done = false;
+  const finish = (undo) => {
+    if (done) return;
+    done = true;
+    el.remove();
+    if (undo) onUndo();
+  };
+  btn.addEventListener("click", () => finish(true));
+  el.append(span, btn);
+  $("#toasts").appendChild(el);
+  setTimeout(() => finish(false), ms);
+}
+
+function clearAllChats() {
+  const kept = state.chats.filter((c) => c.secret);
+  state.chats = kept;
+  state.activeId = kept[0]?.id || null;
+  localStorage.removeItem(LS.chats);
+  localStorage.setItem(LS.active, "");
+  current = kept[0] || newChat(false);
+  saveChats();
+  renderChatList();
+  renderChat();
+  toast("All saved chats cleared. Secret chats untouched.", "ok", 2600);
 }
 
 // ---------- files ----------
@@ -816,12 +929,18 @@ function wire() {
   $("#sidebar-toggle").addEventListener("click", toggleSidebar);
   $("#scrim").addEventListener("click", () => setSidebar(false));
   $("#sidebar-close").addEventListener("click", () => setSidebar(false));
-  $("#new-chat").addEventListener("click", () => {
-    current = newChat();
+  const startChat = (secret) => {
+    current = newChat(secret);
     renderChatList();
     renderChat();
     closeSidebarMobile();
     $("#input").focus();
+    if (secret) toast("Secret chat — nothing is saved; it vanishes on reload.", "info", 4500);
+  };
+  $("#new-chat").addEventListener("click", () => startChat(false));
+  $("#new-secret").addEventListener("click", () => startChat(true));
+  $("#clear-all").addEventListener("click", () => {
+    if (confirm("Delete all saved chats? Secret chats in this tab stay.")) clearAllChats();
   });
   $("#model-pill").addEventListener("click", openModelSheet);
   $("#model-close").addEventListener("click", closeModelSheet);
@@ -895,8 +1014,12 @@ function wire() {
       send();
     })
   );
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest(".chat-wrap")) closeChatMenus();
+  });
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
+      closeChatMenus();
       closeModelSheet();
       if (window.matchMedia("(max-width: 839px)").matches) setSidebar(false);
     }
