@@ -109,6 +109,7 @@ export async function streamChat(opts) {
     onToken,
     onReasoning = null,
     onTool,
+    modelMeta = null,
   } = opts;
 
   let attempt = 0;
@@ -131,7 +132,9 @@ export async function streamChat(opts) {
       messages: toWire(messages),
       stream: true, // SSE: live reasoning + tokens as they arrive
       max_tokens: 2048,
-      include_reasoning: true,
+      // LLM7 400s when reasoning is requested on a non-reasoning model;
+      // Kilo tolerates it. Gate on the catalog metadata when we have it.
+      ...(modelMeta ? core.reasoningParams(modelMeta) : { include_reasoning: true }),
     };
     if (useTools) {
       body.tools = tools;
@@ -168,7 +171,7 @@ export async function streamChat(opts) {
       try {
         res = await fetch(gateway.base + "/chat/completions", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", ...(core.gatewayHeaders ? core.gatewayHeaders(gateway) : {}) },
           body: JSON.stringify(body),
           signal: effSignal,
         });

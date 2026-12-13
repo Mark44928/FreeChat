@@ -26,6 +26,14 @@ const kiloPaid = { id: "openai/gpt-5.5" };
 check("kilo :free detected", core.GATEWAYS.kilo.isFree(kiloFree));
 check("kilo paid rejected", !core.GATEWAYS.kilo.isFree(kiloPaid));
 check("blockrun gateway removed", core.GATEWAYS.blockrun === undefined);
+check("kilo gateway present", !!core.GATEWAYS.kilo);
+check("llm7 turbo free", core.GATEWAYS.llm7.isFree({ id: "gemma4:31b", tier: "turbo" }));
+check("llm7 pro not free", !core.GATEWAYS.llm7.isFree({ id: "x", tier: "pro" }));
+check("llm7 auth header present", core.gatewayHeaders(core.GATEWAYS.llm7).Authorization === "Bearer unused");
+check("pollinations static model", core.GATEWAYS.pollinations.staticModels[0].id === "openai-fast");
+check("pollinations anon free", core.GATEWAYS.pollinations.isFree({ id: "openai-fast", tier: "anonymous" }));
+check("llm7 ctx from tokens obj", core.ctxLimit({ context_window: { tokens: 256000 } }) === 256000);
+check("llm7 vision cap", core.modelCapabilities({ modalities: { input: ["text", "image"] } }).includes("vision"));
 check("kilo is browser-safe", core.GATEWAYS.kilo.browserOk === true);
 
 // ---------- context limit extraction (catalog shapes differ) ----------
@@ -47,6 +55,9 @@ check("effort empty", core.effortOptions({}).length === 0);
 check("fallback ladder present", core.FALLBACK_EFFORTS.includes("medium") && core.FALLBACK_EFFORTS.includes("xhigh"));
 check("reasoning detection via supported_parameters", core.isReasoningModel({ supported_parameters: ["reasoning_effort"] }));
 check("applyEffort sets param", core.applyEffort({ model: "m" }, "high").reasoning_effort === "high");
+check("reasoningParams gated off for plain models", !("include_reasoning" in core.reasoningParams({ caps: [], supportedParams: [] })));
+check("reasoningParams on for reasoning models", core.reasoningParams({ caps: ["reasoning"], supportedParams: [] }).include_reasoning === true);
+check("reasoningParams on via supported_parameters", core.reasoningParams({ caps: [], supportedParams: ["reasoning_effort"] }).include_reasoning === true);
 check("applyEffort default no-op", !("reasoning_effort" in core.applyEffort({ model: "m" }, "")));
 check("applyEffort off no-op", !("reasoning_effort" in core.applyEffort({ model: "m" }, "off")));
 

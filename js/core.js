@@ -1,9 +1,11 @@
-// Gateways, model catalog, reasoning effort, tools. Pure enough to test in node.
-// Probe-verified 2026-12-12:
-//   Kilo:     ACAO "*", /api/v1/models, anonymous :free models
-//   models.dev: 6.9MB api.json, reasoning_options {type:"effort",values:[...]}
-//   Kilo catalog nests reasoning under opencode.reasoning_options (probed).
-//   Open-Meteo: ACAO "*", keyless weather + geocoding
+// Providers, model catalog, reasoning effort, tools. Pure enough to test in node.
+// Probe-verified 2026-12-13 (all keyless, CORS *):
+//   Kilo:        /api/v1/models, anonymous :free models; reasoning nested
+//                under opencode.reasoning_options.
+//   LLM7:        /v1/models, tier "turbo" free with Bearer unused (~30 RPM).
+//   Pollinations Classic: /openai, anonymous openai-fast (45s spacing, 100/day).
+//   Tavily:      keyless whole-web search (X-Tavily-Access-Mode: keyless).
+//   Open-Meteo:  ACAO "*", keyless weather + geocoding.
 
 export const GATEWAYS = {
   kilo: {
@@ -12,16 +14,55 @@ export const GATEWAYS = {
     base: "https://ai-gateway.kilo.ai/api/v1",
     modelsPath: "/models",
     browserOk: true,
+    note: "Free models, streamed reasoning",
     isFree: (m) => String(m.id || "").endsWith(":free") || m.isFree === true,
     label: (m) => String(m.id || "").replace(":free", ""),
   },
+  llm7: {
+    id: "llm7",
+    name: "LLM7",
+    base: "https://api.llm7.io/v1",
+    modelsPath: "/models",
+    browserOk: true,
+    auth: () => ({ Authorization: "Bearer unused" }),
+    note: "Keyless turbo tier (~30 req/min/IP)",
+    isFree: (m) => m.tier === "turbo",
+    label: (m) => String(m.id || ""),
+  },
+  pollinations: {
+    id: "pollinations",
+    name: "Pollinations",
+    base: "https://text.pollinations.ai/openai",
+    modelsPath: "/models",
+    browserOk: true,
+    staticModels: [
+      {
+        id: "openai-fast",
+        name: "openai-fast",
+        tier: "anonymous",
+        reasoning: false,
+        input_modalities: ["text"],
+        vision: false,
+        tools: true,
+        context_window: { tokens: 16000 },
+      },
+    ],
+    note: "Anonymous lane, 1 req / 45s, 100/day",
+    isFree: (m) => m.tier === "anonymous" || String(m.id || "") === "openai-fast",
+    label: (m) => String(m.id || m.name || ""),
+  },
 };
+
+export function gatewayHeaders(gw) {
+  return gw.auth ? gw.auth() : {};
+}
 
 export function ctxLimit(m) {
   const l = m.limit || {};
+  const cw = m.context_window;
   return (
+    (typeof cw === "number" ? cw : cw && cw.tokens) ||
     m.context_length ||
-    m.context_window ||
     l.context ||
     m.max_context_tokens ||
     (m.top_provider && m.top_provider.context_length) ||
@@ -31,15 +72,35 @@ export function ctxLimit(m) {
 
 export function modelCapabilities(m) {
   const caps = [];
-  const mods = (m.architecture && m.architecture.input_modalities) || m.input_modalities || m.modalities || [];
+  const modsObj = m.modalities;
+  const modsArr =
+    (m.architecture && m.architecture.input_modalities) ||
+    m.input_modalities ||
+    (Array.isArray(modsObj) ? modsObj : (modsObj && modsObj.input) || []);
   const params = m.supported_parameters || [];
+  const cap = m.capabilities || {};
   const vision =
-    mods.includes("image") ||
+    modsArr.includes("image") ||
     m.vision === true ||
+    cap.vision === true ||
     (Array.isArray(m.categories) && m.categories.includes("vision"));
   if (vision) caps.push("vision");
-  if (params.includes("tools") || m.tool_call === true) caps.push("tools");
-  if (params.includes("reasoning") || params.includes("reasoning_effort") || isReasoningModel(m)) caps.push("reasoning");
+  if (
+    params.includes("tools") ||
+    m.tool_call === true ||
+    cap.tools === true ||
+    m.tools === true ||
+    m.tools_calling === true
+  )
+    caps.push("tools");
+  if (
+    params.includes("reasoning") ||
+    params.includes("reasoning_effort") ||
+    cap.reasoning === true ||
+    m.reasoning === true ||
+    isReasoningModel(m)
+  )
+    caps.push("reasoning");
   return caps;
 }
 
@@ -47,7 +108,12 @@ export function isReasoningModel(m) {
   const opts = rawReasoningOptions(m);
   if (opts && opts.length) return true;
   const p = m.supported_parameters || [];
-  return p.includes("reasoning") || p.includes("reasoning_effort");
+  return (
+    p.includes("reasoning") ||
+    p.includes("reasoning_effort") ||
+    m.reasoning === true ||
+    (m.capabilities && m.capabilities.reasoning === true)
+  );
 }
 
 // Raw reasoning_options wherever the gateway puts them (Kilo: opencode.*).
@@ -73,6 +139,17 @@ export function effortOptions(model) {
     else if (o && Array.isArray(o.values)) out.push(...o.values);
   }
   return [...new Set(out.filter((v) => typeof v === "string" && v && v !== "null"))];
+}
+
+// Only send reasoning params the model actually accepts. LLM7 400s with
+// "does not support reasoning" when include_reasoning is set blindly.
+export function reasoningParams(meta) {
+  if (!meta) return {};
+  const p = meta.supportedParams || (meta.capabilities ? [] : []);
+  const capable =
+    (Array.isArray(p) && (p.includes("reasoning") || p.includes("reasoning_effort"))) ||
+    (meta.caps || []).includes("reasoning");
+  return capable ? { include_reasoning: true } : {};
 }
 
 // Map a chosen effort onto an OpenAI-compatible body.

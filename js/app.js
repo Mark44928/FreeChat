@@ -117,13 +117,18 @@ function toast(message, kind = "info", ms = 4200) {
 
 // ---------- models ----------
 async function loadModels() {
+  const perGate = {};
   const tasks = Object.values(core.GATEWAYS).map(async (gw) => {
     try {
-      const res = await fetch(gw.base + gw.modelsPath);
+      const res = await fetch(gw.base + gw.modelsPath, {
+        headers: core.gatewayHeaders(gw),
+      });
       if (!res.ok) throw new Error("HTTP " + res.status);
       const data = await res.json();
-      const rows = Array.isArray(data.data) ? data.data : Array.isArray(data) ? data : [];
-      state.models = rows
+      let rows = Array.isArray(data.data) ? data.data : Array.isArray(data) ? data : [];
+      // Pollinations /models is a bare array with `name` ids; normalize.
+      rows = rows.map((m) => (m && !m.id && m.name ? { ...m, id: m.name } : m));
+      perGate[gw.id] = rows
         .filter(gw.isFree)
         .map((m) => ({
           id: m.id,
@@ -135,21 +140,33 @@ async function loadModels() {
           supportedParams: m.supported_parameters || [],
         }));
     } catch (err) {
-      state.models = [];
+      perGate[gw.id] = [];
       if (gw.id === state.gateway) {
         toast(`Could not load ${gw.name} models (${err.message}).`, "error");
       }
     }
   });
   await Promise.all(tasks);
-  if (!state.model || !state.models.some((m) => m.id === state.model)) {
-    // Prefer a fast, reliable free model over the router (kilo-auto/free
-    // often returns reasoning-only empty replies).
+  const order = ["kilo", "llm7", "pollinations"];
+  state.models = order.flatMap((g) => perGate[g] || []);
+  // A stored pick must match its gateway too (ids can collide across gates).
+  const storedOk =
+    state.model &&
+    state.models.some((m) => m.id === state.model && m.gate === state.gateway);
+  if (!storedOk) {
+    // Prefer a fast, reliable free model over routers (kilo-auto/free often
+    // returns reasoning-only empty replies); keep the chosen gateway.
+    const inGate = state.models.filter((m) => m.gate === state.gateway);
     const preferred =
+      inGate.find((m) => m.id.includes("nemotron-3.5-lightning")) ||
+      inGate.find((m) => m.id.includes("muse-ember")) ||
+      inGate[0] ||
       state.models.find((m) => m.id.includes("nemotron-3.5-lightning")) ||
-      state.models.find((m) => m.id.includes("muse-ember")) ||
       state.models[0];
-    if (preferred) state.model = preferred.id;
+    if (preferred) {
+      state.gateway = preferred.gate;
+      state.model = preferred.id;
+    }
   }
   renderModels();
   renderModelPill();
@@ -158,7 +175,10 @@ async function loadModels() {
 
 function currentModelMeta() {
   return (
-    state.models.find((m) => m.id === state.model) || state.models[0] || null
+    state.models.find((m) => m.id === state.model && m.gate === state.gateway) ||
+    state.models.find((m) => m.id === state.model) ||
+    state.models[0] ||
+    null
   );
 }
 
@@ -178,15 +198,22 @@ function renderModels() {
   const list = $("#model-list");
   const q = state.search.toLowerCase();
   const rows = [];
-  const g = "kilo";
-  const models = state.models.filter(
-    (m) => !state.disabled.has(`${g}:${m.id}`) && (!q || m.id.toLowerCase().includes(q) || m.label.toLowerCase().includes(q))
-  );
-  if (models.length) {
-    rows.push(`<div class="model-group">${escapeHtml(core.GATEWAYS[g].name)} <span class="count">${models.length}</span></div>`);
-    models.forEach((m, mi) => {
+  let miGlobal = 0;
+  for (const g of ["kilo", "llm7", "pollinations"]) {
+    const gw = core.GATEWAYS[g];
+    const models = state.models.filter(
+      (m) =>
+        m.gate === g &&
+        !state.disabled.has(`${g}:${m.id}`) &&
+        (!q || m.id.toLowerCase().includes(q) || m.label.toLowerCase().includes(q))
+    );
+    if (!models.length) continue;
+    rows.push(
+      `<div class="model-group"><span>${escapeHtml(gw.name)} <span class="count">${models.length}</span></span><span class="group-note">${escapeHtml(gw.note || "")}</span></div>`
+    );
+    models.forEach((m) => {
       const active = m.gate === state.gateway && m.id === state.model;
-      rows.push(`<button class="model-row ${active ? "active" : ""}" data-gate="${m.gate}" data-id="${escapeAttr(m.id)}">
+      rows.push(`<button class="model-row ${active ? "active" : ""}" style="--i:${miGlobal++ % 12}" data-gate="${m.gate}" data-id="${escapeAttr(m.id)}">
         <span class="m-name">${escapeHtml(m.label)}</span>
         <span class="m-meta">
           ${m.ctx ? `<span class="chip">${formatNum(m.ctx)}</span>` : ""}
@@ -412,6 +439,8 @@ async function send(text) {
     const out = await streamChat({
       gateway,
       model: modelId,
+      modelMeta:
+        state.models.find((m) => m.id === modelId && m.gate === state.gateway) || null,
       messages: reqMessages,
       effort: state.effort,
       signal: state.abort.signal,
