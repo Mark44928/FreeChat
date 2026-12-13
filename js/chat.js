@@ -211,7 +211,10 @@ export async function streamChat(opts) {
       }
     }
     if (text) carried = carried ? carried + "\n\n" + text : text;
-    const finalText = text || carried || lastToolResult;
+    const preambleOnly =
+      lastToolResult && text && text.trim().length < 60 &&
+      /\b(I'll|I will|let me|searching|checking|looking up|fetching)\b/i.test(text);
+    const finalText = preambleOnly ? lastToolResult : text || carried || lastToolResult;
     if (finalText && finalText.trim()) {
       return { text: finalText, model: answeredModel };
     }
