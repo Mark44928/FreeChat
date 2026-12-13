@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// KeylessChat tests: pure logic + DOM contract (JS selectors must exist in HTML).
+// FreeChat tests: pure logic + DOM contract (JS selectors must exist in HTML).
 // Run: node tests/test_core.mjs
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -38,8 +38,26 @@ check("horde vision cap from architecture", core.modelCapabilities({ architectur
 check("flm static auto model", core.GATEWAYS.flm.staticModels[0].id === "auto");
 check("flm isFree auto only", core.GATEWAYS.flm.isFree({ id: "auto" }) && !core.GATEWAYS.flm.isFree({ id: "pro" }));
 check("flm caps include reasoning+tools", core.modelCapabilities(core.GATEWAYS.flm.staticModels[0]).includes("reasoning") && core.modelCapabilities(core.GATEWAYS.flm.staticModels[0]).includes("tools"));
-check("llm7 removed (free tier ended 2026-11-19)", core.GATEWAYS.llm7 === undefined);
-check("pollinations removed", core.GATEWAYS.pollinations === undefined);
+check("llm7 direct gateway removed (still reachable via LLMFaucet)", core.GATEWAYS.llm7 === undefined);
+check("pollinations direct gateway removed", core.GATEWAYS.pollinations === undefined);
+check("nvidia gateway absent (no ACAO on errors)", core.GATEWAYS.nvidia === undefined);
+check("deepseek gateway absent (no free tier)", core.GATEWAYS.deepseek === undefined);
+check("llmfaucet gateway present (workers.dev)", !!core.GATEWAYS.llmfaucet && core.GATEWAYS.llmfaucet.base.includes("workers.dev"));
+check("llmfaucet static auto model", core.GATEWAYS.llmfaucet.staticModels[0].id === "auto");
+check("llmfaucet Bearer free auth", core.gatewayHeaders(core.GATEWAYS.llmfaucet).Authorization === "Bearer free");
+check("llmfaucet keeps chat-capable rows only", core.GATEWAYS.llmfaucet.isFree({ id: "pollinations/gpt-5", capabilities: ["chat"] }) && !core.GATEWAYS.llmfaucet.isFree({ id: "ovh/bge-m3", capabilities: ["embeddings"] }));
+check("google/groq/openrouter/requesty keyed", ["google", "groq", "openrouter", "requesty"].every((id) => core.GATEWAYS[id]?.keyed === true));
+check("google free ids (published free tier)", core.GATEWAYS.google.isFree({ id: "models/gemini-3.8-flash" }) && !core.GATEWAYS.google.isFree({ id: "gemini-4-carbon" }));
+check("groq free ids (published free plan)", core.GATEWAYS.groq.isFree({ id: "openai/gpt-oss-120b" }) && !core.GATEWAYS.groq.isFree({ id: "llama-3.3-70b-versatile" }));
+check("openrouter zero-pricing is free", core.GATEWAYS.openrouter.isFree({ id: "x/y:free", pricing: { prompt: "0", completion: "0" } }) && core.GATEWAYS.openrouter.isFree({ id: "openrouter/free", pricing: { prompt: "0", completion: "0" } }));
+check("openrouter paid + router -1 rejected", !core.GATEWAYS.openrouter.isFree({ id: "openai/gpt-5", pricing: { prompt: "0.000001", completion: "0.000002" } }) && !core.GATEWAYS.openrouter.isFree({ id: "openrouter/auto", pricing: { prompt: "-1", completion: "-1" } }));
+check("openrouter lyria zero-music not chat-free", !core.GATEWAYS.openrouter.isFree({ id: "google/lyria-3-pro-preview", pricing: { prompt: "0", completion: "0" } }));
+check("requesty zero tiers free, priced rejected", core.GATEWAYS.requesty.isFree({ id: "a/b", pricing: [{ input_price: 0, output_price: 0 }] }) && !core.GATEWAYS.requesty.isFree({ id: "a/b", pricing: [{ input_price: 0, output_price: 0 }, { input_price: 1e-6, output_price: 2e-6 }] }) && !core.GATEWAYS.requesty.isFree({ id: "a/b" }));
+check("keyed headers need a key", core.gatewayHeaders(core.GATEWAYS.groq, "").Authorization === undefined && core.gatewayHeaders(core.GATEWAYS.groq, "gsk_x").Authorization === "Bearer gsk_x");
+check("google headers carry Bearer + x-goog-api-key", core.gatewayHeaders(core.GATEWAYS.google, "AIza_x")["x-goog-api-key"] === "AIza_x" && core.gatewayHeaders(core.GATEWAYS.google, "AIza_x").Authorization === "Bearer AIza_x");
+check("needsKey helper", core.needsKey(core.GATEWAYS.groq, "") === true && core.needsKey(core.GATEWAYS.groq, "k") === false && core.needsKey(core.GATEWAYS.kilo, "") === false);
+check("memoryKey namespaced", core.memoryKey("groq") === "fc-key-groq");
+check("gateway order covers all", core.GATEWAY_ORDER.includes("kilo") && core.GATEWAY_ORDER.includes("requesty") && core.GATEWAY_ORDER.length === Object.keys(core.GATEWAYS).length);
 check("kilo is browser-safe", core.GATEWAYS.kilo.browserOk === true);
 
 // ---------- context limit extraction (catalog shapes differ) ----------
@@ -65,6 +83,7 @@ check("reasoningParams gated off for plain models", !("include_reasoning" in cor
 check("reasoningParams on for reasoning models", core.reasoningParams({ caps: ["reasoning"], supportedParams: [] }).include_reasoning === true);
 check("reasoningParams on via supported_parameters", core.reasoningParams({ caps: [], supportedParams: ["reasoning_effort"] }).include_reasoning === true);
 check("horde reasoning params suppressed", !("include_reasoning" in core.reasoningParams({ caps: ["reasoning"], supportedParams: [] }, core.GATEWAYS.horde)));
+check("google/groq reasoning params suppressed (400s)", !("include_reasoning" in core.reasoningParams({ caps: ["reasoning"], supportedParams: ["reasoning"] }, core.GATEWAYS.google)) && !("include_reasoning" in core.reasoningParams({ caps: ["reasoning"], supportedParams: ["reasoning"] }, core.GATEWAYS.groq)));
 check("applyEffort default no-op", !("reasoning_effort" in core.applyEffort({ model: "m" }, "")));
 check("applyEffort off no-op", !("reasoning_effort" in core.applyEffort({ model: "m" }, "off")));
 
@@ -176,7 +195,7 @@ check("dateLine includes weekday", dl.includes("Sunday"));
 check("dateLine includes ISO date", dl.includes("2026-12-13"));
 check("dateLine forbids no-clock replies", /never say you cannot access a clock/.test(dl));
 check("composeSystem leads with date", core.composeSystem("").startsWith("Today is"));
-check("composeSystem keeps rules after date", core.composeSystem("be brief").includes("You are KeylessChat"));
+check("composeSystem keeps rules after date", core.composeSystem("be brief").includes("You are FreeChat"));
 
 // ---------- export / share formats ----------
 const mdExport = core.exportMarkdown({ title: "Hi there", messages: [{ role: "user", content: "q?" }, { role: "assistant", content: "a!" }] });
@@ -217,6 +236,11 @@ check("secret chats stay put (shared copies fork instead)", appSrc.includes("if 
 check("secret+shared excluded from storage", appSrc.includes("!c.secret && !c.shared"));
 check("no country-specific demo copy", !html.includes("Manila") && !html.includes("Filipino") && !core.SYSTEM_PROMPT.includes("Manila"));
 check("custom persists per chat", appSrc.includes("current.custom") && appSrc.includes("syncCustomBox"));
+check("keyed gate stored per provider", appSrc.includes("memoryKey") && appSrc.includes("saveKey") && core.memoryKey("groq").startsWith("fc-key"));
+check("kc to fc storage migration present", appSrc.includes("migrateStorage") && appSrc.includes("kc-chats"));
+check("key prompt before send", appSrc.includes("promptForKey") && appSrc.includes("needsKey"));
+check("apiKey threaded to streamChat", appSrc.includes("apiKey: state.keys"));
+check("key fields in HTML settings", ["key-google", "key-groq", "key-openrouter", "key-requesty"].every((id) => html.includes(`id="${id}"`)));
 
 // ---------- markdown module shape ----------
 const mdSrc = readFileSync(join(ROOT, "js/markdown.js"), "utf8");

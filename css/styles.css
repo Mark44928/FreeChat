@@ -1,4 +1,4 @@
-/* KeylessChat — editorial paper system.
+/* FreeChat — editorial paper system.
    One flat accent, hairlines instead of glow, serif display + mono labels,
    spring-leaning entrances. Themes: [data-theme] tokens only. */
 
@@ -181,10 +181,18 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .side-foot { display: flex; flex-direction: column; gap: 8px; padding-top: 6px; }
 .icon-sm { width: 30px; height: 30px; font-size: 14px; }
 .side-foot label { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--muted); }
-.side-foot select, .side-foot textarea {
+.side-foot select, .side-foot textarea, .side-foot input[type="password"] {
   background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px;
   color: var(--ink); width: 100%; font-size: 13px;
 }
+.key-fields { display: flex; flex-direction: column; gap: 6px; padding-top: 2px; }
+.key-fields label { flex-direction: column; align-items: stretch; gap: 4px; }
+.key-title { font-family: var(--font-mono); font-size: 10px; text-transform: uppercase; letter-spacing: .14em; color: var(--muted); }
+.key-status { margin: 0; }
+.key-set-note { color: var(--accent); }
+.key-link { font: inherit; color: var(--accent); background: none; border: none; padding: 0; cursor: pointer; text-transform: uppercase; letter-spacing: .14em; font-size: 10px; }
+.key-link:hover { text-decoration: underline; }
+.key-set { color: var(--accent); }
 .side-foot textarea { resize: vertical; min-height: 56px; }
 .side-note { font-size: 11px; color: var(--muted); line-height: 1.5; margin: 0; }
 .label-mono {

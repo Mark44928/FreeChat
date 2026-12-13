@@ -1,7 +1,14 @@
 // Providers, model catalog, reasoning effort, tools. Pure enough to test in node.
-// Probe-verified 2026-12-13 (all keyless, CORS *):
-//   Kilo:        /api/v1/models, anonymous :free models; reasoning nested
-//                under opencode.reasoning_options.
+// Probe-verified 2026-12-13 (browser-direct CORS unless noted):
+//   Keyless: Kilo :free models (reasoning under opencode.reasoning_options),
+//   FLM auto-router, AI Horde (Bearer 0000000000), OVHcloud KEPLER chat rows,
+//   LLMFaucet workers.dev catalog (api.llmfaucet.dev is NXDOMAIN; chat 422
+//   no_chat_model at probe time — catalog honest, retry may work later).
+//   Keyed (user's own free-tier key, stored only in their browser):
+//   Google AI Studio (Bearer, ACAO echo), Groq (ACAO *), OpenRouter (:free /
+//   zero-pricing rows only, ACAO *), Requesty (zero-price tiers only, ACAO *).
+//   Free-only rule: a model lists only when its own gateway marks it free
+//   (:free suffix, zero pricing, or the provider's published free-plan ids).
 //   Tavily:      keyless whole-web search (X-Tavily-Access-Mode: keyless).
 //   Open-Meteo:  ACAO "*", keyless weather + geocoding.
 
@@ -66,10 +73,137 @@ export const GATEWAYS = {
     label: (m) => String(m.id || ""),
     visionHint: (m) => /(^|[^a-z])vl([^a-z]|$)|vision|omni/i.test(String(m.id || "")),
   },
+  llmfaucet: {
+    id: "llmfaucet",
+    name: "LLMFaucet",
+    base: "https://llmfaucet.pcg0255.workers.dev/v1",
+    modelsPath: "/models",
+    browserOk: true,
+    staticModels: [
+      {
+        id: "auto",
+        created: 0,
+        owned_by: "llmfaucet",
+        reasoning: true,
+        tools: true,
+        context_window: { tokens: 128000 },
+      },
+    ],
+    note: "Bearer free · 20 req/day/IP anon · keyless router (chat may 422 when upstreams are down)",
+    auth: () => ({ Authorization: "Bearer free" }),
+    // Live catalog rows carry capabilities; keep chat-capable rows only.
+    isFree: (m) => {
+      const caps = m.capabilities || [];
+      if (Array.isArray(caps) && caps.length) return caps.includes("chat");
+      return String(m.id || "") === "auto";
+    },
+    label: (m) => String(m.id || ""),
+  },
+  google: {
+    id: "google",
+    name: "Google AI Studio",
+    base: "https://generativelanguage.googleapis.com/v1beta/openai",
+    modelsPath: "/models",
+    browserOk: true,
+    keyed: true,
+    keyUrl: "https://aistudio.google.com/apikey",
+    reasoningParams: false, // OpenAI-compat layer 400s on include_reasoning
+    note: "Your Gemini key · free Flash tier · prompts may train (free quota)",
+    // No pricing flag in /models: the free tier is a published id set
+    // (Google pricing page, Exa-checked 2026-12-13). Flash-Lite + Gemma 4.
+    isFree: (m) => GOOGLE_FREE_IDS.has(String(m.id || "").replace(/^models\//, "")),
+    label: (m) => String(m.id || "").replace(/^models\//, ""),
+  },
+  groq: {
+    id: "groq",
+    name: "Groq",
+    base: "https://api.groq.com/openai/v1",
+    modelsPath: "/models",
+    browserOk: true,
+    keyed: true,
+    keyUrl: "https://console.groq.com/keys",
+    reasoningParams: false, // Groq rejects unknown reasoning fields
+    note: "Your Groq key · free plan 30 RPM / 1K RPD on listed models",
+    // Groq /models has no price flag; free plan = published rate-limit ids.
+    isFree: (m) => GROQ_FREE_IDS.has(String(m.id || "")),
+    label: (m) => String(m.id || ""),
+  },
+  openrouter: {
+    id: "openrouter",
+    name: "OpenRouter",
+    base: "https://openrouter.ai/api/v1",
+    modelsPath: "/models",
+    browserOk: true,
+    keyed: true,
+    keyUrl: "https://openrouter.ai/keys",
+    note: "Your OpenRouter key · :free models only (50/day free plan)",
+    // Official rule: pricing.prompt AND pricing.completion both "0", or a
+    // :free id. "-1" dynamic routers bill downstream — never free-listed.
+    isFree: (m) => {
+      const id = String(m.id || "");
+      if (id.endsWith(":free")) return true;
+      const p = m.pricing || {};
+      return String(p.prompt) === "0" && String(p.completion) === "0" && !id.startsWith("google/lyria");
+    },
+    label: (m) => String(m.id || "").replace(/:free$/, ""),
+  },
+  requesty: {
+    id: "requesty",
+    name: "Requesty",
+    base: "https://router.requesty.ai/v1",
+    modelsPath: "/models",
+    browserOk: true,
+    keyed: true,
+    keyUrl: "https://app.requesty.ai/",
+    note: "Your Requesty key · free models 200/day · zero-price tiers only",
+    // Requesty /models pricing tiers: in/out both 0 = free plan model.
+    isFree: (m) => {
+      const tiers = m.pricing;
+      if (!Array.isArray(tiers) || !tiers.length) return false;
+      return tiers.every((t) => Number(t.input_price) === 0 && Number(t.output_price) === 0);
+    },
+    label: (m) => String(m.id || ""),
+  },
 };
 
-export function gatewayHeaders(gw) {
-  return gw.auth ? gw.auth() : {};
+export const GATEWAY_ORDER = ["kilo", "flm", "horde", "ovh", "llmfaucet", "google", "groq", "openrouter", "requesty"];
+
+// Published free-plan model ids (official pricing/rate-limit pages).
+export const GOOGLE_FREE_IDS = new Set([
+  "gemini-4-hydrogen",
+  "gemini-3.8-flash",
+  "gemini-3.6-flash",
+  "gemini-3.5-flash-lite",
+  "gemini-3.1-flash-lite",
+  "gemini-3-flash-preview",
+  "gemini-2.5-flash-lite",
+  "gemma-4-31b-it",
+  "gemma-4-26b-a4b-it",
+]);
+export const GROQ_FREE_IDS = new Set([
+  "openai/gpt-oss-120b",
+  "openai/gpt-oss-20b",
+  "openai/gpt-oss-safeguard-20b",
+  "qwen/qwen3.8-27b",
+]);
+
+export function memoryKey(id) {
+  return "fc-key-" + id;
+}
+
+export function gatewayHeaders(gw, key) {
+  if (gw.keyed) {
+    const k = (typeof key === "string" ? key : "").trim();
+    if (!k) return {};
+    if (gw.id === "google") return { Authorization: "Bearer " + k, "x-goog-api-key": k };
+    return { Authorization: "Bearer " + k };
+  }
+  if (gw.auth) return gw.auth();
+  return {};
+}
+
+export function needsKey(gw, key) {
+  return !!(gw && gw.keyed && !(typeof key === "string" ? key.trim() : ""));
 }
 
 export function ctxLimit(m) {
@@ -250,11 +384,11 @@ export async function weatherTool(city) {
 
 // --- Chat export / share formats (pure) ---
 export function exportMarkdown(chat) {
-  const head = `# ${chat.title || "Chat"}\n\nExported from KeylessChat.\n`;
+  const head = `# ${chat.title || "Chat"}\n\nExported from FreeChat.\n`;
   const body = (chat.messages || [])
     .filter((m) => m.role === "user" || m.role === "assistant")
     .map((m) => {
-      const who = m.role === "user" ? "You" : "KeylessChat";
+      const who = m.role === "user" ? "You" : "FreeChat";
       const atts = (m.attachments || [])
         .map((a) => `[attachment: ${a.name}]`)
         .join(" ");
@@ -267,7 +401,7 @@ export function exportMarkdown(chat) {
 export function exportText(chat) {
   return (chat.messages || [])
     .filter((m) => m.role === "user" || m.role === "assistant")
-    .map((m) => `${m.role === "user" ? "You" : "KeylessChat"}: ${m.content || ""}`)
+    .map((m) => `${m.role === "user" ? "You" : "FreeChat"}: ${m.content || ""}`)
     .join("\n\n");
 }
 
@@ -396,7 +530,7 @@ async function exaReady() {
       {
         protocolVersion: "2025-03-26",
         capabilities: {},
-        clientInfo: { name: "KeylessChat", version: "1.0" },
+        clientInfo: { name: "FreeChat", version: "1.0" },
       },
       1
     ).catch((e) => {
@@ -557,7 +691,7 @@ export function dateContextLine(date = new Date()) {
 }
 
 export const SYSTEM_PROMPT = [
-  "You are KeylessChat, a friendly, precise assistant. Use Markdown when it helps (code fences with language tags, tables, lists).",
+  "You are FreeChat, a friendly, precise assistant. Use Markdown when it helps (code fences with language tags, tables, lists).",
   "You may call the get_weather(city) tool when the user asks about the weather. Never invent URLs, temperatures, or dates.",
   "After a tool returns, answer from the tool result and say briefly where it came from. Never invent weather or search results.",
   "If a request needs data you cannot access, say so plainly instead of guessing.",

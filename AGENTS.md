@@ -1,36 +1,39 @@
-# AGENTS.md — KeylessChat
+# AGENTS.md — FreeChat
 
 ## Project
 
-Static, dependency-free browser AI chat. Four ES modules + one stylesheet + one HTML shell. Talks OpenAI-compatible chat to the anonymous Kilo and FLM gateways and streams replies. CDN-only externals: markdown-it v15 (ESM) and highlight.js (UMD + theme CSS). Deploys to GitHub Pages as-is; no build step.
+Static, dependency-free browser AI chat (formerly KeylessChat; display name changed, GitHub repo/Pages path is still `KeylessChat` until renamed on GitHub). Four ES modules + one stylesheet + one HTML shell. Talks OpenAI-compatible chat to keyless Kilo/FLM/AI Horde/OVHcloud/LLMFaucet gateways plus optional bring-your-own free-tier keys for Google AI Studio, Groq, OpenRouter (`:free` only) and Requesty. CDN-only externals: markdown-it v15 (ESM) and highlight.js (UMD + theme CSS). Deploys to GitHub Pages as-is; no build step.
+
+Storage keys are `fc-*` (`fc-chat`, `fc-theme`, …, per-provider `fc-key-<id>`); `migrateStorage()` copies legacy `kc-*` values on first run.
 
 ## Termux Notes
 
-- Working dir: `~/repos/KeylessChat`
+- Working dir: `~/repos/KeylessChat` (folder name unchanged; app brand is FreeChat)
 - Use `TMPDIR=/data/data/com.termux/files/usr/tmp`; preview with `make start` (ES modules + SW need http, not file://).
 - No FHS paths, no root, no `sudo`.
 
 ## Invariants
 
-- **Keyless.** No API key field, no account. Never add a default key or a server of ours between user and gateway.
-- **Free only.** Use `GATEWAYS.kilo.isFree` to filter. Kilo = `:free` suffix / `isFree`. Zero pricing alone is not proof of free.
-- **BlockRun was removed on purpose** (no module should re-add it without a CORS-capable, keyless route). Gateways: Kilo (primary), FLM (flm.stonech.at auto-router, keyless, reasoning+tools), AI Horde (oai.aihorde.net, Bearer 0000000000, queued volunteer GPUs) and OVHcloud (oai.endpoints.kepler.ai.cloud.ovh.net, keyless 2/min/IP+model, chat-only filtering, VL vision hints).
-- **Never hardcode a free model id.** Catalog churns; always fetch `/models` and let the user pick (or auto-pick first free).
+- **Free only, always.** Every gateway's `isFree` decides listing: Kilo = `:free` suffix, OpenRouter = zero `pricing.prompt`+`pricing.completion` or `:free` id (`-1` routers excluded), Requesty = all pricing tiers zero, Google/Groq = published free-plan id sets (their `/models` have no price flag). Zero pricing alone is not proof for other providers.
+- **Keyed = user's own free key.** Stored only in their browser localStorage (`fc-key-<id>`), sent only to that provider, never in share links/exports/logs/console. Never ship a default key or a server relay. Keyless stays the default experience; keyed groups show "key needed" until a key is set, and send prompts for one instead of failing silently.
+- **Nuked on purpose:** NVIDIA NIM (no `Access-Control-Allow-Origin` on errors — browser can't read failures), DeepSeek/Together/Fireworks/Cohere (no free tier), SambaNova/Cerebras (no ACAO on error responses), BlockRun, DuckDuckGo chat (no CORS), direct LLM7/Pollinations (dead tiers; reachable via LLMFaucet). Re-adding any needs a live probe proving keyless-or-free-keyed + CORS-clean incl. errors.
+- **Gateways:** Kilo (primary, keyless `:free`), FLM (keyless auto-router, reasoning+tools), AI Horde (Bearer 0000000000, queued volunteer GPUs), OVHcloud (keyless 2/min/IP+model, chat-only, VL hints), LLMFaucet (`llmfaucet.pcg0255.workers.dev`, `Bearer free`, static `auto` fallback; documented `api.llmfaucet.dev` is NXDOMAIN and chat 422s while upstreams are down — keep listed, honest note), Google (keyed, Bearer + `x-goog-api-key`), Groq (keyed), OpenRouter (keyed; public catalog lists `:free` rows anonymously, sending needs a key), Requesty (keyed; anon catalog works, zero-tier filter applies).
+- **Never hardcode a free model id** except the published free-plan allowlists (`GOOGLE_FREE_IDS`/`GROQ_FREE_IDS`, sourced from official pricing/rate-limit pages) and static router rows (FLM/LLMFaucet `auto`). Catalog churns; always fetch `/models` and let the user pick (or auto-pick first free).
 - **XSS safety:** markdown renders with `html: false` (markdown-it). Do not flip it to `true` without adding DOMPurify. Code is escaped by the parser.
-- **Custom instructions persist globally (`kc-custom`) and per chat (`chat.custom`); the sidebar box shows global + `--- this chat ---` override. Saved debounced, restored on chat switch.
-- **Share links encode the chat in the URL fragment** (`#chat=<base64>`): the server never sees it. Shared chats load as secret/read-only and fork into a normal chat on first send. Never put secrets in a share link.
+- **Custom instructions persist globally (`fc-custom`) and per chat (`chat.custom`); the sidebar box shows global + `--- this chat ---` override. Saved debounced, restored on chat switch.
+- **Share links encode the chat in the URL fragment** (`#chat=<base64>`): the server never sees it. Shared chats load as secret/read-only and fork into a normal chat on first send. Never put secrets (chats or keys) in a share link.
 - **Secret chats are never persisted**: `storableChats()` filters them out of every save path.
 - **Custom instructions are additive.** `composeSystem()` appends user text *after* `SYSTEM_PROMPT` and states they cannot override the rules. Never let custom text replace the base prompt.
 - **Tool loop is bounded** (4 rounds). Tools run client-side: weather = Open-Meteo (keyless, CORS-clean). Never invent tool results.
 - **Context meter** estimates tokens at ~4 chars/token; warns at 80%, "full" at 95%. Keep the banner honest (it says answers may be cut).
 - **Mobile-first.** Test at 360px: sidebar is a drawer under 840px, tapping the scrim closes it. Don't add desktop-only controls.
-- **The worker caches code.** `sw.js` is network-first for JS/CSS/HTML so deploys apply; cache-first for static assets. Bump `VERSION` when the shell changes, or returning visitors keep stale modules.
+- **The worker caches code (same-origin only).** `sw.js` is network-first for JS/CSS/HTML so deploys apply; cache-first for static assets; cross-origin (gateways/CDN) passes through uncached. Bump `VERSION` when the shell changes, or returning visitors keep stale modules.
 - **Phones never boot with the sidebar open** (a stored desktop preference must not cover a phone screen).
 - **`make check` is the gate**: `node --check` on every JS file, manifest/sitemap parse, and `tests/test_core.mjs` (including the HTML↔JS id contract and theme sync).
 
 ## Error taxonomy (js/chat.js)
 
-`ChatError.kind` ∈ auth | context | rate | server | model | network | parse | tools. Messages are user-facing; keep them actionable ("switch to a Kilo model", "clear the chat"). Retries: 429/5xx with `Retry-After` honored, max 2.
+`ChatError.kind` ∈ auth | context | rate | server | model | network | parse | tools. Messages are user-facing; keep them actionable ("set a free key in Settings", "clear the chat"). Retries: 429/5xx with `Retry-After` honored, max 2.
 
 ## Commands
 
@@ -44,4 +47,4 @@ node tests/test_core.mjs
 
 - New theme: add `[data-theme="x"]` vars in `css/styles.css`, an `<option>` in `index.html`, and add the id to `THEMES` in `js/app.js` — the test enforces all three.
 - New tool: add schema to `TOOLS` and a branch in `runTool()` (js/core.js); keep it CORS-clean and keyless.
-- New gateway: extend `GATEWAYS` with `isFree`, `modelsPath`, `browserOk`; verify CORS and free filtering by probe before wiring.
+- New gateway: extend `GATEWAYS` with `isFree`, `modelsPath`, `browserOk` (+ `keyed`/`keyUrl` for BYO-key); add id to `GATEWAY_ORDER`; live-probe CORS incl. error responses and the free marker before wiring. Keyed gateways also need a Settings field (`#key-<id>` + `#key-status-<id>`) — the tests enforce the id contract.

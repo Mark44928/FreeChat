@@ -110,6 +110,8 @@ export async function streamChat(opts) {
     onReasoning = null,
     onTool,
     modelMeta = null,
+    apiKey = "",
+    maxTokens = 2048,
   } = opts;
 
   let attempt = 0;
@@ -131,10 +133,15 @@ export async function streamChat(opts) {
       model,
       messages: toWire(messages),
       stream: true, // SSE: live reasoning + tokens as they arrive
-      max_tokens: 2048,
+      max_tokens: maxTokens,
       // Some gateways 400 when reasoning is requested on a non-reasoning
-      // model. Gate on the catalog metadata when we have it.
-      ...(modelMeta ? core.reasoningParams(modelMeta, gateway) : { include_reasoning: true }),
+      // model (or at all, e.g. Google/Groq). Gate on catalog metadata;
+      // gateways that reject the param never get it, even without meta.
+      ...(modelMeta
+        ? core.reasoningParams(modelMeta, gateway)
+        : gateway.reasoningParams === false
+          ? {}
+          : { include_reasoning: true }),
     };
     if (useTools) {
       body.tools = tools;
@@ -171,7 +178,7 @@ export async function streamChat(opts) {
       try {
         res = await fetch(gateway.base + "/chat/completions", {
           method: "POST",
-          headers: { "Content-Type": "application/json", ...(core.gatewayHeaders ? core.gatewayHeaders(gateway) : {}) },
+          headers: { "Content-Type": "application/json", ...(core.gatewayHeaders ? core.gatewayHeaders(gateway, apiKey) : {}) },
           body: JSON.stringify(body),
           signal: effSignal,
         });
@@ -374,7 +381,7 @@ export function explainError(status, kind, raw) {
   const snippet = (raw || "").slice(0, 180).replace(/\s+/g, " ");
   switch (kind) {
     case "auth":
-      return "This model needs a key (401/403). Pick another free model.";
+      return "This provider rejected the key (401/403) — missing, expired, or wrong. Open Settings → API keys to set a free-tier key, or pick another model.";
     case "context":
       return "Conversation is full for this model's context window. Clear the chat or switch to a bigger-context model (see the context meter).";
     case "rate":

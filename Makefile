@@ -1,4 +1,4 @@
-# KeylessChat Makefile — multi-file app, no build step.
+# FreeChat Makefile — multi-file app, no build step.
 # Termux + Linux. TMPDIR honored via environment.
 
 TMPDIR ?= /data/data/com.termux/files/usr/tmp

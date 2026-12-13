@@ -7,16 +7,33 @@ const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 
 const LS = {
-  theme: "kc-theme",
-  gate: "kc-gateway",
-  model: "kc-model",
-  effort: "kc-effort",
-  sidebar: "kc-sidebar",
-  custom: "kc-custom",
-  chats: "kc-chats",
-  active: "kc-active",
-  disabled: "kc-disabled-models",
+  theme: "fc-theme",
+  gate: "fc-gateway",
+  model: "fc-model",
+  effort: "fc-effort",
+  sidebar: "fc-sidebar",
+  custom: "fc-custom",
+  chats: "fc-chats",
+  active: "fc-active",
+  disabled: "fc-disabled-models",
 };
+
+// One-time move from the KeylessChat keys so returning users keep chats,
+// theme and picks across the rename. Old keys are left in place (harmless).
+function migrateStorage() {
+  const pairs = [
+    ["theme", "kc-theme"], ["gate", "kc-gateway"], ["model", "kc-model"],
+    ["effort", "kc-effort"], ["sidebar", "kc-sidebar"], ["custom", "kc-custom"],
+    ["chats", "kc-chats"], ["active", "kc-active"], ["disabled", "kc-disabled-models"],
+  ];
+  for (const [mine, old] of pairs) {
+    if (localStorage.getItem(LS[mine]) === null) {
+      const v = localStorage.getItem(old);
+      if (v !== null) localStorage.setItem(LS[mine], v);
+    }
+  }
+}
+migrateStorage();
 
 const state = {
   gateway: localStorage.getItem(LS.gate) || "kilo",
@@ -33,7 +50,23 @@ const state = {
   staging: 0,
   search: "",
   filterFree: true,
+  keys: {},
 };
+
+try {
+  for (const gw of Object.values(core.GATEWAYS)) {
+    if (gw.keyed) state.keys[gw.id] = localStorage.getItem(core.memoryKey(gw.id)) || "";
+  }
+} catch { /* private mode: keys stay in memory */ }
+
+function saveKey(id, value) {
+  const v = (value || "").trim();
+  state.keys[id] = v;
+  try {
+    if (v) localStorage.setItem(core.memoryKey(id), v);
+    else localStorage.removeItem(core.memoryKey(id));
+  } catch { /* keep in-memory only */ }
+}
 
 let current = null; // active chat object
 
@@ -121,51 +154,51 @@ function toast(message, kind = "info", ms = 4200) {
 }
 
 // ---------- models ----------
+function mapCatalogRows(gw, rows) {
+  return rows
+    .filter(gw.isFree)
+    .map((m) => ({
+      id: m.id,
+      gate: gw.id,
+      label: gw.label(m),
+      ctx: core.ctxLimit(m),
+      caps: core.modelCapabilities(m),
+      reasoningOptions: core.effortOptions(m),
+      supportedParams: m.supported_parameters || [],
+    }));
+}
+
 async function loadModels() {
   const perGate = {};
   const tasks = Object.values(core.GATEWAYS).map(async (gw) => {
+    // Keyed catalogs need the user's key; without it the group stays empty
+    // until they set one in Settings (the sheet says so). OpenRouter's
+    // public catalog is the exception: free rows list anonymously.
+    if (core.needsKey(gw, state.keys[gw.id]) && gw.id !== "openrouter") {
+      perGate[gw.id] = mapCatalogRows(gw, gw.staticModels || []);
+      return;
+    }
     try {
       const res = await fetch(gw.base + gw.modelsPath, {
-        headers: core.gatewayHeaders(gw),
+        headers: core.gatewayHeaders(gw, state.keys[gw.id]),
       });
       if (!res.ok) throw new Error("HTTP " + res.status);
       const data = await res.json();
       let rows = Array.isArray(data.data) ? data.data : Array.isArray(data) ? data : [];
       rows = rows.map((m) => (m && !m.id && m.name ? { ...m, id: m.name } : m));
       const sourceRows = rows.length ? rows : gw.staticModels || [];
-      perGate[gw.id] = sourceRows
-        .filter(gw.isFree)
-        .map((m) => ({
-          id: m.id,
-          gate: gw.id,
-          label: gw.label(m),
-          ctx: core.ctxLimit(m),
-          caps: core.modelCapabilities(m),
-          reasoningOptions: core.effortOptions(m),
-          supportedParams: m.supported_parameters || [],
-        }));
+      perGate[gw.id] = mapCatalogRows(gw, sourceRows);
     } catch (err) {
-      // Static catalogs (FLM auto, Duck) still list their models offline.
+      // Static catalogs (FLM auto, LLMFaucet auto) still list models offline.
       const fallbackRows = gw.staticModels || [];
-      perGate[gw.id] = fallbackRows
-        .filter(gw.isFree)
-        .map((m) => ({
-          id: m.id,
-          gate: gw.id,
-          label: gw.label(m),
-          ctx: core.ctxLimit(m),
-          caps: core.modelCapabilities(m),
-          reasoningOptions: core.effortOptions(m),
-          supportedParams: m.supported_parameters || [],
-        }));
+      perGate[gw.id] = mapCatalogRows(gw, fallbackRows);
       if (!fallbackRows.length && gw.id === state.gateway) {
         toast(`Could not load ${gw.name} models (${err.message}).`, "error");
       }
     }
   });
   await Promise.all(tasks);
-  const order = ["kilo", "flm", "horde", "ovh"];
-  state.models = order.flatMap((g) => perGate[g] || []);
+  state.models = core.GATEWAY_ORDER.flatMap((g) => perGate[g] || []);
   // A stored pick must match its gateway too (ids can collide across gates).
   const storedOk =
     state.model &&
@@ -216,17 +249,31 @@ function renderModels() {
   const q = state.search.toLowerCase();
   const rows = [];
   let miGlobal = 0;
-  for (const g of ["kilo", "flm", "horde", "ovh"]) {
+  for (const g of core.GATEWAY_ORDER) {
     const gw = core.GATEWAYS[g];
+    if (!gw) continue;
     const models = state.models.filter(
       (m) =>
         m.gate === g &&
         !state.disabled.has(`${g}:${m.id}`) &&
         (!q || m.id.toLowerCase().includes(q) || m.label.toLowerCase().includes(q))
     );
-    if (!models.length) continue;
+    if (!models.length) {
+      // Keyed group with no key: say so instead of vanishing silently.
+      if (gw.keyed && core.needsKey(gw, state.keys[g]) && !q) {
+        rows.push(
+          `<div class="model-group"><span>${escapeHtml(gw.name)} <span class="count">key needed</span></span><span class="group-note">set a free key in Settings</span></div>`
+        );
+      }
+      continue;
+    }
+    const keyTag = gw.keyed
+      ? core.needsKey(gw, state.keys[g])
+        ? ` <button type="button" class="key-link" data-keygate="${g}">set key</button>`
+        : ` <span class="key-set">key set</span>`
+      : "";
     rows.push(
-      `<div class="model-group"><span>${escapeHtml(gw.name)} <span class="count">${models.length}</span></span><span class="group-note">${escapeHtml(gw.note || "")}</span></div>`
+      `<div class="model-group"><span>${escapeHtml(gw.name)} <span class="count">${models.length}</span>${keyTag}</span><span class="group-note">${escapeHtml(gw.note || "")}</span></div>`
     );
     models.forEach((m) => {
       const active = m.gate === state.gateway && m.id === state.model;
@@ -240,6 +287,13 @@ function renderModels() {
     });
   }
   list.innerHTML = rows.join("") || `<div class="empty">No free models match.</div>`;
+  $$(".key-link", list).forEach((el) =>
+    el.addEventListener("click", (e) => {
+      e.stopPropagation();
+      closeModelSheet();
+      openKeySettings(el.dataset.keygate);
+    })
+  );
   $$(".model-row", list).forEach((btn) =>
     btn.addEventListener("click", () => {
       state.gateway = btn.dataset.gate;
@@ -463,6 +517,12 @@ async function send(text) {
   }
   const content = (text || $("#input").value || "").trim();
   if (!content && !state.files.length) return;
+  const activeGw = core.GATEWAYS[state.gateway];
+  if (activeGw && core.needsKey(activeGw, state.keys[activeGw.id])) {
+    toast(`${activeGw.name} needs your free API key first.`, "error", 6000);
+    promptForKey(activeGw);
+    return;
+  }
   if (!currentModelMeta()) {
     toast("No free model available yet — wait for the catalog or check your network.", "error");
     return;
@@ -569,6 +629,8 @@ async function send(text) {
       model: modelId,
       modelMeta:
         state.models.find((m) => m.id === modelId && m.gate === state.gateway) || null,
+      apiKey: state.keys[state.gateway] || "",
+      maxTokens: state.gateway === "llmfaucet" ? 1024 : 2048,
       messages: reqMessages,
       effort: state.effort,
       signal: state.abort.signal,
@@ -1020,6 +1082,52 @@ function clearFiles() {
   renderFiles();
 }
 
+// ---------- API keys (keyed providers; stored only in this browser) ----------
+function keyField(id) {
+  return $(`#key-${id}`);
+}
+
+function renderKeyStatus(id) {
+  const gw = core.GATEWAYS[id];
+  const el = $(`#key-status-${id}`);
+  if (!el || !gw) return;
+  el.textContent = core.needsKey(gw, state.keys[id])
+    ? `No key — set a free key at ${gw.keyUrl.replace(/^https?:\/\//, "")}`
+    : "Key saved in this browser";
+  el.className = "side-note key-status" + (core.needsKey(gw, state.keys[id]) ? "" : " key-set-note");
+}
+
+function renderKeyFields() {
+  for (const id of Object.keys(state.keys)) {
+    const f = keyField(id);
+    if (f) f.value = state.keys[id] || "";
+    renderKeyStatus(id);
+  }
+}
+
+let keyReloadTimer = null;
+function scheduleKeyReload() {
+  clearTimeout(keyReloadTimer);
+  keyReloadTimer = setTimeout(() => loadModels().catch(() => {}), 400);
+}
+
+function openKeySettings(id) {
+  const box = $("#settings-box");
+  if (box && !box.open) box.open = true;
+  setSidebar(true);
+  const f = id ? keyField(id) : null;
+  setTimeout(() => (f || $("#custom-instr"))?.focus(), 60);
+}
+
+function promptForKey(gw) {
+  openKeySettings(gw.id);
+  toast(
+    `${gw.name} needs a key (free tier is fine). Paste it under Settings → API keys. Stored only in this browser.`,
+    "error",
+    8000
+  );
+}
+
 // ---------- theme ----------
 const THEMES = ["default", "midnight", "solar", "nord", "dracula", "gruvbox", "mono", "light"];
 function applyTheme(t) {
@@ -1268,6 +1376,21 @@ function wire() {
     if (e.dataTransfer?.files?.length) addFiles(e.dataTransfer.files);
   });
   $("#custom-instr").addEventListener("input", () => persistCustom());
+  for (const id of Object.keys(state.keys)) {
+    const f = keyField(id);
+    if (!f) continue;
+    f.addEventListener("input", () => {
+      // Never log or echo the value; reload catalogs debounced once typed.
+      saveKey(id, f.value);
+      renderKeyStatus(id);
+      scheduleKeyReload();
+    });
+    f.addEventListener("change", () => {
+      saveKey(id, f.value);
+      renderKeyStatus(id);
+      loadModels().catch(() => {});
+    });
+  }
   $("#clear-chat").addEventListener("click", () => {
     if (!current) return;
     current.messages = [];
@@ -1331,6 +1454,7 @@ async function boot() {
   await loadModels();
   current = activeChat();
   renderChat();
+  renderKeyFields();
   if (!navigator.onLine) toast("You're offline — free models need a network.", "error", 6000);
 
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {

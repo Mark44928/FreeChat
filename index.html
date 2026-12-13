@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>KeylessChat — free AI chat, no login</title>
-<meta name="description" content="A polished, mobile-first AI chat with no login and no API key: free Kilo models, attachments, weather tool, reasoning effort, themes. Runs entirely in your browser.">
+<title>FreeChat — free AI chat, no login</title>
+<meta name="description" content="A polished, mobile-first AI chat with no login: free Kilo models plus your own free-tier keys (Google, Groq, OpenRouter, Requesty), attachments, weather tool, reasoning effort, themes. Runs entirely in your browser.">
 <meta name="author" content="Mark44928">
 <meta name="theme-color" content="#fcfaf4">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -15,13 +15,13 @@
 <link rel="manifest" href="manifest.webmanifest">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Mark44928">
-<meta property="og:title" content="KeylessChat — free AI chat, no login">
-<meta property="og:description" content="Chat with free models. No login, no API key. Attach files, weather tool, reasoning effort, themes.">
+<meta property="og:title" content="FreeChat — free AI chat, no login">
+<meta property="og:description" content="Chat with free models. No login; optional your-own-key free tiers. Attach files, weather tool, reasoning effort, themes.">
 <meta property="og:url" content="https://mark44928.github.io/KeylessChat/">
 <meta name="twitter:card" content="summary">
-<meta name="twitter:title" content="KeylessChat — free AI chat, no login">
-<meta name="twitter:description" content="Chat with free Kilo models. No login, no API key, no server.">
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebApplication", "name": "KeylessChat", "url": "https://mark44928.github.io/KeylessChat/", "description": "Keyless AI chat app: free Kilo models, file attachments, weather and web tools, themes, no login.", "author": {"@type": "Person", "name": "Mark44928", "url": "https://github.com/Mark44928"}, "license": "https://github.com/Mark44928/KeylessChat/blob/main/LICENSE", "applicationCategory": "UtilitiesApplication", "operatingSystem": "Android, iOS, Windows, macOS, Linux", "browserRequirements": "Requires JavaScript"}</script>
+<meta name="twitter:title" content="FreeChat — free AI chat, no login">
+<meta name="twitter:description" content="Chat with free Kilo models. No login, no server; optional free-tier keys stay in your browser.">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebApplication", "name": "FreeChat", "url": "https://mark44928.github.io/KeylessChat/", "description": "Free AI chat app: free Kilo models plus optional free-tier keys, file attachments, weather and web tools, themes, no login.", "author": {"@type": "Person", "name": "Mark44928", "url": "https://github.com/Mark44928"}, "license": "https://github.com/Mark44928/KeylessChat/blob/main/LICENSE", "applicationCategory": "UtilitiesApplication", "operatingSystem": "Android, iOS, Windows, macOS, Linux", "browserRequirements": "Requires JavaScript"}</script>
 <link rel="preconnect" href="https://ai-gateway.kilo.ai">
 <link rel="preconnect" href="https://cdn.jsdelivr.net">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.12.0/styles/github-dark.min.css">
@@ -31,7 +31,7 @@
 <div class="app">
   <aside class="sidebar" id="sidebar" aria-label="Chats and settings">
     <div class="side-head">
-      <span class="brand">Keyless<small>Chat</small></span>
+      <span class="brand">Free<small>Chat</small></span>
       <span class="grow"></span>
       <button class="icon-btn icon-sm" id="sidebar-close" aria-label="Close sidebar" style="display:none">×</button>
     </div>
@@ -39,7 +39,7 @@
     <button class="btn-new" id="new-chat">+ New chat</button>
     <button class="btn-clear" id="clear-all">Clear saved</button>
     <div class="chat-list" id="chat-list"></div>
-    <details class="side-settings">
+    <details class="side-settings" id="settings-box">
       <summary><span>Settings</span><span class="set-chev">▾</span></summary>
       <div class="side-foot">
         <label>Theme <select id="theme">
@@ -56,7 +56,19 @@
           <span>Custom instructions</span>
           <textarea id="custom-instr" placeholder="e.g. answer in Spanish, be brief" maxlength="2000"></textarea>
         </label>
-        <p class="side-note">No login, no keys. Free models; chats stay in this browser.</p>
+        <div class="key-fields">
+          <span class="key-title">API keys <small>(optional, free tiers)</small></span>
+          <label>Google AI Studio <input type="password" id="key-google" autocomplete="off" placeholder="AIza… (free Flash tier)"></label>
+          <p class="side-note key-status" id="key-status-google">No key set.</p>
+          <label>Groq <input type="password" id="key-groq" autocomplete="off" placeholder="gsk_… (free plan)"></label>
+          <p class="side-note key-status" id="key-status-groq">No key set.</p>
+          <label>OpenRouter <input type="password" id="key-openrouter" autocomplete="off" placeholder="sk-or-v1-… (:free models)"></label>
+          <p class="side-note key-status" id="key-status-openrouter">No key set.</p>
+          <label>Requesty <input type="password" id="key-requesty" autocomplete="off" placeholder="Free models, 200/day"></label>
+          <p class="side-note key-status" id="key-status-requesty">No key set.</p>
+          <p class="side-note">Keys stay only in this browser (localStorage). Never in share links or exports. Free-ranked models only — the app never lists paid models for keyed providers.</p>
+        </div>
+        <p class="side-note">No login. Free models by default; chats stay in this browser.</p>
       </div>
     </details>
   </aside>
@@ -85,7 +97,7 @@
     <div id="ctx-warn" class="ctx-warn" hidden></div>
     <div class="chat-scroll" id="chat-scroll">
       <section class="welcome" id="welcome">
-        <p class="kicker">Keyless · No login · Free models</p>
+        <p class="kicker">Free · No login · Keyless models + your free keys</p>
         <h1>Ask anything. <em>No login.</em></h1>
         <p class="lede">Free models in one dropdown — attachments, weather tool and reasoning effort included. Your chats stay in this browser.</p>
         <div class="suggestions">
@@ -104,7 +116,7 @@
         <div class="composer-row">
           <button type="button" class="icon-btn" id="attach" aria-label="Attach files" title="Attach image or text file">📎</button>
           <button type="button" class="icon-btn mic" id="mic" aria-label="Voice input" title="Dictate (Web Speech)" hidden>🎤</button>
-          <textarea id="input" rows="1" placeholder="Message KeylessChat… (Enter to send, Shift+Enter for newline)" aria-label="Message"></textarea>
+          <textarea id="input" rows="1" placeholder="Message FreeChat… (Enter to send, Shift+Enter for newline)" aria-label="Message"></textarea>
           <button type="submit" class="send" id="send" aria-label="Send">↑</button>
           <button type="button" class="stop" id="stop" hidden aria-label="Stop">Stop</button>
         </div>

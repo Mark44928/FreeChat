@@ -1,16 +1,16 @@
 # Security policy
 
-KeylessChat is a static browser app. There is no server of ours and no account; prompts go straight from your browser to the free gateway and model you choose.
+FreeChat is a static browser app. There is no server of ours and no account; prompts go straight from your browser to the free gateway and model you choose.
 
 ## What we protect
 
 - **Your chats** stay in `localStorage` on your device. We never upload them anywhere except to the model you explicitly send to.
-- **No credentials.** The app asks for no API key, wallet, or login. If a fork asks for one, it isn't this project.
+- **Optional API keys.** If you paste a free-tier key (Google AI Studio, Groq, OpenRouter, Requesty), it is stored only in this browser's `localStorage`, sent only to that provider, and never written into share links, exports, or logs. Use a free-tier, revocable key — never a billing key with spend attached. Clearing site data removes it.
 - **XSS.** Markdown is rendered with `html: false`, so model output and any pasted text is escaped, never executed. Links are `rel="noopener noreferrer"`.
 
 ## Risks you should know
 
-- Free tiers may log or train on prompts. **Do not send secrets, tokens, private logs, or personal data.**
+- Free tiers may log or train on prompts (Google's free tier may use prompts to improve its products). **Do not send secrets, tokens, private logs, or personal data.**
 - Gates and their model lists can change without notice.
 
 ## Reporting a vulnerability

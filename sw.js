@@ -1,7 +1,7 @@
-// KeylessChat service worker.
+// FreeChat service worker.
 // Code (JS/CSS/HTML) is network-first so deployments take effect immediately;
 // the cache is the offline fallback. Media/icons stay cache-first.
-const VERSION = "keylesschat-v5";
+const VERSION = "freechat-v6";
 const SHELL = [
   "./",
   "./index.html",
@@ -39,8 +39,9 @@ self.addEventListener("fetch", (e) => {
   if (req.method !== "GET") return;
   const url = new URL(req.url);
 
-  // Never cache model/gateway/tool traffic.
-  if (/ai-gateway\.kilo\.ai|open-meteo\.com|geocoding-api\.open-meteo\.com|jsdelivr\.net/.test(url.host)) {
+  // Never cache model/gateway/tool traffic. Same-origin only gets the
+  // offline shell; every other host (gateways, CDNs) passes through.
+  if (url.origin !== location.origin) {
     return;
   }
 
