@@ -269,8 +269,8 @@ function renderModels() {
     }
     const keyTag = gw.keyed
       ? core.needsKey(gw, state.keys[g])
-        ? ` <button type="button" class="key-link" data-keygate="${g}">set key</button>`
-        : ` <span class="key-set">key set</span>`
+        ? ` <button type="button" class="key-link" data-keygate="${g}">add your key</button>`
+        : ` <span class="key-set">your key saved</span>`
       : "";
     rows.push(
       `<div class="model-group"><span>${escapeHtml(gw.name)} <span class="count">${models.length}</span>${keyTag}</span><span class="group-note">${escapeHtml(gw.note || "")}</span></div>`
@@ -1092,8 +1092,8 @@ function renderKeyStatus(id) {
   const el = $(`#key-status-${id}`);
   if (!el || !gw) return;
   el.textContent = core.needsKey(gw, state.keys[id])
-    ? `No key — set a free key at ${gw.keyUrl.replace(/^https?:\/\//, "")}`
-    : "Key saved in this browser";
+    ? `No key yet. Get a free one at ${gw.keyUrl.replace(/^https?:\/\//, "")}`
+    : "Your key is saved in this browser";
   el.className = "side-note key-status" + (core.needsKey(gw, state.keys[id]) ? "" : " key-set-note");
 }
 
