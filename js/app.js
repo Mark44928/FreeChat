@@ -172,9 +172,10 @@ async function loadModels() {
   const perGate = {};
   const tasks = Object.values(core.GATEWAYS).map(async (gw) => {
     // Keyed catalogs need the user's key; without it the group stays empty
-    // until they set one in Settings (the sheet says so). OpenRouter's
-    // public catalog is the exception: free rows list anonymously.
-    if (core.needsKey(gw, state.keys[gw.id]) && gw.id !== "openrouter") {
+    // until they set one in Settings (the sheet says so). OpenRouter is the
+    // exception (keylessCatalog): its public catalog lists :free rows
+    // anonymously — only sending needs the key.
+    if (core.needsKey(gw, state.keys[gw.id]) && !gw.keylessCatalog) {
       perGate[gw.id] = mapCatalogRows(gw, gw.staticModels || []);
       return;
     }
@@ -519,7 +520,13 @@ async function send(text) {
   if (!content && !state.files.length) return;
   const activeGw = core.GATEWAYS[state.gateway];
   if (activeGw && core.needsKey(activeGw, state.keys[activeGw.id])) {
-    toast(`${activeGw.name} needs your free API key first.`, "error", 6000);
+    toast(
+      activeGw.keylessCatalog
+        ? `${activeGw.name} models list free, but sending needs your key.`
+        : `${activeGw.name} needs your free API key first.`,
+      "error",
+      6000
+    );
     promptForKey(activeGw);
     return;
   }
@@ -1091,10 +1098,15 @@ function renderKeyStatus(id) {
   const gw = core.GATEWAYS[id];
   const el = $(`#key-status-${id}`);
   if (!el || !gw) return;
-  el.textContent = core.needsKey(gw, state.keys[id])
-    ? `No key yet. Get a free one at ${gw.keyUrl.replace(/^https?:\/\//, "")}`
-    : "Your key is saved in this browser";
-  el.className = "side-note key-status" + (core.needsKey(gw, state.keys[id]) ? "" : " key-set-note");
+  const missing = core.needsKey(gw, state.keys[id]);
+  if (missing) {
+    el.textContent = gw.keylessCatalog
+      ? `Models list free without a key. Sending needs your key — free at ${gw.keyUrl.replace(/^https?:\/\//, "")}`
+      : `No key yet. Get a free one at ${gw.keyUrl.replace(/^https?:\/\//, "")}`;
+  } else {
+    el.textContent = "Your key is saved in this browser";
+  }
+  el.className = "side-note key-status" + (missing ? "" : " key-set-note");
 }
 
 function renderKeyFields() {

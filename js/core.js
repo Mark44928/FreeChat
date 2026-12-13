@@ -135,8 +135,9 @@ export const GATEWAYS = {
     modelsPath: "/models",
     browserOk: true,
     keyed: true,
+    keylessCatalog: true, // public /models lists :free rows anonymously; chat still needs a key
     keyUrl: "https://openrouter.ai/keys",
-    note: "Your OpenRouter key · :free models only (50/day free plan)",
+    note: "Free models list keyless · your key sends (50/day free plan)",
     // Official rule: pricing.prompt AND pricing.completion both "0", or a
     // :free id. "-1" dynamic routers bill downstream — never free-listed.
     isFree: (m) => {
