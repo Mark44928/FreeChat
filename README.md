@@ -2,7 +2,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-**A polished AI chat with no login and no API key.** Switch between free **Kilo** and **FLM** models in one dropdown, attach images and text files, use the weather tool, pick reasoning effort, and choose from eight themes. Everything runs in your browser; chats stay on your device.
+**A polished AI chat with no login and no API key.** Switch between free **Kilo**, **FLM** and **AI Horde** models in one dropdown, attach images and text files, use the weather tool, pick reasoning effort, and choose from eight themes. Everything runs in your browser; chats stay on your device.
 
 **Live:** https://mark44928.github.io/KeylessChat/
 
@@ -16,7 +16,7 @@ No server of ours sits in the middle. Your prompts go straight to the gateway yo
 
 ## Features
 
-- **One dropdown, every free model** — Kilo `:free` models plus FLM's keyless auto-router, grouped by provider with context size and capability chips (vision, tools, reasoning). Providers are verified live before inclusion; dead free tiers (BlockRun, LLM7, Pollinations) were removed.
+- **One dropdown, every free model** — Kilo `:free` models, FLM's keyless auto-router and AI Horde's volunteer models, grouped by provider with context size and capability chips (vision, tools, reasoning). Providers are verified live before inclusion; dead free tiers (BlockRun, LLM7, Pollinations) were removed.
 - **Reasoning effort** — a visible pill in the top bar. Levels come from the model's own catalog entry (`opencode.reasoning_options`: `effort` / `toggle`), with a safe fallback ladder for reasoning-capable models that don't publish levels. Models without reasoning show a disabled control instead of disappearing.
 - **Streaming replies** with a stop button and regenerate.
 - **Files** — images (vision models) and text/code files, drag & drop or picker, 12 MB / 4-file guards. Attachments render inside your bubble (thumbnail or file chip) and count against the context meter.

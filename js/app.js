@@ -147,7 +147,7 @@ async function loadModels() {
     }
   });
   await Promise.all(tasks);
-  const order = ["kilo", "flm"];
+  const order = ["kilo", "flm", "horde"];
   state.models = order.flatMap((g) => perGate[g] || []);
   // A stored pick must match its gateway too (ids can collide across gates).
   const storedOk =
@@ -199,7 +199,7 @@ function renderModels() {
   const q = state.search.toLowerCase();
   const rows = [];
   let miGlobal = 0;
-  for (const g of ["kilo", "flm"]) {
+  for (const g of ["kilo", "flm", "horde"]) {
     const gw = core.GATEWAYS[g];
     const models = state.models.filter(
       (m) =>

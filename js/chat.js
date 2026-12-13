@@ -134,7 +134,7 @@ export async function streamChat(opts) {
       max_tokens: 2048,
       // Some gateways 400 when reasoning is requested on a non-reasoning
       // model. Gate on the catalog metadata when we have it.
-      ...(modelMeta ? core.reasoningParams(modelMeta) : { include_reasoning: true }),
+      ...(modelMeta ? core.reasoningParams(modelMeta, gateway) : { include_reasoning: true }),
     };
     if (useTools) {
       body.tools = tools;

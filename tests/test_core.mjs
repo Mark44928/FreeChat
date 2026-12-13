@@ -28,6 +28,10 @@ check("kilo paid rejected", !core.GATEWAYS.kilo.isFree(kiloPaid));
 check("blockrun gateway removed", core.GATEWAYS.blockrun === undefined);
 check("kilo gateway present", !!core.GATEWAYS.kilo);
 check("flm gateway present", !!core.GATEWAYS.flm);
+check("horde gateway present", !!core.GATEWAYS.horde);
+check("horde anon auth", core.gatewayHeaders(core.GATEWAYS.horde).Authorization === "Bearer 0000000000");
+check("horde ctx from context_length", core.ctxLimit({ context_length: 8192 }) === 8192);
+check("horde vision cap from architecture", core.modelCapabilities({ architecture: { input_modalities: ["text", "image"] } }).includes("vision"));
 check("flm static auto model", core.GATEWAYS.flm.staticModels[0].id === "auto");
 check("flm isFree auto only", core.GATEWAYS.flm.isFree({ id: "auto" }) && !core.GATEWAYS.flm.isFree({ id: "pro" }));
 check("flm caps include reasoning+tools", core.modelCapabilities(core.GATEWAYS.flm.staticModels[0]).includes("reasoning") && core.modelCapabilities(core.GATEWAYS.flm.staticModels[0]).includes("tools"));
@@ -57,6 +61,7 @@ check("applyEffort sets param", core.applyEffort({ model: "m" }, "high").reasoni
 check("reasoningParams gated off for plain models", !("include_reasoning" in core.reasoningParams({ caps: [], supportedParams: [] })));
 check("reasoningParams on for reasoning models", core.reasoningParams({ caps: ["reasoning"], supportedParams: [] }).include_reasoning === true);
 check("reasoningParams on via supported_parameters", core.reasoningParams({ caps: [], supportedParams: ["reasoning_effort"] }).include_reasoning === true);
+check("horde reasoning params suppressed", !("include_reasoning" in core.reasoningParams({ caps: ["reasoning"], supportedParams: [] }, core.GATEWAYS.horde)));
 check("applyEffort default no-op", !("reasoning_effort" in core.applyEffort({ model: "m" }, "")));
 check("applyEffort off no-op", !("reasoning_effort" in core.applyEffort({ model: "m" }, "off")));
 

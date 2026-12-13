@@ -35,6 +35,19 @@ export const GATEWAYS = {
     note: "Keyless auto-router · 60/min · 20K/day per IP",
     isFree: (m) => String(m.id || "") === "auto",
     label: (m) => "auto (router)",
+  },
+  horde: {
+    id: "horde",
+    name: "AI Horde",
+    base: "https://oai.aihorde.net/v1",
+    modelsPath: "/models",
+    browserOk: true,
+    auth: () => ({ Authorization: "Bearer 0000000000" }),
+    note: "Volunteer GPUs · queued, may be slow",
+    reasoningParams: false, // endpoint 400s on include_reasoning
+    // Catalog rows are {id, context_length, architecture:{input_modalities}}.
+    isFree: (m) => !!m.id,
+    label: (m) => String(m.id || ""),
   }
 };
 
@@ -128,7 +141,8 @@ export function effortOptions(model) {
 
 // Only send reasoning params the model actually accepts. Some gateways
 // 400 with "does not support reasoning" when include_reasoning is set blindly.
-export function reasoningParams(meta) {
+export function reasoningParams(meta, gateway) {
+  if (gateway && gateway.reasoningParams === false) return {};
   if (!meta) return {};
   const p = meta.supportedParams || (meta.capabilities ? [] : []);
   const capable =
