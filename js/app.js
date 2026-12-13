@@ -272,7 +272,7 @@ function messageHtml(m, i) {
     const body = m.content ? `<div class="u-text">${escapeHtml(m.content)}</div>` : "";
     return `<div class="msg msg-user" style="--i:${i}"><div class="bubble">${atts}${body}</div></div>`;
   }
-  return `<div class="msg msg-assistant" style="--i:${i}"><div class="bubble md">${renderMarkdown(m.content)}</div>
+  return `<div class="msg msg-assistant" style="--i:${i}">${thinkBlockHtml(m.reasoning, m.reasoningMs, false)}<div class="bubble md">${renderMarkdown(m.content)}</div>
     <div class="msg-tools">
       <button class="mini" data-copy-msg="${i}">Copy</button>
       <button class="mini" data-regen="${i}">Regenerate</button>
@@ -359,9 +359,20 @@ async function send(text) {
   $("#input").value = "";
   autoGrow();
 
-  const assistant = { role: "assistant", content: "" };
+  const assistant = { role: "assistant", content: "", reasoning: "", reasoningMs: 0 };
   current.messages.push(assistant);
   renderChat();
+  // Live thinking block: open while reasoning streams, collapses on answer.
+  const thinkEl = document.createElement("details");
+  thinkEl.className = "think live";
+  thinkEl.open = true;
+  thinkEl.innerHTML = `<summary><span class="think-label">Thinking…</span><span class="think-chev">▾</span></summary><div class="think-body md"></div>`;
+  const thinkBody = thinkEl.querySelector(".think-body");
+  const thinkLabel = thinkEl.querySelector(".think-label");
+  const msgWrap = $("#messages").lastElementChild;
+  msgWrap?.prepend(thinkEl);
+  const thinkT0 = Date.now();
+  assistant._thinkT0 = thinkT0;
   const bubble = $("#messages").lastElementChild?.querySelector(".bubble");
   const liveStatus = document.createElement("div");
   liveStatus.className = "live-status";
@@ -418,10 +429,23 @@ async function send(text) {
           messages: reqMessages,
           effort: state.effort,
           signal: state.abort.signal,
+          onReasoning: (chunk) => {
+            assistant.reasoning += chunk;
+            if (!assistant.reasoningMs) assistant.reasoningMs = Date.now() - thinkT0;
+            thinkBody.innerHTML = renderMarkdown(assistant.reasoning);
+            thinkEl.open = true;
+            if (liveStatus) liveStatus.textContent = "";
+            scrollToBottom();
+          },
           onToken: (tok) => {
             assistant.content += tok;
             if (bubble) bubble.innerHTML = renderMarkdown(assistant.content);
-            liveStatus.textContent = "";
+            if (assistant.reasoning) {
+              assistant.reasoningMs = assistant.reasoningMs || Date.now() - thinkT0;
+              thinkEl.open = false;
+              thinkLabel.textContent = formatThinkMs(assistant.reasoningMs) || "Thought";
+            }
+            if (liveStatus) liveStatus.textContent = "";
             scrollToBottom();
           },
           onTool: (name) => {
@@ -444,11 +468,16 @@ async function send(text) {
     if (!out) throw lastErr || new ChatError("No free model replied.", { kind: "model" });
 
     assistant.content = out.text || assistant.content;
+    if (out.reasoning) assistant.reasoning = out.reasoning;
+    if (out.reasoningMs) assistant.reasoningMs = out.reasoningMs;
+    delete assistant._thinkT0;
     liveStatus.remove();
+    thinkEl.remove();
     saveChats();
     renderChat();
   } catch (err) {
-    liveStatus.remove();
+    liveStatus?.remove();
+    thinkEl?.remove();
     if (err.name === "AbortError") {
       current.messages.pop();
       renderChat();
@@ -702,6 +731,19 @@ function formatNum(n) {
   if (n >= 1e3) return Math.round(n / 1e3) + "k";
   return String(n);
 }
+function formatThinkMs(ms) {
+  if (!ms) return "";
+  const s = Math.max(1, Math.round(ms / 1000));
+  return s < 60 ? `Thought for ${s}s` : `Thought for ${Math.floor(s / 60)}m ${s % 60}s`;
+}
+function thinkBlockHtml(reasoning, ms, open) {
+  if (!reasoning) return "";
+  return `<details class="think" ${open ? "open" : ""}>
+    <summary><span class="think-label">${escapeHtml(formatThinkMs(ms) || "Thought")}</span><span class="think-chev">▾</span></summary>
+    <div class="think-body md">${renderMarkdown(reasoning)}</div>
+  </details>`;
+}
+
 function scrollToBottom() {
   const area = $("#chat-scroll");
   area.scrollTop = area.scrollHeight;

@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import * as core from "../js/core.js";
-import { toWire, explainError, summariseTool, buildMessages } from "../js/chat.js";
+import { toWire, explainError, summariseTool, buildMessages, extractReasoning } from "../js/chat.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 let passed = 0;
@@ -137,6 +137,13 @@ const thumbMsgs = buildMessages(
 );
 check("thumb-only attachments expanded to wire parts",
   Array.isArray(thumbMsgs[0].content) && thumbMsgs[0].content.some((p) => p.type === "image_url"));
+
+check("extract delta.reasoning", extractReasoning({ reasoning: "abc" }) === "abc");
+check("extract reasoning_content", extractReasoning({ reasoning_content: "xyz" }) === "xyz");
+check("extract details text wins", extractReasoning({ reasoning: "dup", reasoning_details: [{ type: "reasoning.text", text: "real" }] }) === "real");
+check("extract details summary", extractReasoning({ reasoning_details: [{ type: "reasoning.summary", summary: "sum" }] }) === "sum");
+check("extract empty", extractReasoning({ content: "hi" }) === "");
+check("think block rendered in app", appSrc.includes("thinkBlockHtml") && appSrc.includes("onReasoning"));
 
 // ---------- stylesheet actually linked ----------
 check("index links css/styles.css", /<link[^>]+href="css\/styles\.css"/.test(html));

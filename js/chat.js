@@ -77,6 +77,26 @@ export function toWire(messages) {
   return messages.map((m) => ({ ...m }));
 }
 
+// Visible thinking can arrive as delta.reasoning (OpenRouter/Kilo),
+// delta.reasoning_content (DeepSeek-native), or reasoning_details
+// (reasoning.text / reasoning.summary). Details win to avoid duplicates.
+export function extractReasoning(obj) {
+  if (!obj || typeof obj !== "object") return "";
+  const details = obj.reasoning_details;
+  if (Array.isArray(details) && details.length) {
+    return details
+      .map((d) => (d.type === "reasoning.summary" ? d.summary : d.text) || "")
+      .join("");
+  }
+  if (typeof obj.reasoning === "string") return obj.reasoning;
+  if (typeof obj.reasoning_content === "string") return obj.reasoning_content;
+  return "";
+}
+
+function reasoningMs(startedAt, endedAt) {
+  return startedAt && endedAt ? endedAt - startedAt : 0;
+}
+
 export async function streamChat(opts) {
   const {
     gateway,
@@ -87,19 +107,31 @@ export async function streamChat(opts) {
     tools = core.TOOLS,
     useTools = true,
     onToken,
+    onReasoning = null,
     onTool,
   } = opts;
 
   let attempt = 0;
   let carried = "";        // text seen in earlier rounds (e.g. a preamble)
   let lastToolResult = ""; // fallback so a silent final round never shows nothing
+  let reasoning = "";      // visible thinking trace (streamed or whole)
+  let reasoningStartedAt = 0;
+  let reasoningEndedAt = 0;
+  const noteReasoning = (chunk) => {
+    if (!chunk) return;
+    if (!reasoningStartedAt) reasoningStartedAt = Date.now();
+    reasoningEndedAt = Date.now();
+    reasoning += chunk;
+    if (onReasoning) onReasoning(chunk);
+  };
   // tool loop: model may answer, or request tool calls, up to 4 rounds
   for (let round = 0; round < 4; round++) {
     const body = {
       model,
       messages: toWire(messages),
-      stream: false, // plain JSON: reliable across gateways/browsers; SSE kept below
+      stream: true, // SSE: live reasoning + tokens as they arrive
       max_tokens: 2048,
+      include_reasoning: true,
     };
     if (useTools) {
       body.tools = tools;
@@ -171,12 +203,13 @@ export async function streamChat(opts) {
           continue;
         }
       }
+      noteReasoning(extractReasoning(msg));
       const text = msg.content || "";
       if (text) onToken(text);
       const merged = [carried, text].filter(Boolean).join("\n\n");
       const finalText = merged || lastToolResult;
       if (finalText && finalText.trim()) {
-        return { text: finalText, model: data.model || model };
+        return { text: finalText, model: data.model || model, reasoning, reasoningMs: reasoningMs(reasoningStartedAt, reasoningEndedAt) };
       }
       throw new ChatError("This model returned an empty reply. Trying another free model…", {
         kind: "empty",
@@ -211,6 +244,7 @@ export async function streamChat(opts) {
         const ch = chunk.choices && chunk.choices[0];
         if (!ch) continue;
         const delta = ch.delta || {};
+        noteReasoning(extractReasoning(delta));
         if (delta.content) {
           text += delta.content;
           onToken(delta.content);
@@ -246,7 +280,7 @@ export async function streamChat(opts) {
       /\b(I'll|I will|let me|searching|checking|looking up|fetching)\b/i.test(text);
     const finalText = preambleOnly ? lastToolResult : text || carried || lastToolResult;
     if (finalText && finalText.trim()) {
-      return { text: finalText, model: answeredModel };
+      return { text: finalText, model: answeredModel, reasoning, reasoningMs: reasoningMs(reasoningStartedAt, reasoningEndedAt) };
     }
     // Reasoning-only replies (common on router models) land here with no
     // content and no tool calls. Signal it so the caller can try another model.
