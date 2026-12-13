@@ -2,7 +2,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-**A polished AI chat with no login and no API key.** Switch between free models from **Kilo** and **BlockRun** in one dropdown, attach images and text files, use weather and web-search tools, and pick from eight themes. Everything runs in your browser; chats stay on your device.
+**A polished AI chat with no login and no API key.** Switch between free **Kilo** models in one dropdown, attach images and text files, use the weather tool, pick reasoning effort, and choose from eight themes. Everything runs in your browser; chats stay on your device.
 
 **Live:** https://mark44928.github.io/KeylessChat/
 
@@ -11,16 +11,15 @@
 Every AI chat app wants an account and a key. KeylessChat speaks OpenAI-compatible chat to two anonymous free gateways:
 
 - **Kilo** (`ai-gateway.kilo.ai`) — CORS-open, `:free` models, 200 req/h/IP.
-- **BlockRun** (`blockrun.ai`) — 9 free models including vision and tool calling. ⚠️ Its free endpoint sends **no CORS headers**, so browsers usually block it. Marked with a `cors` chip; use Kilo in the browser, or call BlockRun server-side.
 
 No server of ours sits in the middle. Your prompts go straight to the gateway you picked.
 
 ## Features
 
-- **One dropdown, every free model** — Kilo + BlockRun merged, filtered to free, with context size and capability chips (vision, tools, reasoning).
-- **Reasoning effort** — levels come from the live [models.dev](https://models.dev) catalog (`reasoning_options`: `effort`, `toggle`, `budget_tokens`), rendered only when the model supports them.
+- **One dropdown, every free Kilo model** — filtered to free, with context size and capability chips (vision, tools, reasoning).
+- **Reasoning effort** — a visible pill in the top bar. Levels come from the model's own catalog entry (`opencode.reasoning_options`: `effort` / `toggle`), with a safe fallback ladder for reasoning-capable models that don't publish levels. Models without reasoning show a disabled control instead of disappearing.
 - **Streaming replies** with a stop button and regenerate.
-- **Files** — images (vision models) and text/code files, drag & drop or picker, 12 MB / 4-file guards.
+- **Files** — images (vision models) and text/code files, drag & drop or picker, 12 MB / 4-file guards. Attachments render inside your bubble (thumbnail or file chip) and count against the context meter.
 - **Weather tool** — your question → the model calls `get_weather(city)` → the app hits Open-Meteo (keyless, CORS-clean) → the model answers with the result.
 - **System instructions baked in** — tool-use rules ship with the app. Your **custom instructions** are appended and can never override them.
 - **Context meter** — live estimate; warns at 80% and tells you plainly when the chat is **full** for the model's window, with one-click clear.

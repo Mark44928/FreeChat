@@ -1,8 +1,8 @@
 // Gateways, model catalog, reasoning effort, tools. Pure enough to test in node.
 // Probe-verified 2026-12-12:
 //   Kilo:     ACAO "*", /api/v1/models, anonymous :free models
-//   BlockRun: NO CORS on free chat (browser blocked), free = categories includes "free"
 //   models.dev: 6.9MB api.json, reasoning_options {type:"effort",values:[...]}
+//   Kilo catalog nests reasoning under opencode.reasoning_options (probed).
 //   Open-Meteo: ACAO "*", keyless weather + geocoding
 
 export const GATEWAYS = {
@@ -14,19 +14,6 @@ export const GATEWAYS = {
     browserOk: true,
     isFree: (m) => String(m.id || "").endsWith(":free") || m.isFree === true,
     label: (m) => String(m.id || "").replace(":free", ""),
-  },
-  blockrun: {
-    id: "blockrun",
-    name: "BlockRun",
-    base: "https://blockrun.ai/api/v1",
-    modelsPath: "/models",
-    browserOk: false, // no CORS on free chat endpoint
-    isFree: (m) =>
-      (Array.isArray(m.categories) && m.categories.includes("free")) ||
-      String(m.id || "").endsWith(":free") ||
-      m.billing_mode === "free" ||
-      m.free === true,
-    label: (m) => String(m.id || ""),
   },
 };
 
@@ -44,21 +31,40 @@ export function ctxLimit(m) {
 
 export function modelCapabilities(m) {
   const caps = [];
+  const mods = (m.architecture && m.architecture.input_modalities) || m.input_modalities || m.modalities || [];
+  const params = m.supported_parameters || [];
   const vision =
+    mods.includes("image") ||
     m.vision === true ||
-    (Array.isArray(m.input_modalities) && m.input_modalities.includes("image")) ||
-    (Array.isArray(m.modalities) && m.modalities.includes("image")) ||
     (Array.isArray(m.categories) && m.categories.includes("vision"));
   if (vision) caps.push("vision");
-  if (m.tool_call === true || (Array.isArray(m.categories) && m.categories.includes("tool"))) caps.push("tools");
-  if (m.reasoning === true || (Array.isArray(m.categories) && m.categories.includes("reasoning"))) caps.push("reasoning");
+  if (params.includes("tools") || m.tool_call === true) caps.push("tools");
+  if (params.includes("reasoning") || params.includes("reasoning_effort") || isReasoningModel(m)) caps.push("reasoning");
   return caps;
 }
 
+export function isReasoningModel(m) {
+  const opts = rawReasoningOptions(m);
+  if (opts && opts.length) return true;
+  const p = m.supported_parameters || [];
+  return p.includes("reasoning") || p.includes("reasoning_effort");
+}
+
+// Raw reasoning_options wherever the gateway puts them (Kilo: opencode.*).
+export function rawReasoningOptions(m) {
+  if (!m) return null;
+  if (Array.isArray(m.reasoning_options) && m.reasoning_options.length) return m.reasoning_options;
+  const oc = m.opencode;
+  if (oc && Array.isArray(oc.reasoning_options) && oc.reasoning_options.length) return oc.reasoning_options;
+  return null;
+}
+
+export const FALLBACK_EFFORTS = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
+
 // models.dev reasoning_options -> UI effort list. Falls back to none.
 export function effortOptions(model) {
-  const opts = model && model.reasoning_options;
-  if (!Array.isArray(opts) || !opts.length) return [];
+  const opts = rawReasoningOptions(model);
+  if (!opts || !opts.length) return [];
   const out = [];
   for (const o of opts) {
     if (typeof o === "string") out.push(o);
@@ -143,7 +149,11 @@ export function estimateTokens(messages) {
   for (const m of messages) {
     if (typeof m.content === "string") chars += m.content.length;
     else if (Array.isArray(m.content))
-      for (const p of m.content) chars += (p.text || "").length + 900; // image ~ 900 tokens
+      for (const p of m.content) chars += (p.text || "").length + (p.image_url ? 900 : 0);
+    // stored attachments (image shown in bubble) also cost context
+    if (Array.isArray(m.attachments))
+      for (const a of m.attachments)
+        chars += a.kind === "image" ? 3600 : (a.text || "").length;
   }
   return Math.ceil(chars / 4);
 }

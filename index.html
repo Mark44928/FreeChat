@@ -4,23 +4,25 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>KeylessChat — free AI chat, no login</title>
-<meta name="description" content="A polished, mobile-first AI chat with no login and no API key: switch between Kilo and BlockRun free models, attach files, use weather and web tools, pick themes. Runs entirely in your browser.">
+<meta name="description" content="A polished, mobile-first AI chat with no login and no API key: free Kilo models, attachments, weather tool, reasoning effort, themes. Runs entirely in your browser.">
 <meta name="author" content="Mark44928">
-<meta name="theme-color" content="#0b0d12">
+<meta name="theme-color" content="#fcfaf4">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400..600;1,9..144,400..600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 <link rel="canonical" href="https://mark44928.github.io/KeylessChat/">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <link rel="manifest" href="manifest.webmanifest">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Mark44928">
 <meta property="og:title" content="KeylessChat — free AI chat, no login">
-<meta property="og:description" content="Chat with free models from Kilo and BlockRun. No login, no API key, no server. File attachments, weather + web tools, themes, mobile-first.">
+<meta property="og:description" content="Chat with free Kilo models. No login, no API key. Attach files, weather tool, reasoning effort, themes.">
 <meta property="og:url" content="https://mark44928.github.io/KeylessChat/">
 <meta name="twitter:card" content="summary">
 <meta name="twitter:title" content="KeylessChat — free AI chat, no login">
-<meta name="twitter:description" content="Chat with free models from Kilo and BlockRun. No login, no API key, no server.">
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebApplication", "name": "KeylessChat", "url": "https://mark44928.github.io/KeylessChat/", "description": "Keyless AI chat app: free models from Kilo and BlockRun, file attachments, weather and web tools, themes, no login.", "author": {"@type": "Person", "name": "Mark44928", "url": "https://github.com/Mark44928"}, "license": "https://github.com/Mark44928/KeylessChat/blob/main/LICENSE", "applicationCategory": "UtilitiesApplication", "operatingSystem": "Android, iOS, Windows, macOS, Linux", "browserRequirements": "Requires JavaScript"}</script>
+<meta name="twitter:description" content="Chat with free Kilo models. No login, no API key, no server.">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebApplication", "name": "KeylessChat", "url": "https://mark44928.github.io/KeylessChat/", "description": "Keyless AI chat app: free Kilo models, file attachments, weather and web tools, themes, no login.", "author": {"@type": "Person", "name": "Mark44928", "url": "https://github.com/Mark44928"}, "license": "https://github.com/Mark44928/KeylessChat/blob/main/LICENSE", "applicationCategory": "UtilitiesApplication", "operatingSystem": "Android, iOS, Windows, macOS, Linux", "browserRequirements": "Requires JavaScript"}</script>
 <link rel="preconnect" href="https://ai-gateway.kilo.ai">
-<link rel="preconnect" href="https://blockrun.ai">
 <link rel="preconnect" href="https://cdn.jsdelivr.net">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.12.0/styles/github-dark.min.css">
 <link rel="stylesheet" href="css/styles.css">
@@ -51,7 +53,7 @@
         <span>Custom instructions</span>
         <textarea id="custom-instr" placeholder="e.g. answer in Filipino, be brief" maxlength="2000"></textarea>
       </label>
-      <p class="side-note">No login, no keys. Free models from Kilo &amp; BlockRun; your chats stay in this browser.</p>
+      <p class="side-note">No login, no keys. Free Kilo models; your chats stay in this browser.</p>
     </div>
   </aside>
   <div class="scrim" id="scrim"></div>
@@ -66,7 +68,7 @@
       </div>
       <span class="grow"></span>
       <label id="effort-wrap" hidden title="Reasoning effort (from models.dev)">
-        <select id="effort"></select>
+        <select id="effort" class="effort-select"></select>
       </label>
       <button class="icon-btn" id="clear-chat" aria-label="Clear chat" title="Clear chat">⟲</button>
     </header>
@@ -74,13 +76,14 @@
     <div id="ctx-warn" class="ctx-warn" hidden></div>
     <div class="chat-scroll" id="chat-scroll">
       <section class="welcome" id="welcome">
-        <h1>Ask anything. No login.</h1>
-        <p>Free models from Kilo and BlockRun, switched from one dropdown. Files, weather and web tools included.</p>
+        <p class="kicker">Keyless · No login · Free models</p>
+        <h1>Ask anything. <em>No login.</em></h1>
+        <p class="lede">Free Kilo models in one dropdown — attachments, weather tool and reasoning effort included. Your chats stay in this browser.</p>
         <div class="suggestions">
-          <button class="suggest" data-prompt="What's the weather in Manila right now?">What's the weather in Manila?</button>
-          <button class="suggest" data-prompt="Explain how the context window works, with a small table.">Explain context windows (table)</button>
-          <button class="suggest" data-prompt="Write a Python function that retries a flaky HTTP call with backoff.">Python retry with backoff</button>
-          <button class="suggest" data-prompt="Compare Kilo and BlockRun free model access in three bullets.">Compare free model gateways</button>
+          <button class="suggest" style="--i:0" data-prompt="What's the weather in Manila right now?"><span class="s-num">01</span>What's the weather in Manila?</button>
+          <button class="suggest" style="--i:1" data-prompt="Explain how the context window works, with a small table."><span class="s-num">02</span>Explain context windows (table)</button>
+          <button class="suggest" style="--i:2" data-prompt="Write a Python function that retries a flaky HTTP call with backoff."><span class="s-num">03</span>Python retry with backoff</button>
+          <button class="suggest" style="--i:3" data-prompt="What free models are available and which is best for coding?"><span class="s-num">04</span>Which free model for coding?</button>
         </div>
       </section>
       <div class="messages" id="messages"></div>

@@ -25,10 +25,8 @@ const kiloFree = { id: "nvidia/nemotron:free" };
 const kiloPaid = { id: "openai/gpt-5.5" };
 check("kilo :free detected", core.GATEWAYS.kilo.isFree(kiloFree));
 check("kilo paid rejected", !core.GATEWAYS.kilo.isFree(kiloPaid));
-check("blockrun categories free", core.GATEWAYS.blockrun.isFree({ id: "x", categories: ["free", "chat"] }));
-check("blockrun billing_mode free", core.GATEWAYS.blockrun.isFree({ id: "y", billing_mode: "free" }));
-check("blockrun paid rejected", !core.GATEWAYS.blockrun.isFree({ id: "z", categories: ["chat"] }));
-check("blockrun never browser-safe", core.GATEWAYS.blockrun.browserOk === false);
+check("blockrun gateway removed", core.GATEWAYS.blockrun === undefined);
+check("kilo is browser-safe", core.GATEWAYS.kilo.browserOk === true);
 
 // ---------- context limit extraction (catalog shapes differ) ----------
 check("ctx from limit.context", core.ctxLimit({ limit: { context: 131072 } }) === 131072);
@@ -44,7 +42,10 @@ check("no caps", core.modelCapabilities({}).length === 0);
 // ---------- reasoning effort ----------
 check("effort list", JSON.stringify(core.effortOptions({ reasoning_options: [{ type: "effort", values: ["low", "medium", "high"] }] })) === '["low","medium","high"]');
 check("effort toggle", JSON.stringify(core.effortOptions({ reasoning_options: [{ type: "toggle" }] })) === '["on","off"]');
+check("effort from kilo opencode nest", JSON.stringify(core.effortOptions({ opencode: { reasoning_options: [{ type: "effort", values: ["low", "high"] }] } })) === '["low","high"]');
 check("effort empty", core.effortOptions({}).length === 0);
+check("fallback ladder present", core.FALLBACK_EFFORTS.includes("medium") && core.FALLBACK_EFFORTS.includes("xhigh"));
+check("reasoning detection via supported_parameters", core.isReasoningModel({ supported_parameters: ["reasoning_effort"] }));
 check("applyEffort sets param", core.applyEffort({ model: "m" }, "high").reasoning_effort === "high");
 check("applyEffort default no-op", !("reasoning_effort" in core.applyEffort({ model: "m" }, "")));
 check("applyEffort off no-op", !("reasoning_effort" in core.applyEffort({ model: "m" }, "off")));
@@ -55,6 +56,8 @@ check("ctx meter level high", core.contextState(8500, 10000).level === "high");
 check("ctx meter level full", core.contextState(9800, 10000).level === "full");
 check("ctx meter unknown limit", core.contextState(50, 0).level === "unknown");
 check("token estimate", core.estimateTokens([{ role: "user", content: "12345678" }]) === 2);
+check("token estimate counts image attachment", core.estimateTokens([{ role: "user", content: "", attachments: [{ kind: "image" }] }]) === 900);
+check("token estimate counts text attachment", core.estimateTokens([{ role: "user", content: "", attachments: [{ kind: "text", text: "12345678" }] }]) === 2);
 
 // ---------- system prompt / custom instructions ----------
 check("system prompt mentions tools", core.SYSTEM_PROMPT.includes("get_weather"));

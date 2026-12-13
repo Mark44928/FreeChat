@@ -25,7 +25,7 @@ const state = {
   effort: localStorage.getItem(LS.effort) || "",
   custom: localStorage.getItem(LS.custom) || "",
   disabled: new Set(JSON.parse(localStorage.getItem(LS.disabled) || "[]")),
-  models: { kilo: [], blockrun: [] },
+  models: [],
   chats: JSON.parse(localStorage.getItem(LS.chats) || "[]"),
   activeId: localStorage.getItem(LS.active) || null,
   streaming: false,
@@ -80,7 +80,7 @@ async function loadModels() {
       if (!res.ok) throw new Error("HTTP " + res.status);
       const data = await res.json();
       const rows = Array.isArray(data.data) ? data.data : Array.isArray(data) ? data : [];
-      state.models[gw.id] = rows
+      state.models = rows
         .filter(gw.isFree)
         .map((m) => ({
           id: m.id,
@@ -88,25 +88,20 @@ async function loadModels() {
           label: gw.label(m),
           ctx: core.ctxLimit(m),
           caps: core.modelCapabilities(m),
-          reasoningOptions: (m.reasoning_options || []).length
-            ? core.effortOptions(m)
-            : null,
+          reasoningOptions: core.effortOptions(m),
+          supportedParams: m.supported_parameters || [],
         }));
     } catch (err) {
-      state.models[gw.id] = [];
+      state.models = [];
       if (gw.id === state.gateway) {
         toast(`Could not load ${gw.name} models (${err.message}).`, "error");
       }
     }
   });
   await Promise.all(tasks);
-  const all = [...state.models.kilo, ...state.models.blockrun];
-  if (!state.model || !all.some((m) => m.id === state.model && m.gate === state.gateway)) {
-    const first = state.models[state.gateway][0] || all[0];
-    if (first) {
-      state.gateway = first.gate;
-      state.model = first.id;
-    }
+  if (!state.model || !state.models.some((m) => m.id === state.model)) {
+    const first = state.models[0];
+    if (first) state.model = first.id;
   }
   renderModels();
   renderModelPill();
@@ -115,9 +110,7 @@ async function loadModels() {
 
 function currentModelMeta() {
   return (
-    state.models[state.gateway].find((m) => m.id === state.model) ||
-    state.models[state.gateway][0] ||
-    null
+    state.models.find((m) => m.id === state.model) || state.models[0] || null
   );
 }
 
@@ -136,42 +129,29 @@ function renderModelPill() {
 function renderModels() {
   const list = $("#model-list");
   const q = state.search.toLowerCase();
-  const gates = state.gateway === "kilo" ? ["kilo", "blockrun"] : ["blockrun", "kilo"];
   const rows = [];
-  for (const g of gates) {
-    const models = state.models[g].filter(
-      (m) => !state.disabled.has(`${g}:${m.id}`) && (!q || m.id.toLowerCase().includes(q) || m.label.toLowerCase().includes(q))
-    );
-    if (!models.length) continue;
+  const g = "kilo";
+  const models = state.models.filter(
+    (m) => !state.disabled.has(`${g}:${m.id}`) && (!q || m.id.toLowerCase().includes(q) || m.label.toLowerCase().includes(q))
+  );
+  if (models.length) {
     rows.push(`<div class="model-group">${escapeHtml(core.GATEWAYS[g].name)} <span class="count">${models.length}</span></div>`);
-    for (const m of models) {
+    models.forEach((m, mi) => {
       const active = m.gate === state.gateway && m.id === state.model;
-      const cors =
-        core.GATEWAYS[m.gate].browserOk === false
-          ? `<span class="chip cap-cors" title="Sends no CORS headers; browsers usually block it.">cors</span>`
-          : "";
       rows.push(`<button class="model-row ${active ? "active" : ""}" data-gate="${m.gate}" data-id="${escapeAttr(m.id)}">
         <span class="m-name">${escapeHtml(m.label)}</span>
         <span class="m-meta">
           ${m.ctx ? `<span class="chip">${formatNum(m.ctx)}</span>` : ""}
-          ${cors}
           ${m.caps.map((c) => `<span class="chip cap-${c}">${c}</span>`).join("")}
         </span>
       </button>`);
-    }
+    });
   }
   list.innerHTML = rows.join("") || `<div class="empty">No free models match.</div>`;
   $$(".model-row", list).forEach((btn) =>
     btn.addEventListener("click", () => {
       state.gateway = btn.dataset.gate;
       state.model = btn.dataset.id;
-      if (core.GATEWAYS[state.gateway].browserOk === false) {
-        toast(
-          "BlockRun sends no CORS headers, so browsers usually block it. If a send fails, switch to a Kilo model.",
-          "info",
-          6500
-        );
-      }
       localStorage.setItem(LS.gate, state.gateway);
       localStorage.setItem(LS.model, state.model);
       closeModelSheet();
@@ -185,15 +165,25 @@ function renderModels() {
 
 function renderEffort() {
   const wrap = $("#effort-wrap");
+  const sel = $("#effort");
   const meta = currentModelMeta();
-  const opts = (meta && meta.reasoningOptions) || [];
-  if (!opts.length) {
-    wrap.hidden = true;
+  wrap.hidden = false;
+  let opts = (meta && meta.reasoningOptions) || [];
+  const params = (meta && meta.supportedParams) || [];
+  const reasoningCapable =
+    opts.length > 0 || params.includes("reasoning") || params.includes("reasoning_effort");
+  if (!opts.length && reasoningCapable) opts = [...core.FALLBACK_EFFORTS];
+  if (!reasoningCapable) {
+    sel.innerHTML = `<option value="">reasoning n/a</option>`;
+    sel.disabled = true;
+    sel.title = "This model has no reasoning control.";
     return;
   }
-  wrap.hidden = false;
-  const sel = $("#effort");
-  sel.innerHTML = `<option value="">default</option>` + opts.map((o) => `<option value="${escapeAttr(o)}">${escapeHtml(o)}</option>`).join("");
+  sel.disabled = false;
+  sel.title = "Reasoning effort for this model";
+  sel.innerHTML =
+    `<option value="">default</option>` +
+    opts.map((o) => `<option value="${escapeAttr(o)}">${escapeHtml(o)}</option>`).join("");
   sel.value = opts.includes(state.effort) ? state.effort : "";
 }
 
@@ -208,7 +198,7 @@ function renderChat() {
   }
   $("#welcome").hidden = true;
   box.innerHTML = current.messages
-    .map((m, i) => messageHtml(m, i))
+    .map((m, i) => messageHtml(m, i % 6))
     .join("");
   wireMessageExtras();
   scrollToBottom();
@@ -221,12 +211,20 @@ function messageHtml(m, i) {
     try {
       pretty = JSON.stringify(JSON.parse(m.content), null, 2);
     } catch {}
-    return `<div class="msg msg-tool"><div class="tool-head">tool result</div><pre>${escapeHtml(pretty)}</pre></div>`;
+    return `<div class="msg msg-tool" style="--i:${i}"><div class="tool-head">tool result</div><pre>${escapeHtml(pretty)}</pre></div>`;
   }
   if (m.role === "user") {
-    return `<div class="msg msg-user"><div class="bubble">${escapeHtml(m.content)}</div></div>`;
+    const atts = (m.attachments || [])
+      .map((a) =>
+        a.kind === "image"
+          ? `<img class="att-img" src="${escapeAttr(a.dataUrl || "")}" alt="${escapeAttr(a.name || "image")}">`
+          : `<span class="att-file"><span class="ficon">txt</span>${escapeHtml(a.name || "file")}</span>`
+      )
+      .join("");
+    const body = m.content ? `<div class="u-text">${escapeHtml(m.content)}</div>` : "";
+    return `<div class="msg msg-user" style="--i:${i}"><div class="bubble">${atts}${body}</div></div>`;
   }
-  return `<div class="msg msg-assistant"><div class="bubble md">${renderMarkdown(m.content)}</div>
+  return `<div class="msg msg-assistant" style="--i:${i}"><div class="bubble md">${renderMarkdown(m.content)}</div>
     <div class="msg-tools">
       <button class="mini" data-copy-msg="${i}">Copy</button>
       <button class="mini" data-regen="${i}">Regenerate</button>
@@ -289,7 +287,18 @@ async function send(text) {
     renderChatList();
   }
   const files = state.files.slice();
-  current.messages.push({ role: "user", content });
+  // Attachments live on the message so they render in the conversation and
+  // survive reloads. Text bodies ride along for the wire format only.
+  current.messages.push({
+    role: "user",
+    content,
+    attachments: files.map((f) => ({
+      name: f.name,
+      kind: f.kind,
+      dataUrl: f.dataUrl,
+      text: f.text,
+    })),
+  });
   current.model = state.model;
   current.updated = Date.now();
   saveChats();

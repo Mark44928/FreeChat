@@ -1,7 +1,7 @@
 {
   "name": "KeylessChat",
   "short_name": "KeylessChat",
-  "description": "Free AI chat with no login: Kilo and BlockRun free models, files, weather and web tools, themes.",
+  "description": "Free AI chat with no login: Kilo free models, files, weather and web tools, themes.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

@@ -6,7 +6,7 @@ Thanks for helping! A few rules keep this app small, free and safe.
 
 1. **No dependencies you can't link from a CDN.** The app is static and buildless. Prefer the platform; if a library is truly needed, pin an exact CDN version and justify it.
 2. **Keyless, free-only.** Never add an API-key requirement, a signup, or a server relay. Filter models to free catalogs only.
-3. **BlockRun has no CORS.** Keep the `cors` chip and `browserOk: false`; don't paper over it with a proxy.
+3. **Kilo is the only gateway.** BlockRun had no browser CORS and was removed; re-adding a gateway needs a keyless, CORS-clean route.
 4. **XSS safety first.** markdown-it runs with `html: false`. If you need raw HTML, add DOMPurify in the same change.
 5. **Phone/tablet first.** Test at 360×640 and 768×1024 before desktop. The sidebar is a drawer under 840px.
 6. **Custom instructions stay additive.** They can refine tone/format; they must never replace the system rules.

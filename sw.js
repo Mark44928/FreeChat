@@ -1,7 +1,7 @@
 // KeylessChat service worker.
 // Code (JS/CSS/HTML) is network-first so deployments take effect immediately;
 // the cache is the offline fallback. Media/icons stay cache-first.
-const VERSION = "keylesschat-v2";
+const VERSION = "keylesschat-v3";
 const SHELL = [
   "./",
   "./index.html",
@@ -40,7 +40,7 @@ self.addEventListener("fetch", (e) => {
   const url = new URL(req.url);
 
   // Never cache model/gateway/tool traffic.
-  if (/ai-gateway\.kilo\.ai|blockrun\.ai|open-meteo\.com|geocoding-api\.open-meteo\.com|jsdelivr\.net/.test(url.host)) {
+  if (/ai-gateway\.kilo\.ai|open-meteo\.com|geocoding-api\.open-meteo\.com|jsdelivr\.net/.test(url.host)) {
     return;
   }
 
