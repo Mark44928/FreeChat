@@ -77,9 +77,14 @@
       <label id="effort-wrap" hidden title="Reasoning effort (from models.dev)">
         <select id="effort" class="effort-select"></select>
       </label>
+      <button class="icon-btn ghost-btn" id="temp-toggle" aria-label="Temporary chat" aria-pressed="false" title="Temporary chat — not saved">👻</button>
       <button class="icon-btn" id="clear-chat" aria-label="Clear chat" title="Clear chat">⟲</button>
     </header>
 
+    <div id="temp-banner" class="temp-banner" hidden>
+      <span>Temporary chat — nothing is saved. This conversation disappears when you leave it.</span>
+      <button class="mini" id="temp-exit">Exit ×</button>
+    </div>
     <div id="ctx-warn" class="ctx-warn" hidden></div>
     <div class="chat-scroll" id="chat-scroll">
       <section class="welcome" id="welcome">

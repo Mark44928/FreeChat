@@ -197,6 +197,9 @@ check("pin + search wired", appSrc.includes("togglePin") && appSrc.includes("cha
 check("edit + listen wired", appSrc.includes("editMessage") && appSrc.includes("listenTo"));
 check("export + share wired", appSrc.includes("exportChatMenu") && appSrc.includes("shareChat"));
 check("delete has confirm + undo", appSrc.includes("requestDeleteChat") && appSrc.includes("toastWithUndo"));
+check("temporary toggle wired", appSrc.includes("temp-toggle") && appSrc.includes("syncTempUI"));
+check("secret chats hidden from sidebar list", appSrc.includes("!c.secret"));
+check("no fork on secret send", !appSrc.includes("seeding a normal chat") && !appSrc.includes("forked ="));
 check("secret chats excluded from storage", appSrc.includes(".filter((c) => !c.secret)"));
 check("no country-specific demo copy", !html.includes("Manila") && !html.includes("Filipino") && !core.SYSTEM_PROMPT.includes("Manila"));
 check("custom persists per chat", appSrc.includes("current.custom") && appSrc.includes("syncCustomBox"));

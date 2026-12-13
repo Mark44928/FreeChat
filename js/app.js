@@ -47,7 +47,7 @@ function storableChats() {
   // Secret chats are never written to storage (session-only). Filtering here
   // means EVERY save path (quota fallback included) respects that.
   return state.chats
-    .filter((c) => !c.secret)
+    .filter((c) => !c.secret && !c.shared)
     .slice(0, 60)
     .map((c) => ({
     ...c,
@@ -456,9 +456,10 @@ async function send(text) {
     return;
   }
   if (!current) current = newChat();
-  if (current.secret) {
-    // Shared/secret chats are read-only copies: sending forks a normal chat
-    // seeded with the visible history, so the secret original stays unsaved.
+  if (current.shared) {
+    // Shared-link chats are read-only copies: sending forks a normal chat
+    // seeded with the visible history. True secret chats stay in place
+    // (they are already unsaved by construction).
     const forked = {
       id: "c" + Date.now().toString(36),
       title: (current.title || "Chat").replace(/^🔒\s*/, "") || "Chat",
@@ -776,6 +777,7 @@ function loadSharedFromHash() {
       model: state.model,
       custom: "",
       secret: true,
+      shared: true,
       updated: Date.now(),
     };
     state.chats.unshift(chat);
@@ -1106,6 +1108,28 @@ function wire() {
   });
   $("#new-chat").addEventListener("click", () => startChat(false));
   $("#new-secret").addEventListener("click", () => startChat(true));
+  $("#temp-toggle").addEventListener("click", () => {
+    if (current && current.secret) {
+      exitTemporary();
+      return;
+    }
+    if (!current) {
+      startChat(true);
+      return;
+    }
+    if (current.messages.length) {
+      toast("Temporary mode only applies to a new chat — start a new chat, then tap the ghost before sending.", "info", 5000);
+      return;
+    }
+    current.secret = true;
+    if (current.title === "New chat") current.title = "Secret chat";
+    saveChats();
+    renderChatList();
+    renderChat();
+    syncTempUI();
+    toast("Temporary chat on — nothing is saved.", "info", 3000);
+  });
+  $("#temp-exit").addEventListener("click", exitTemporary);
   $("#clear-all").addEventListener("click", () => {
     if (confirm("Delete all saved chats? Secret chats in this tab stay.")) clearAllChats();
   });
