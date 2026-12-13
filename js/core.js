@@ -406,15 +406,22 @@ export function contextState(used, limit) {
 // IANA zone + weekday + UTC in the volatile per-turn block. The model has
 // no clock; without this it answers "I don't have access to a clock".
 export function dateLine(date = new Date()) {
+  // Device-local "now": the browser clock + this visitor's IANA zone, so a
+  // user in Manila and one in New York each get their own correct time.
+  // (No server exists to disagree with.) Date fields are LOCAL calendar
+  // fields; UTC is stated separately to keep cross-zone talk unambiguous.
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
   const weekday = date.toLocaleDateString("en-US", { weekday: "long" });
   const offsetMin = -date.getTimezoneOffset();
   const sign = offsetMin >= 0 ? "+" : "-";
   const abs = Math.abs(offsetMin);
-  const off = sign + String(Math.floor(abs / 60)).padStart(2, "0") + ":" + String(abs % 60).padStart(2, "0");
-  const local = date.toISOString().slice(0, 10) + " " +
-    date.toTimeString().slice(0, 8);
-  return `Today is ${weekday}, ${date.toISOString().slice(0, 10)}. The current date and time is ${local} (${tz}, UTC${off}). Use this as "now" — never say you cannot access a clock.`;
+  const off =
+    sign + String(Math.floor(abs / 60)).padStart(2, "0") + ":" + String(abs % 60).padStart(2, "0");
+  const pad = (n) => String(n).padStart(2, "0");
+  const localYMD = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  const localTime = `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+  const utc = date.toISOString().slice(0, 19).replace("T", " ");
+  return `Today is ${weekday}, ${localYMD}. The current date and time is ${localYMD} ${localTime} (${tz}, UTC${off}). In UTC it is ${utc} UTC. Use the local time above as "now" for this user — never say you cannot access a clock.`;
 }
 
 export function dateContextLine(date = new Date()) {

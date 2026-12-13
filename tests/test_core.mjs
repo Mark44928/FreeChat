@@ -148,6 +148,10 @@ check("think block rendered in app", appSrc.includes("thinkBlockHtml") && appSrc
 // ---------- baked date/time context ----------
 const fixedNow = new Date("2026-12-13T11:35:27+08:00");
 const dl = core.dateLine(fixedNow);
+check("dateLine separates local date from UTC", (() => {
+  const line = core.dateLine(new Date("2026-12-13T03:35:27Z"));
+  return /In UTC it is/.test(line) && /Use the local time above as "now"/.test(line);
+})());
 check("dateLine includes weekday", dl.includes("Sunday"));
 check("dateLine includes ISO date", dl.includes("2026-12-13"));
 check("dateLine forbids no-clock replies", /never say you cannot access a clock/.test(dl));
