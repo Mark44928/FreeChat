@@ -139,19 +139,32 @@ export async function streamChat(opts) {
     }
     core.applyEffort(body, effort);
 
+    // Timeouts are silence-based (like production chat UIs), never a hard
+    // wall-clock kill: the picked model runs until it answers, errors, or
+    // the user stops it. Only long TOTAL silence fails the attempt.
+    const FIRST_EVENT_MS = 90_000;
+    const SILENCE_MS = 180_000;
+    let silenceTimer = null;
+    const armSilence = (ms) => {
+      if (silenceTimer) clearTimeout(silenceTimer);
+      silenceTimer = setTimeout(() => {
+        try { ctrl.abort(); } catch {}
+        silenceErr = new ChatError(
+          `No response from ${model} for ${Math.round(ms / 1000)}s. It may be overloaded — tap Retry to try again, or pick another model.`,
+          { kind: "timeout" }
+        );
+      }, ms);
+    };
+    let silenceErr = null;
+    const ctrl = new AbortController();
+    const clearSilence = () => { if (silenceTimer) clearTimeout(silenceTimer); };
+    try {
     let res;
     for (;;) {
-      // Hard deadline per attempt: a stalled model must fail into the
-      // fallback chain, never hang the chat for minutes.
-      const timeoutSignal =
-        typeof AbortSignal !== "undefined" && AbortSignal.timeout
-          ? AbortSignal.timeout(45000)
-          : null;
-      const effSignal = timeoutSignal
-        ? signal
-          ? AbortSignal.any([signal, timeoutSignal])
-          : timeoutSignal
-        : signal;
+      armSilence(FIRST_EVENT_MS);
+      const effSignal = signal
+        ? (typeof AbortSignal !== "undefined" && AbortSignal.any ? AbortSignal.any([signal, ctrl.signal]) : ctrl.signal)
+        : ctrl.signal;
       try {
         res = await fetch(gateway.base + "/chat/completions", {
           method: "POST",
@@ -160,10 +173,12 @@ export async function streamChat(opts) {
           signal: effSignal,
         });
       } catch (err) {
+        clearSilence();
         if (signal && signal.aborted) throw err;
+        if (silenceErr) throw silenceErr;
         if (err.name === "AbortError" || err.name === "TimeoutError") {
-          throw new ChatError("That model took too long to answer (45s). Trying another free model…", {
-            kind: "server",
+          throw new ChatError("Request timed out. Tap Retry, or pick another model.", {
+            kind: "timeout",
           });
         }
         const hint =
@@ -174,6 +189,8 @@ export async function streamChat(opts) {
           kind: "network",
         });
       }
+      clearSilence();
+      if (silenceErr) throw silenceErr;
       if (res.ok) break;
       const text = await res.text().catch(() => "");
       const kind = classify(res.status, text);
@@ -211,7 +228,7 @@ export async function streamChat(opts) {
       if (finalText && finalText.trim()) {
         return { text: finalText, model: data.model || model, reasoning, reasoningMs: reasoningMs(reasoningStartedAt, reasoningEndedAt) };
       }
-      throw new ChatError("This model returned an empty reply. Trying another free model…", {
+      throw new ChatError("This model returned an empty reply. Tap Retry, or pick another model.", {
         kind: "empty",
       });
     }
@@ -245,6 +262,7 @@ export async function streamChat(opts) {
         if (!ch) continue;
         const delta = ch.delta || {};
         noteReasoning(extractReasoning(delta));
+        armSilence(SILENCE_MS);
         if (delta.content) {
           text += delta.content;
           onToken(delta.content);
@@ -285,9 +303,12 @@ export async function streamChat(opts) {
     // Reasoning-only replies (common on router models) land here with no
     // content and no tool calls. Signal it so the caller can try another model.
     throw new ChatError(
-      "This model returned an empty reply (it spent the budget thinking). Trying another free model…",
+      "This model returned an empty reply (it spent the thinking budget without answering). Tap Retry, or pick another model.",
       { kind: "empty" }
     );
+    } finally {
+      clearSilence();
+    }
   }
   throw new ChatError("Tool loop exceeded 4 rounds. Try a more specific question.", { kind: "tools" });
 }

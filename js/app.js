@@ -394,82 +394,56 @@ async function send(text) {
   ];
 
   try {
-    // Try the chosen model, then fall back to other free models when a reply
-    // comes back empty (router/reasoning-only models) or the gateway hiccups.
-    const tried = [];
-    const fallbackable = new Set(["empty", "server", "rate", "model", "network"]);
-    let out = null;
-    let lastErr = null;
-    // Image messages only go to vision-capable models (text-only models 400
-    // on image parts and waste the fallback budget).
-    const visionFrom = (list) =>
-      files.some((f) => f.kind === "image")
-        ? list.filter((m) => (m.caps || []).includes("vision"))
-        : list;
-    const order = [
-      state.model,
-      ...state.models
-        .filter((m) => m.id !== state.model)
-        .map((m) => m.id),
-    ].slice(0, 6);
-    const visionOrder = visionFrom([
-      ...new Set(order),
-    ]);
-    const tryOrder = visionOrder.length ? visionOrder : order;
-
-    for (const modelId of tryOrder) {
-      if (state.abort.signal.aborted) break;
-      tried.push(modelId);
-      assistant.content = "";
-      if (bubble) bubble.innerHTML = "";
-      try {
-        out = await streamChat({
-          gateway,
-          model: modelId,
-          messages: reqMessages,
-          effort: state.effort,
-          signal: state.abort.signal,
-          onReasoning: (chunk) => {
-            assistant.reasoning += chunk;
-            if (!assistant.reasoningMs) assistant.reasoningMs = Date.now() - thinkT0;
-            thinkBody.innerHTML = renderMarkdown(assistant.reasoning);
-            thinkEl.open = true;
-            if (liveStatus) liveStatus.textContent = "";
-            scrollToBottom();
-          },
-          onToken: (tok) => {
-            assistant.content += tok;
-            if (bubble) bubble.innerHTML = renderMarkdown(assistant.content);
-            if (assistant.reasoning) {
-              assistant.reasoningMs = assistant.reasoningMs || Date.now() - thinkT0;
-              thinkEl.open = false;
-              thinkLabel.textContent = formatThinkMs(assistant.reasoningMs) || "Thought";
-            }
-            if (liveStatus) liveStatus.textContent = "";
-            scrollToBottom();
-          },
-          onTool: (name) => {
-            liveStatus.textContent = `using ${name}…`;
-          },
-        });
-        if (out.model && out.model !== modelId) current.servedBy = out.model;
-        if (modelId !== state.model) {
-          toast(`"${state.model}" gave an empty reply — answered with ${modelId}.`, "info", 5000);
-        }
-        break;
-      } catch (err) {
-        lastErr = err;
-        if (err.name === "AbortError") throw err;
-        const kind = err.kind || "http";
-        if (!fallbackable.has(kind) || tried.length >= order.length) throw err;
-        liveStatus.textContent = `trying another model…`;
+    // The picked model stays picked: no silent switching (like ChatGPT/
+    // Claude). It answers, errors, or the user stops it. Vision asks go
+    // to a vision model only when the picked one cannot see images -
+    // and that switch is always announced.
+    const modelMeta = currentModelMeta();
+    const wantsVision = files.some((f) => f.kind === "image");
+    let modelId = state.model;
+    if (wantsVision && !(modelMeta?.caps || []).includes("vision")) {
+      const vision = state.models.find((m) => (m.caps || []).includes("vision"));
+      if (vision) {
+        toast(`"${state.model}" can't see images — asking ${vision.id} instead.`, "info", 5000);
+        modelId = vision.id;
       }
     }
-    if (!out) throw lastErr || new ChatError("No free model replied.", { kind: "model" });
+
+    const out = await streamChat({
+      gateway,
+      model: modelId,
+      messages: reqMessages,
+      effort: state.effort,
+      signal: state.abort.signal,
+      onReasoning: (chunk) => {
+        assistant.reasoning += chunk;
+        if (!assistant.reasoningMs) assistant.reasoningMs = Date.now() - thinkT0;
+        thinkBody.innerHTML = renderMarkdown(assistant.reasoning);
+        thinkEl.open = true;
+        thinkLabel.textContent = `Thinking… ${Math.max(1, Math.round((Date.now() - thinkT0) / 1000))}s`;
+        if (liveStatus) liveStatus.textContent = "";
+        scrollToBottom();
+      },
+      onToken: (tok) => {
+        assistant.content += tok;
+        if (bubble) bubble.innerHTML = renderMarkdown(assistant.content);
+        if (assistant.reasoning) {
+          assistant.reasoningMs = assistant.reasoningMs || Date.now() - thinkT0;
+          thinkEl.open = false;
+          thinkLabel.textContent = formatThinkMs(assistant.reasoningMs) || "Thought";
+        }
+        if (liveStatus) liveStatus.textContent = "";
+        scrollToBottom();
+      },
+      onTool: (name) => {
+        liveStatus.textContent = `using ${name}…`;
+      },
+    });
 
     assistant.content = out.text || assistant.content;
     if (out.reasoning) assistant.reasoning = out.reasoning;
     if (out.reasoningMs) assistant.reasoningMs = out.reasoningMs;
+    if (out.model && out.model !== modelId) current.servedBy = out.model;
     delete assistant._thinkT0;
     liveStatus.remove();
     thinkEl.remove();
@@ -479,19 +453,29 @@ async function send(text) {
     liveStatus?.remove();
     thinkEl?.remove();
     if (err.name === "AbortError") {
-      current.messages.pop();
-      renderChat();
+      // Keep whatever streamed so far (marked stopped), like other chat apps.
+      if (assistant.content || assistant.reasoning) {
+        assistant.stopped = true;
+        saveChats();
+        renderChat();
+      } else {
+        current.messages.pop();
+        renderChat();
+      }
       toast("Stopped.", "info", 1600);
     } else {
       const msg =
         err instanceof ChatError ? err.message : String(err.message || err);
-      current.messages.pop();
-      renderChat();
-      showError(msg, err.kind);
-      if (!assistant.content) {
-        // keep user message so they can retry
+      // Keep partial output visibly; never swallow a silent empty assistant.
+      if (assistant.content || assistant.reasoning) {
+        assistant.interrupted = true;
         saveChats();
+        renderChat();
+      } else {
+        current.messages.pop();
+        renderChat();
       }
+      showError(msg, err.kind);
     }
   } finally {
     state.streaming = false;

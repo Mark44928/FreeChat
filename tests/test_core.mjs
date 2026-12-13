@@ -128,8 +128,8 @@ check("mobile drawer opens only on [data-sidebar=open]", mobileBlock.includes('[
 check("html defaults to a closed sidebar", /<html[^>]+data-sidebar="closed"/.test(html));
 
 check("send path indexes only the flat catalog", !appSrc.includes("state.models[state.gateway]"));
-check("vision routing reads caps", appSrc.includes('.includes("vision")') && appSrc.includes("tryOrder"));
-check("fallback uses flat model list", !appSrc.includes("state.models[state.gateway]"));
+check("vision routing reads caps", (appSrc.match(/includes\("vision"\)/g) || []).length >= 1 && appSrc.includes("wantsVision"));
+check("no silent model switching", !appSrc.includes("trying another model") && !appSrc.includes("fallbackable"));
 
 const thumbMsgs = buildMessages(
   [{ role: "user", content: "hi", attachments: [{ name: "p.png", kind: "image", dataUrl: "", thumbDataUrl: "data:image/jpeg;base64,AAA" }] }],
