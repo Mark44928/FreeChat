@@ -493,6 +493,7 @@ async function addFiles(fileList) {
   state.staging += fileList.length;
   try {
   for (const file of fileList) {
+   try {
     if (state.files.length >= 4) {
       toast("Max 4 attachments per message.", "error");
       break;
@@ -522,6 +523,10 @@ async function addFiles(fileList) {
       toast(`${file.name}: only images and text files can be sent (models don't accept other types).`, "error");
       continue;
     }
+   } catch (err) {
+      toast(`Could not read ${file.name}: ${err.message || err}`, "error");
+      continue;
+   }
   }
   } finally {
     state.staging = Math.max(0, state.staging - fileList.length);
@@ -530,20 +535,20 @@ async function addFiles(fileList) {
 }
 
 function readAsDataUrl(file) {
-  return new Promise((resolve, reject) => {
-    const r = new FileReader();
-    r.onload = () => resolve(r.result);
-    r.onerror = () => reject(r.error);
-    r.readAsDataURL(file);
+  // arrayBuffer -> base64 (chunked): avoids FileReader quirks on synthetic
+  // and picker files alike, and never hangs the batch.
+  return file.arrayBuffer().then((buf) => {
+    const bytes = new Uint8Array(buf);
+    let bin = "";
+    const CHUNK = 0x8000;
+    for (let i = 0; i < bytes.length; i += CHUNK) {
+      bin += String.fromCharCode.apply(null, bytes.subarray(i, i + CHUNK));
+    }
+    return "data:" + (file.type || "application/octet-stream") + ";base64," + btoa(bin);
   });
 }
 function readAsText(file) {
-  return new Promise((resolve, reject) => {
-    const r = new FileReader();
-    r.onload = () => resolve(String(r.result || ""));
-    r.onerror = () => reject(r.error);
-    r.readAsText(file);
-  });
+  return file.text();
 }
 
 function renderFiles() {
