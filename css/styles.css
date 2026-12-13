@@ -336,7 +336,6 @@ html.temp-mode .composer { border-style: dashed; }
 .edit-actions { display: flex; gap: 6px; justify-content: flex-end; }
 .mic.listening { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); animation: pulse 1.4s ease-in-out infinite; }
 .msg-tool pre { margin: 0; font-size: 12px; overflow-x: auto; color: var(--ink-soft); }
-.live-status { font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.08em; color: var(--muted); display: flex; align-items: center; gap: 7px; }
 .think-dots { display: inline-flex; gap: 3.5px; flex: 0 0 auto; }
 .think-dots i {
   width: 4px; height: 4px; border-radius: 50%; background: var(--accent); opacity: 0;

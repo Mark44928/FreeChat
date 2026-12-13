@@ -597,10 +597,11 @@ async function send(text) {
   assistant._thinkT0 = thinkT0;
   const bubble = $("#messages").lastElementChild?.querySelector(".bubble");
   bubble?.classList.add("is-streaming");
+  // Tool status lives in the thinking header (single indicator); create the
+  // detached node only so the existing remove() calls stay harmless no-ops.
   const liveStatus = document.createElement("div");
   liveStatus.className = "live-status";
-  liveStatus.innerHTML = `<span class="think-dots" aria-hidden="true"><i></i><i></i><i></i></span><span>thinking…</span>`;
-  if (bubble) bubble.after(liveStatus);
+  liveStatus.hidden = true;
 
   state.streaming = true;
   $("#send").disabled = true;
@@ -662,7 +663,7 @@ async function send(text) {
         scrollToBottom();
       },
       onTool: (name) => {
-        liveStatus.textContent = `using ${name}…`;
+        thinkLabel.textContent = `Using ${name}…`;
       },
     });
 
