@@ -102,6 +102,23 @@ export const WEATHER_TOOL = {
   },
 };
 
+export const WEB_SEARCH_TOOL = {
+  type: "function",
+  function: {
+    name: "web_search",
+    description:
+      "Search the live web for current facts (events, prices, releases, definitions, anything that may have changed since training). Returns dated source snippets with URLs. Use whenever the answer might be outdated, niche, or needs a citation; skip it for timeless reasoning or creative writing.",
+    parameters: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "One precise search query (rewrite the user's question into keywords)." },
+        max_results: { type: "number", description: "How many results (default 5, max 8)." },
+      },
+      required: ["query"],
+    },
+  },
+};
+
 const WCODE = {
   0: "clear sky", 1: "mainly clear", 2: "partly cloudy", 3: "overcast", 45: "fog",
   48: "depositing rime fog", 51: "light drizzle", 53: "drizzle", 55: "dense drizzle",
@@ -136,10 +153,105 @@ export async function weatherTool(city) {
   };
 }
 
-export const TOOLS = [WEATHER_TOOL];
+// --- Web search: keyless, CORS-clean stack (probe-verified) ---
+// Primary: Wikipedia opensearch + full-text extract (ACAO *, keyless).
+// Bonus: DuckDuckGo Instant Answer (ACAO *, no key). DDG HTML/lite and
+// public SearXNG are bot-blocked/flaky per Exa research — never used.
+async function ddgInstant(query) {
+  const u = "https://api.duckduckgo.com/?format=json&no_html=1&skip_disambig=1&q=" + encodeURIComponent(query);
+  const res = await fetch(u);
+  if (!res.ok) return null;
+  const d = await res.json();
+  const out = [];
+  if (d.AbstractText && d.AbstractURL) {
+    out.push({ title: d.Heading || "Instant answer", url: d.AbstractURL, snippet: d.AbstractText.slice(0, 400) });
+  }
+  for (const t of (d.RelatedTopics || []).filter((x) => x && x.FirstURL).slice(0, 3)) {
+    out.push({ title: (t.Text || "").split(" - ")[0].slice(0, 80), url: t.FirstURL, snippet: (t.Text || "").slice(0, 300) });
+  }
+  return out.length ? out : null;
+}
+
+async function wikipediaSearch(query, maxResults) {
+  const u =
+    "https://en.wikipedia.org/w/api.php?action=opensearch&format=json&origin=*&limit=" +
+    maxResults +
+    "&namespace=0&search=" +
+    encodeURIComponent(query);
+  const res = await fetch(u);
+  if (!res.ok) return [];
+  const data = await res.json();
+  const titles = (data[1] || []).slice(0, maxResults);
+  const urls = data[3] || [];
+  if (!titles.length) return [];
+  // Batched extracts on this wiki return text for only one title, so fetch
+  // per-title extracts in parallel, plus one batched revisions call for dates.
+  const pageUrl = (props) =>
+    "https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&prop=" +
+    props +
+    "&titles=";
+  const [extractRes, revRes] = await Promise.allSettled([
+    Promise.all(
+      titles.map(async (title) => {
+        const u =
+          "https://en.wikipedia.org/w/api.php?action=query&prop=extracts&explaintext=1&exlimit=max&format=json&origin=*&titles=" +
+          encodeURIComponent(title);
+        const r = await fetch(u);
+        if (!r.ok) return "";
+        const d = await r.json();
+        return Object.values(d.query?.pages || {})[0]?.extract || "";
+      })
+    ),
+    fetch(pageUrl("revisions") + encodeURIComponent(titles.join("|")) + "&rvprop=timestamp&rvlimit=1").then(
+      async (r) => (r.ok ? Object.values((await r.json()).query?.pages || {}) : [])
+    ),
+  ]);
+  const extracts = extractRes.status === "fulfilled" ? extractRes.value : [];
+  const revPages = revRes.status === "fulfilled" ? revRes.value : [];
+  const byTitle = {};
+  for (const pg of revPages) if (pg.title) byTitle[pg.title] = pg;
+  return titles.map((title, i) => {
+    const page = byTitle[title] || {};
+    const extract = (extracts[i] || "").replace(/\s+/g, " ").trim();
+    const snippet = extract.slice(0, 600);
+    const rev = page.revisions && page.revisions[0] && page.revisions[0].timestamp;
+    let lastEdited = null;
+    if (rev) {
+      const d = new Date(rev);
+      const days = Math.floor((today - d) / 864e5);
+      lastEdited = days <= 0 ? "edited today" : days === 1 ? "edited yesterday" : `edited ${days}d ago (${rev.slice(0, 10)})`;
+    }
+    return { title, url: urls[i] || page.fullurl || "", snippet, lastEdited: lastEdited ?? undefined };
+  });
+}
+
+export async function webSearchTool(query, maxResults = 5) {
+  const n = Math.max(1, Math.min(8, Math.floor(maxResults) || 5));
+  const [wiki, ddg] = await Promise.allSettled([
+    wikipediaSearch(query, n),
+    ddgInstant(query),
+  ]);
+  const results = [];
+  const seen = new Set();
+  const push = (r) => {
+    const key = (r.url || r.title || "").toLowerCase();
+    if (key && seen.has(key)) return;
+    seen.add(key);
+    results.push(r);
+  };
+  if (wiki.status === "fulfilled") wiki.value.forEach(push);
+  if (ddg.status === "fulfilled" && ddg.value) ddg.value.forEach(push);
+  if (!results.length) {
+    return { error: `No results for "${query}". Try different keywords.` };
+  }
+  return { query, results: results.slice(0, n + 2) };
+}
+
+export const TOOLS = [WEATHER_TOOL, WEB_SEARCH_TOOL];
 
 export async function runTool(name, args) {
   if (name === "get_weather") return weatherTool(args.city || "");
+  if (name === "web_search") return webSearchTool(args.query || "", args.max_results || 5);
   return { error: `Unknown tool "${name}".` };
 }
 
@@ -167,7 +279,7 @@ export function contextState(used, limit) {
 
 export const SYSTEM_PROMPT = [
   "You are KeylessChat, a friendly, precise assistant. Use Markdown when it helps (code fences with language tags, tables, lists).",
-  "You may call tools: get_weather(city), and web_search(query). Call them when the user asks for live facts (weather, current events, URLs).",
+  "You may call tools: get_weather(city) and web_search(query). Call them when the user asks for live facts (weather, current events, prices, releases, definitions that may have changed). For web facts, do ONE precise search, then answer from the results with inline citations [title](url). If results are stale, empty, or off-topic, say so instead of filling gaps from memory. Never invent URLs, temperatures, or dates.",
   "After a tool returns, answer from the tool result and say briefly where it came from. Never invent weather or search results.",
   "If a request needs data you cannot access, say so plainly instead of guessing.",
 ].join(" ");

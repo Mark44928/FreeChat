@@ -21,6 +21,7 @@ No server of ours sits in the middle. Your prompts go straight to the gateway yo
 - **Streaming replies** with a stop button and regenerate.
 - **Files** — images (vision models) and text/code files, drag & drop or picker, 12 MB / 4-file guards. Attachments render inside your bubble (thumbnail or file chip) and count against the context meter.
 - **Weather tool** — your question → the model calls `get_weather(city)` → the app hits Open-Meteo (keyless, CORS-clean) → the model answers with the result.
+- **Web search (keyless)** — the model calls `web_search(query)`; the app searches Wikipedia (opensearch + full extracts, `origin=*`, no key) with DuckDuckGo Instant Answers as a bonus, dedupes by URL, and the model answers with inline citations and last-edited dates. Honest limits: encyclopedic coverage, not the whole live web; DDG HTML/pages are bot-blocked from browsers, so snippets are Wikipedia extracts.
 - **System instructions baked in** — tool-use rules ship with the app. Your **custom instructions** are appended and can never override them.
 - **Context meter** — live estimate; warns at 80% and tells you plainly when the chat is **full** for the model's window, with one-click clear.
 - **Fancy markdown** — [markdown-it](https://github.com/markdown-it/markdown-it) v15 (CommonMark + GFM tables, typographer) with [highlight.js](https://highlight.js) code highlighting and copy buttons. Raw HTML is escaped (`html: false`), so model output can't run scripts.

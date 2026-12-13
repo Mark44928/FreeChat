@@ -67,6 +67,8 @@ check("empty custom = base", core.composeSystem("  ") === core.SYSTEM_PROMPT);
 
 // ---------- tool schema ----------
 check("weather tool present", core.TOOLS.some((t) => t.function.name === "get_weather"));
+check("web_search tool present", core.TOOLS.some((t) => t.function.name === "web_search"));
+check("web_search summary cites sources", summariseTool("web_search", {}, { query: "Manila", results: [{ title: "Manila", url: "https://en.wikipedia.org/wiki/Manila", snippet: "capital" }] }).includes("en.wikipedia.org"));
 check("weather tool needs city", JSON.stringify(core.TOOLS[0].function.parameters.required) === '["city"]');
 
 // ---------- DOM contract: every $("#id") in app.js exists in index.html ----------

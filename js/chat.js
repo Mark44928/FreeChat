@@ -261,6 +261,12 @@ async function handleTools(calls, messages, onTool) {
 // gives the user the result it fetched.
 export function summariseTool(name, args, result) {
   if (!result || result.error) return "";
+  if (name === "web_search" && Array.isArray(result.results)) {
+    const lines = result.results.slice(0, 4).map((r, i) =>
+      `${i + 1}. [${r.title}](${r.url})${r.lastEdited ? ` (${r.lastEdited})` : ""} — ${(r.snippet || "").slice(0, 160)}`
+    );
+    return `Search results for "${result.query}":\n${lines.join("\n")}`;
+  }
   if (name === "get_weather" && result.temperature_c !== undefined) {
     return (
       `Weather in ${result.place}: ${result.temperature_c} °C (feels like ${result.feels_like_c} °C), ` +
