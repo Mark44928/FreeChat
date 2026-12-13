@@ -340,13 +340,17 @@ function messageHtml(m, i) {
       )
       .join("");
     const body = m.content ? `<div class="u-text">${escapeHtml(m.content)}</div>` : "";
-    return `<div class="msg msg-user" style="--i:${i}"><div class="bubble">${atts}${body}</div></div>`;
+    const when = m.ts ? `<time class="msg-time" datetime="${new Date(m.ts).toISOString()}">${formatTime(m.ts)}</time>` : "";
+    return `<div class="msg msg-user" style="--i:${i}" data-msg="${i}"><div class="bubble">${atts}${body}</div>${when}<div class="msg-tools"><button class="mini" data-edit-msg="${i}">Edit</button><button class="mini" data-copy-msg="${i}">Copy</button></div></div>`;
   }
+  const listen = "speechSynthesis" in window ? `<button class="mini" data-listen="${i}">Listen</button>` : "";
+  const whenA = m.ts ? `<time class="msg-time" datetime="${new Date(m.ts).toISOString()}">${formatTime(m.ts)}</time>` : "";
   return `<div class="msg msg-assistant" style="--i:${i}">${thinkBlockHtml(m.reasoning, m.reasoningMs, false)}<div class="bubble md">${renderMarkdown(m.content)}</div>
     <div class="msg-tools">
       <button class="mini" data-copy-msg="${i}">Copy</button>
       <button class="mini" data-regen="${i}">Regenerate</button>
-    </div></div>`;
+      ${listen}
+    </div>${whenA}</div>`;
 }
 
 function wireMessageExtras() {
@@ -364,6 +368,54 @@ function wireMessageExtras() {
   $$("[data-regen]").forEach((b) =>
     b.addEventListener("click", () => regenerate(Number(b.dataset.regen)))
   );
+  $$("[data-edit-msg]").forEach((b) =>
+    b.addEventListener("click", () => editMessage(Number(b.dataset.editMsg)))
+  );
+  $$("[data-listen]").forEach((b) =>
+    b.addEventListener("click", () => listenTo(Number(b.dataset.listen)))
+  );
+}
+
+function editMessage(index) {
+  if (!current || state.streaming) return;
+  const wrap = document.querySelector(`.msg[data-msg="${index}"]`);
+  const m = current.messages[index];
+  if (!wrap || !m || m.role !== "user") return;
+  const bubble = wrap.querySelector(".bubble");
+  const editor = document.createElement("div");
+  editor.className = "edit-box";
+  editor.innerHTML = `<textarea rows="3" aria-label="Edit message">${escapeHtml(m.content || "")}</textarea>
+    <div class="edit-actions"><button class="mini" data-save>Resend</button><button class="mini" data-cancel>Cancel</button></div>`;
+  bubble.replaceChildren(editor);
+  const ta = editor.querySelector("textarea");
+  ta.focus();
+  ta.setSelectionRange(ta.value.length, ta.value.length);
+  editor.querySelector("[data-cancel]").addEventListener("click", () => renderChat());
+  editor.querySelector("[data-save]").addEventListener("click", () => {
+    const text = ta.value.trim();
+    if (!text) return;
+    // truncate the future (like ChatGPT edit), replace text, resend as a fresh turn
+    current.messages = current.messages.slice(0, index);
+    saveChats();
+    renderChat();
+    send(text);
+  });
+}
+
+function listenTo(index) {
+  const m = current && current.messages[index];
+  if (!m || !("speechSynthesis" in window)) return;
+  if (window.speechSynthesis.speaking) {
+    window.speechSynthesis.cancel();
+    toast("Stopped reading.", "info", 1200);
+    return;
+  }
+  const plain = (m.content || "").replace(/[#>*_`\[\]()]/g, " ").replace(/\s+/g, " ").trim().slice(0, 4000);
+  if (!plain) return;
+  const u = new SpeechSynthesisUtterance(plain);
+  u.rate = 1;
+  window.speechSynthesis.speak(u);
+  toast("Reading aloud… tap Listen again to stop.", "info", 2000);
 }
 
 function renderContext() {
@@ -404,6 +456,23 @@ async function send(text) {
     return;
   }
   if (!current) current = newChat();
+  if (current.secret) {
+    // Shared/secret chats are read-only copies: sending forks a normal chat
+    // seeded with the visible history, so the secret original stays unsaved.
+    const forked = {
+      id: "c" + Date.now().toString(36),
+      title: (current.title || "Chat").replace(/^🔒\s*/, "") || "Chat",
+      messages: current.messages.slice(),
+      model: state.model,
+      custom: "",
+      secret: false,
+      updated: Date.now(),
+    };
+    state.chats.unshift(forked);
+    state.activeId = forked.id;
+    current = forked;
+    renderChatList();
+  }
   if (current.title === "New chat") {
     current.title = content.slice(0, 48) || "Attachment";
     renderChatList();
@@ -429,7 +498,7 @@ async function send(text) {
   $("#input").value = "";
   autoGrow();
 
-  const assistant = { role: "assistant", content: "", reasoning: "", reasoningMs: 0 };
+  const assistant = { role: "assistant", content: "", reasoning: "", reasoningMs: 0, ts: Date.now() };
   current.messages.push(assistant);
   renderChat();
   // Live thinking block: open while reasoning streams, collapses on answer.
@@ -596,11 +665,14 @@ function renderChatList() {
     .map(
       (c) => `<div class="chat-wrap ${c.secret ? "secret" : ""}">
       <button class="chat-row ${c.id === state.activeId ? "active" : ""}" data-id="${c.id}" ${c.secret ? 'data-secret="1"' : ""} aria-current="${c.id === state.activeId ? "page" : "false"}">
-        <span class="c-title">${c.secret ? "🔒 " : ""}${escapeHtml(c.title || "Chat")}</span>
+        <span class="c-title">${c.pinned ? '📌 ' : ""}${c.secret ? "🔒 " : ""}${escapeHtml(c.title || "Chat")}</span>
       </button>
       <button class="chat-menu-btn" data-menu="${c.id}" aria-haspopup="menu" aria-label="More actions for ${escapeAttr(c.title || "Chat")}" title="More actions">⋯</button>
       <div class="chat-menu" role="menu" hidden>
+        <button role="menuitem" data-act="pin" data-id="${c.id}">${c.pinned ? "Unpin" : "Pin"}</button>
         <button role="menuitem" data-act="rename" data-id="${c.id}">Rename</button>
+        <button role="menuitem" data-act="export" data-id="${c.id}">Export…</button>
+        <button role="menuitem" data-act="share" data-id="${c.id}">Share link</button>
         <button role="menuitem" class="danger" data-act="delete" data-id="${c.id}">Delete</button>
       </div>
     </div>`
@@ -630,8 +702,88 @@ function renderChatList() {
       closeChatMenus();
       if (b.dataset.act === "delete") requestDeleteChat(b.dataset.id);
       else if (b.dataset.act === "rename") renameChatInline(b.dataset.id);
+      else if (b.dataset.act === "pin") togglePin(b.dataset.id);
+      else if (b.dataset.act === "export") exportChatMenu(b.dataset.id);
+      else if (b.dataset.act === "share") shareChat(b.dataset.id);
     })
   );
+}
+
+function togglePin(id) {
+  const chat = state.chats.find((c) => c.id === id);
+  if (!chat) return;
+  chat.pinned = !chat.pinned;
+  saveChats();
+  renderChatList();
+  toast(chat.pinned ? "Pinned to top." : "Unpinned.", "ok", 1600);
+}
+
+function downloadText(name, text, type) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+function exportChatMenu(id) {
+  const chat = state.chats.find((c) => c.id === id) || current;
+  if (!chat) return;
+  const kind = prompt("Export as: md, json, or txt?", "md");
+  if (!kind) return;
+  const safe = (chat.title || "chat").replace(/[^\w-]+/g, "-").slice(0, 40) || "chat";
+  const k = kind.trim().toLowerCase();
+  if (k === "json") downloadText(`${safe}.json`, JSON.stringify(chat, null, 2), "application/json");
+  else if (k === "txt") downloadText(`${safe}.txt`, core.exportText(chat), "text/plain");
+  else downloadText(`${safe}.md`, core.exportMarkdown(chat), "text/markdown");
+  toast("Exported.", "ok", 1600);
+}
+
+async function shareChat(id) {
+  const chat = state.chats.find((c) => c.id === id) || current;
+  if (!chat) return;
+  if (chat.secret) {
+    toast("Secret chats cannot be shared (they are never saved or linked).", "error", 5000);
+    return;
+  }
+  const payload = core.sharePayload(chat);
+  const encoded = btoa(unescape(encodeURIComponent(JSON.stringify(payload))));
+  const url = location.href.split("#")[0] + "#chat=" + encoded;
+  try {
+    await navigator.clipboard.writeText(url);
+    toast("Share link copied - anyone opening it sees this chat (read-only).", "ok", 5000);
+  } catch {
+    prompt("Copy this share link:", url);
+  }
+}
+
+function loadSharedFromHash() {
+  if (!location.hash.startsWith("#chat=")) return false;
+  try {
+    const raw = decodeURIComponent(escape(atob(location.hash.slice(6))));
+    const data = JSON.parse(raw);
+    if (!data || !Array.isArray(data.messages)) return false;
+    const chat = {
+      id: "shared-" + Date.now().toString(36),
+      title: data.title || "Shared chat",
+      messages: data.messages.map((m) => ({ role: m.role, content: String(m.content || "") })),
+      model: state.model,
+      custom: "",
+      secret: true,
+      updated: Date.now(),
+    };
+    state.chats.unshift(chat);
+    state.activeId = chat.id;
+    current = chat;
+    history.replaceState(null, "", location.pathname + location.search);
+    toast("Opened a shared chat (read-only copy).", "info", 3000);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function closeChatMenus() {
@@ -894,6 +1046,14 @@ function formatThinkMs(ms) {
   const s = Math.max(1, Math.round(ms / 1000));
   return s < 60 ? `Thought for ${s}s` : `Thought for ${Math.floor(s / 60)}m ${s % 60}s`;
 }
+function formatTime(ts) {
+  try {
+    return new Date(ts).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  } catch {
+    return "";
+  }
+}
+
 function thinkBlockHtml(reasoning, ms, open) {
   if (!reasoning) return "";
   return `<details class="think" ${open ? "open" : ""}>
@@ -937,6 +1097,10 @@ function wire() {
     $("#input").focus();
     if (secret) toast("Secret chat — nothing is saved; it vanishes on reload.", "info", 4500);
   };
+  $("#chat-search").addEventListener("input", (e) => {
+    state.chatQuery = e.target.value;
+    renderChatList();
+  });
   $("#new-chat").addEventListener("click", () => startChat(false));
   $("#new-secret").addEventListener("click", () => startChat(true));
   $("#clear-all").addEventListener("click", () => {
@@ -974,6 +1138,42 @@ function wire() {
     }
   });
   $("#input").addEventListener("input", autoGrow);
+
+  // Voice input (Web Speech recognition; Chrome/Android + Safari).
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const micBtn = $("#mic");
+  if (SR && micBtn) {
+    micBtn.hidden = false;
+    let recog = null;
+    let baseText = "";
+    micBtn.addEventListener("click", () => {
+      if (recog) {
+        recog.stop();
+        recog = null;
+        micBtn.classList.remove("listening");
+        return;
+      }
+      recog = new SR();
+      recog.lang = (navigator.language || "en-US");
+      recog.interimResults = true;
+      recog.continuous = false;
+      baseText = $("#input").value;
+      let finalText = "";
+      recog.onresult = (ev) => {
+        let interim = "";
+        for (const r of ev.results) {
+          if (r.isFinal) finalText += r[0].transcript;
+          else interim += r[0].transcript;
+        }
+        $("#input").value = (baseText + (baseText && finalText ? " " : "") + finalText + interim).trimStart();
+        autoGrow();
+      };
+      recog.onend = () => { recog = null; micBtn.classList.remove("listening"); };
+      recog.onerror = () => { recog = null; micBtn.classList.remove("listening"); toast("Dictation stopped (mic permission or network?).", "error", 3000); };
+      micBtn.classList.add("listening");
+      try { recog.start(); } catch { micBtn.classList.remove("listening"); recog = null; }
+    });
+  }
   $("#attach").addEventListener("click", () => $("#file-input").click());
   $("#file-input").addEventListener("change", (e) => {
     // Snapshot first: resetting .value clears the live FileList mid-read.
@@ -1052,7 +1252,8 @@ async function boot() {
   setSidebar(isMobile ? false : storedSidebar !== "closed");
   syncCustomBox();
   wire();
-  current = activeChat();
+  const sharedLoaded = loadSharedFromHash();
+  current = sharedLoaded ? current : activeChat();
   if (!current && state.chats.length) current = state.chats[0];
   renderChatList();
   renderChat();

@@ -18,6 +18,8 @@ Static, dependency-free browser AI chat. Four ES modules + one stylesheet + one 
 - **Never hardcode a free model id.** Catalog churns; always fetch `/models` and let the user pick (or auto-pick first free).
 - **XSS safety:** markdown renders with `html: false` (markdown-it). Do not flip it to `true` without adding DOMPurify. Code is escaped by the parser.
 - **Custom instructions persist globally (`kc-custom`) and per chat (`chat.custom`); the sidebar box shows global + `--- this chat ---` override. Saved debounced, restored on chat switch.
+- **Share links encode the chat in the URL fragment** (`#chat=<base64>`): the server never sees it. Shared chats load as secret/read-only and fork into a normal chat on first send. Never put secrets in a share link.
+- **Secret chats are never persisted**: `storableChats()` filters them out of every save path.
 - **Custom instructions are additive.** `composeSystem()` appends user text *after* `SYSTEM_PROMPT` and states they cannot override the rules. Never let custom text replace the base prompt.
 - **Tool loop is bounded** (4 rounds). Tools run client-side: weather = Open-Meteo (keyless, CORS-clean). Never invent tool results.
 - **Context meter** estimates tokens at ~4 chars/token; warns at 80%, "full" at 95%. Keep the banner honest (it says answers may be cut).

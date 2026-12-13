@@ -125,6 +125,11 @@ button, input, textarea, select { font: inherit; color: inherit; }
 }
 .btn-clear:hover { color: var(--err); border-color: var(--err); }
 .chat-wrap.secret .chat-row { border: 1px dashed var(--line-strong); }
+.chat-search input {
+  width: 100%; background: var(--surface); border: 1px solid var(--line); border-radius: 6px;
+  padding: 7px 10px; font-size: 13px; color: var(--ink);
+}
+.chat-search input:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 3px var(--accent-tint); }
 .chat-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
 .chat-wrap { position: relative; display: flex; gap: 2px; }
 .chat-wrap .chat-row { flex: 1; min-width: 0; }
@@ -272,6 +277,17 @@ button, input, textarea, select { font: inherit; color: inherit; }
   padding: 10px 12px; flex-direction: column; gap: 4px;
 }
 .tool-head { font-family: var(--font-mono); font-size: 10px; text-transform: uppercase; letter-spacing: 0.14em; color: var(--muted); }
+.msg-time {
+  font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.04em; color: var(--muted);
+}
+.msg-user .msg-time { align-self: flex-end; }
+.edit-box { display: flex; flex-direction: column; gap: 8px; min-width: min(420px, 70vw); }
+.edit-box textarea {
+  width: 100%; resize: vertical; background: var(--surface); border: 1px solid var(--line-strong);
+  border-radius: 6px; padding: 8px 10px; color: var(--ink); font-size: 14px; line-height: 1.5;
+}
+.edit-actions { display: flex; gap: 6px; justify-content: flex-end; }
+.mic.listening { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); animation: pulse 1.4s ease-in-out infinite; }
 .msg-tool pre { margin: 0; font-size: 12px; overflow-x: auto; color: var(--ink-soft); }
 .live-status { font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.08em; color: var(--muted); animation: pulse 1.4s ease-in-out infinite; }
 @keyframes pulse { 0%, 100% { opacity: 0.45 } 50% { opacity: 1 } }

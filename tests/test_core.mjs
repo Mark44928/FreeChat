@@ -174,12 +174,23 @@ check("dateLine forbids no-clock replies", /never say you cannot access a clock/
 check("composeSystem leads with date", core.composeSystem("").startsWith("Today is"));
 check("composeSystem keeps rules after date", core.composeSystem("be brief").includes("You are KeylessChat"));
 
+// ---------- export / share formats ----------
+const mdExport = core.exportMarkdown({ title: "Hi there", messages: [{ role: "user", content: "q?" }, { role: "assistant", content: "a!" }] });
+check("exportMarkdown has title + turns", mdExport.includes("# Hi there") && mdExport.includes("## You") && mdExport.includes("q?"));
+const txtExport = core.exportText({ messages: [{ role: "user", content: "q" }] });
+check("exportText plain transcript", txtExport.startsWith("You: q"));
+const share = core.sharePayload({ title: "T", messages: [{ role: "user", content: "x", attachments: [{ name: "a.png", kind: "image" }] }] });
+check("share payload drops attachments", !JSON.stringify(share).includes("a.png") && share.messages[0].content === "x");
+
 // ---------- stylesheet actually linked ----------
 check("index links css/styles.css", /<link[^>]+href="css\/styles\.css"/.test(html));
 check("no dead empty <style> block", !/<style>\s*<\/style>/.test(html));
 
 check("lite mode gone from app", !appSrc.includes("applyLite") && !html.includes('id="lite"'));
 check("row menu wired (rename/delete)", appSrc.includes("chat-menu-btn") && appSrc.includes("renameChatInline"));
+check("pin + search wired", appSrc.includes("togglePin") && appSrc.includes("chatQuery"));
+check("edit + listen wired", appSrc.includes("editMessage") && appSrc.includes("listenTo"));
+check("export + share wired", appSrc.includes("exportChatMenu") && appSrc.includes("shareChat"));
 check("delete has confirm + undo", appSrc.includes("requestDeleteChat") && appSrc.includes("toastWithUndo"));
 check("secret chats excluded from storage", appSrc.includes(".filter((c) => !c.secret)"));
 check("no country-specific demo copy", !html.includes("Manila") && !html.includes("Filipino") && !core.SYSTEM_PROMPT.includes("Manila"));

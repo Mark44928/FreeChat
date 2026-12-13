@@ -36,7 +36,8 @@
       <button class="icon-btn" id="sidebar-close" aria-label="Close sidebar" style="display:none">×</button>
     </div>
     <div class="new-row">
-      <button class="btn-new" id="new-chat">+ New chat</button>
+      <div class="chat-search"><input id="chat-search" type="search" placeholder="Search chats…" aria-label="Search chats"></div>
+    <button class="btn-new" id="new-chat">+ New chat</button>
       <button class="btn-new btn-secret" id="new-secret" title="Nothing is saved; disappears on reload">🔒 Secret</button>
     </div>
     <button class="btn-clear" id="clear-all">Clear all saved chats</button>
@@ -97,6 +98,7 @@
         <div class="file-chips" id="file-chips" hidden></div>
         <div class="composer-row">
           <button type="button" class="icon-btn" id="attach" aria-label="Attach files" title="Attach image or text file">📎</button>
+          <button type="button" class="icon-btn mic" id="mic" aria-label="Voice input" title="Dictate (Web Speech)" hidden>🎤</button>
           <textarea id="input" rows="1" placeholder="Message KeylessChat… (Enter to send, Shift+Enter for newline)" aria-label="Message"></textarea>
           <button type="submit" class="send" id="send" aria-label="Send">↑</button>
           <button type="button" class="stop" id="stop" hidden aria-label="Stop">Stop</button>

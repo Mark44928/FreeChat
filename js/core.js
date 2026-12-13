@@ -229,6 +229,40 @@ export async function weatherTool(city) {
   };
 }
 
+
+// --- Chat export / share formats (pure) ---
+export function exportMarkdown(chat) {
+  const head = `# ${chat.title || "Chat"}\n\nExported from KeylessChat.\n`;
+  const body = (chat.messages || [])
+    .filter((m) => m.role === "user" || m.role === "assistant")
+    .map((m) => {
+      const who = m.role === "user" ? "You" : "KeylessChat";
+      const atts = (m.attachments || [])
+        .map((a) => `[attachment: ${a.name}]`)
+        .join(" ");
+      return `## ${who}${atts ? " " + atts : ""}\n\n${m.content || ""}`;
+    })
+    .join("\n\n");
+  return head + "\n" + body + "\n";
+}
+
+export function exportText(chat) {
+  return (chat.messages || [])
+    .filter((m) => m.role === "user" || m.role === "assistant")
+    .map((m) => `${m.role === "user" ? "You" : "KeylessChat"}: ${m.content || ""}`)
+    .join("\n\n");
+}
+
+export function sharePayload(chat) {
+  // URL-hash share: title + plain messages (no image bytes — too big for a URL).
+  return {
+    title: chat.title || "Chat",
+    messages: (chat.messages || [])
+      .filter((m) => m.role === "user" || m.role === "assistant")
+      .map((m) => ({ role: m.role, content: String(m.content || "").slice(0, 4000) })),
+  };
+}
+
 // --- Web search: keyless, CORS-clean stack (probe-verified) ---
 // Primary: Wikipedia opensearch + full-text extract (ACAO *, keyless).
 // Bonus: DuckDuckGo Instant Answer (ACAO *, no key). DDG HTML/lite and
