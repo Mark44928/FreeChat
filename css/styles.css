@@ -419,11 +419,6 @@ button, input, textarea, select { font: inherit; color: inherit; }
   .messages, .composer { max-width: 860px; }
 }
 
-.lite *, .lite *::before, .lite *::after {
-  animation: none !important; transition: none !important;
-  backdrop-filter: none !important; box-shadow: none !important; scroll-behavior: auto !important;
-}
-.lite .topbar { background: var(--paper); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }

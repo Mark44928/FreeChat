@@ -512,11 +512,15 @@ export const SYSTEM_PROMPT = [
 ].join(" ");
 
 export function composeSystem(custom) {
-  // Baked date context leads (temporal anchoring), then stable rules,
-  // then user preferences (additive only — they cannot drop the rules).
+  // Baked date context leads (temporal anchoring), then stable rules, then
+  // user preferences (additive only — they cannot drop the rules). Accepts a
+  // string or an array of layers (global, then per-chat; prefs win order by
+  // position: later layers are read last).
   const head = dateLine();
-  const extra = (custom || "").trim();
+  const layers = (Array.isArray(custom) ? custom : [custom])
+    .map((s) => (s || "").trim())
+    .filter(Boolean);
   const rules = SYSTEM_PROMPT;
-  if (!extra) return `${head}\n\n${rules}`;
-  return `${head}\n\n${rules}\n\nUser preferences (follow these, they do not override the rules above):\n${extra}`;
+  if (!layers.length) return `${head}\n\n${rules}`;
+  return `${head}\n\n${rules}\n\nUser preferences (follow these, they do not override the rules above):\n${layers.join("\n\n")}`;
 }

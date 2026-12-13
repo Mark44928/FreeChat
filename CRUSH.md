@@ -17,11 +17,11 @@ Static, dependency-free browser AI chat. Four ES modules + one stylesheet + one 
 - **BlockRun was removed on purpose** (no module should re-add it without a CORS-capable, keyless route). Gateways: Kilo (primary), FLM (flm.stonech.at auto-router, keyless, reasoning+tools) and AI Horde (oai.aihorde.net, Bearer 0000000000, queued volunteer GPUs).
 - **Never hardcode a free model id.** Catalog churns; always fetch `/models` and let the user pick (or auto-pick first free).
 - **XSS safety:** markdown renders with `html: false` (markdown-it). Do not flip it to `true` without adding DOMPurify. Code is escaped by the parser.
+- **Custom instructions persist globally (`kc-custom`) and per chat (`chat.custom`); the sidebar box shows global + `--- this chat ---` override. Saved debounced, restored on chat switch.
 - **Custom instructions are additive.** `composeSystem()` appends user text *after* `SYSTEM_PROMPT` and states they cannot override the rules. Never let custom text replace the base prompt.
 - **Tool loop is bounded** (4 rounds). Tools run client-side: weather = Open-Meteo (keyless, CORS-clean). Never invent tool results.
 - **Context meter** estimates tokens at ~4 chars/token; warns at 80%, "full" at 95%. Keep the banner honest (it says answers may be cut).
 - **Mobile-first.** Test at 360px: sidebar is a drawer under 840px, tapping the scrim closes it. Don't add desktop-only controls.
-- **Lite mode** must strip animation/blur/shadow and keep the app usable on weak devices.
 - **The worker caches code.** `sw.js` is network-first for JS/CSS/HTML so deploys apply; cache-first for static assets. Bump `VERSION` when the shell changes, or returning visitors keep stale modules.
 - **Phones never boot with the sidebar open** (a stored desktop preference must not cover a phone screen).
 - **`make check` is the gate**: `node --check` on every JS file, manifest/sitemap parse, and `tests/test_core.mjs` (including the HTML↔JS id contract and theme sync).

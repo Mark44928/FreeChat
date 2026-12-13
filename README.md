@@ -22,11 +22,12 @@ No server of ours sits in the middle. Your prompts go straight to the gateway yo
 - **Files** — images (vision models) and text/code files, drag & drop or picker, 12 MB / 4-file guards. Attachments render inside your bubble (thumbnail or file chip) and count against the context meter.
 - **Weather tool** — your question → the model calls `get_weather(city)` → the app hits Open-Meteo (keyless, CORS-clean) → the model answers with the result.
 - **Web search (keyless)** — the model calls `web_search(query)`; the app searches Wikipedia (opensearch + full extracts, `origin=*`, no key) with DuckDuckGo Instant Answers as a bonus, dedupes by URL, and the model answers with inline citations and last-edited dates. Honest limits: encyclopedic coverage, not the whole live web; DDG HTML/pages are bot-blocked from browsers, so snippets are Wikipedia extracts.
+- **Custom instructions persist** — a global layer plus an optional per-chat layer (`--- this chat ---` in the same box), saved automatically and restored when you switch chats.
 - **System instructions baked in** — tool-use rules ship with the app. Your **custom instructions** are appended and can never override them.
 - **Context meter** — live estimate; warns at 80% and tells you plainly when the chat is **full** for the model's window, with one-click clear.
 - **Fancy markdown** — [markdown-it](https://github.com/markdown-it/markdown-it) v15 (CommonMark + GFM tables, typographer) with [highlight.js](https://highlight.js) code highlighting and copy buttons. Raw HTML is escaped (`html: false`), so model output can't run scripts.
 - **Eight themes** — default, midnight, solar, nord, dracula, gruvbox, mono, light.
-- **Lite graphics mode** — kills animations, blur and shadows for weak devices; also respects `prefers-reduced-motion`.
+- **Motion respects your OS** — `prefers-reduced-motion` calmly disables entrance animation.
 - **Phone/tablet-first** — collapsible sidebar (drawer under 840px, rail on desktop), 100dvh layout, big touch targets, safe-area friendly.
 - **Honest waits, no silent switching** — the model you picked stays picked (like ChatGPT/Claude): it runs until it answers, errors, or you press Stop (partial text is kept, marked stopped). Timeouts are silence-based (90s to first token, 180s between chunks), never a hard kill mid-thought, and the thinking header counts up live (`Thinking… 12s` → `Thought for 12s`). One exception, always announced: image asks go to a vision-capable model when yours can't see.
 - **Real error handling** — typed `ChatError`s for auth, context-full, rate-limit (honors `Retry-After`), server, network, and timeout; same-model retries on 429/5xx before headers; if a model calls a tool and then goes silent, the app answers from the tool result instead of a blank bubble.
@@ -49,7 +50,7 @@ Deploy by pushing `main`; it's a static site.
 
 ```
 index.html            app shell (semantic, inline-free; styles in css/)
-css/styles.css        themes, layout, components, lite mode
+css/styles.css        themes, layout, components, motion
 js/core.js            gateways, free-model filter, models.dev effort, tools, tokens
 js/chat.js            streaming SSE, tool loop, retries, error taxonomy
 js/markdown.js        markdown-it + highlight.js wrapper (html:false)

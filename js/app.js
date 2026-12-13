@@ -1,4 +1,4 @@
-// App shell: sidebar, chat list, composer, model picker, settings, themes, lite mode.
+// App shell: sidebar, chat list, composer, model picker, settings, themes.
 import * as core from "./core.js";
 import { renderMarkdown, wireCopyButtons } from "./markdown.js";
 import { streamChat, ChatError, buildMessages } from "./chat.js";
@@ -8,7 +8,6 @@ const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 
 const LS = {
   theme: "kc-theme",
-  lite: "kc-lite",
   gate: "kc-gateway",
   model: "kc-model",
   effort: "kc-effort",
@@ -94,6 +93,7 @@ function newChat() {
     title: "New chat",
     messages: [],
     model: state.model,
+    custom: "",
     updated: Date.now(),
   };
   state.chats.unshift(c);
@@ -263,6 +263,42 @@ function renderEffort() {
 }
 
 // ---------- chat rendering ----------
+let _customTimer = null;
+function syncCustomBox() {
+  // Global instructions show first; a per-chat override is appended below a
+  // visible separator so users see exactly what this chat adds.
+  const chatPart = (current && current.custom) || "";
+  const globalPart = state.custom || "";
+  const box = $("#custom-instr");
+  if (!box) return;
+  box.value = chatPart
+    ? globalPart
+      ? `${globalPart}\n\n--- this chat ---\n${chatPart}`
+      : chatPart
+    : globalPart;
+}
+function persistCustom() {
+  clearTimeout(_customTimer);
+  _customTimer = setTimeout(() => {
+    const raw = $("#custom-instr").value;
+    const sep = "\n\n--- this chat ---\n";
+    const at = raw.indexOf(sep);
+    if (at >= 0) {
+      state.custom = raw.slice(0, at);
+      if (current) current.custom = raw.slice(at + sep.length);
+    } else if (current && current.custom) {
+      // Editing the combined box with a chat override: whole box is the override.
+      current.custom = raw;
+    } else {
+      state.custom = raw;
+    }
+    try {
+      localStorage.setItem(LS.custom, state.custom);
+    } catch {}
+    if (current) saveChats();
+  }, 250);
+}
+
 function renderChat() {
   const box = $("#messages");
   if (!current || !current.messages.length) {
@@ -276,6 +312,7 @@ function renderChat() {
     .map((m, i) => messageHtml(m, i % 6))
     .join("");
   wireMessageExtras();
+  syncCustomBox();
   scrollToBottom();
   renderContext();
 }
@@ -413,7 +450,7 @@ async function send(text) {
 
   const gateway = core.GATEWAYS[state.gateway];
   const reqMessages = [
-    { role: "system", content: core.composeSystem(state.custom) },
+    { role: "system", content: core.composeSystem([state.custom, current.custom || ""]) },
     ...buildMessages(
       current.messages.filter((m) => m !== assistant),
       files
@@ -701,17 +738,12 @@ function clearFiles() {
   renderFiles();
 }
 
-// ---------- theme + lite ----------
+// ---------- theme ----------
 const THEMES = ["default", "midnight", "solar", "nord", "dracula", "gruvbox", "mono", "light"];
 function applyTheme(t) {
   document.documentElement.setAttribute("data-theme", t);
   localStorage.setItem(LS.theme, t);
   $("#theme").value = t;
-}
-function applyLite(on) {
-  document.documentElement.classList.toggle("lite", on);
-  localStorage.setItem(LS.lite, on ? "1" : "0");
-  $("#lite").checked = on;
 }
 
 // ---------- sidebar ----------
@@ -809,7 +841,6 @@ function wire() {
     localStorage.setItem(LS.effort, state.effort);
   });
   $("#theme").addEventListener("change", (e) => applyTheme(e.target.value));
-  $("#lite").addEventListener("change", (e) => applyLite(e.target.checked));
   $("#composer").addEventListener("submit", (e) => {
     e.preventDefault();
     send();
@@ -847,10 +878,7 @@ function wire() {
   drop.addEventListener("drop", (e) => {
     if (e.dataTransfer?.files?.length) addFiles(e.dataTransfer.files);
   });
-  $("#custom-instr").addEventListener("input", (e) => {
-    state.custom = e.target.value;
-    localStorage.setItem(LS.custom, state.custom);
-  });
+  $("#custom-instr").addEventListener("input", () => persistCustom());
   $("#clear-chat").addEventListener("click", () => {
     if (!current) return;
     current.messages = [];
@@ -894,13 +922,12 @@ function wire() {
 
 async function boot() {
   applyTheme(localStorage.getItem(LS.theme) || "default");
-  applyLite(localStorage.getItem(LS.lite) === "1");
   // Phones always start with the drawer closed; a stored "open" is a desktop
   // preference and would cover the whole screen on a phone.
   const storedSidebar = localStorage.getItem(LS.sidebar);
   const isMobile = window.matchMedia("(max-width: 839px)").matches;
   setSidebar(isMobile ? false : storedSidebar !== "closed");
-  $("#custom-instr").value = state.custom;
+  syncCustomBox();
   wire();
   current = activeChat();
   if (!current && state.chats.length) current = state.chats[0];
