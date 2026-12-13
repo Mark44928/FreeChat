@@ -232,6 +232,7 @@ check("no dead empty <style> block", !/<style>\s*<\/style>/.test(html));
 
 check("lite mode gone from app", !appSrc.includes("applyLite") && !html.includes('id="lite"'));
 check("row menu wired (rename/delete)", appSrc.includes("chat-menu-btn") && appSrc.includes("renameChatInline"));
+check("hover-hidden actions stay visible on touch", cssText.includes("@media (hover: hover) and (pointer: fine)") && cssText.includes(".msg-tools { opacity: 1; }") && cssText.includes("min-height: 44px"));
 check("pin + search wired", appSrc.includes("togglePin") && appSrc.includes("chatQuery"));
 check("edit + listen wired", appSrc.includes("editMessage") && appSrc.includes("listenTo"));
 check("export + share wired", appSrc.includes("exportChatMenu") && appSrc.includes("shareChat"));
