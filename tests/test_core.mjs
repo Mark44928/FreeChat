@@ -27,12 +27,8 @@ check("kilo :free detected", core.GATEWAYS.kilo.isFree(kiloFree));
 check("kilo paid rejected", !core.GATEWAYS.kilo.isFree(kiloPaid));
 check("blockrun gateway removed", core.GATEWAYS.blockrun === undefined);
 check("kilo gateway present", !!core.GATEWAYS.kilo);
+check("llm7 removed (free tier ended 2026-11-19)", core.GATEWAYS.llm7 === undefined);
 check("pollinations removed", core.GATEWAYS.pollinations === undefined);
-check("llm7 turbo free", core.GATEWAYS.llm7.isFree({ id: "gemma4:31b", tier: "turbo" }));
-check("llm7 pro not free", !core.GATEWAYS.llm7.isFree({ id: "x", tier: "pro" }));
-check("llm7 sends no auth header (CORS preflight rejects Authorization)", !("Authorization" in core.gatewayHeaders(core.GATEWAYS.llm7)));
-check("llm7 ctx from tokens obj", core.ctxLimit({ context_window: { tokens: 256000 } }) === 256000);
-check("llm7 vision cap", core.modelCapabilities({ modalities: { input: ["text", "image"] } }).includes("vision"));
 check("kilo is browser-safe", core.GATEWAYS.kilo.browserOk === true);
 
 // ---------- context limit extraction (catalog shapes differ) ----------

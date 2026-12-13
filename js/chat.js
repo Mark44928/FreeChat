@@ -132,8 +132,8 @@ export async function streamChat(opts) {
       messages: toWire(messages),
       stream: true, // SSE: live reasoning + tokens as they arrive
       max_tokens: 2048,
-      // LLM7 400s when reasoning is requested on a non-reasoning model;
-      // Kilo tolerates it. Gate on the catalog metadata when we have it.
+      // Some gateways 400 when reasoning is requested on a non-reasoning
+      // model. Gate on the catalog metadata when we have it.
       ...(modelMeta ? core.reasoningParams(modelMeta) : { include_reasoning: true }),
     };
     if (useTools) {

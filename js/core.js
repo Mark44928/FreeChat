@@ -2,7 +2,6 @@
 // Probe-verified 2026-12-13 (all keyless, CORS *):
 //   Kilo:        /api/v1/models, anonymous :free models; reasoning nested
 //                under opencode.reasoning_options.
-//   LLM7:        /v1/models, tier "turbo" free with Bearer unused (~30 RPM).
 //   Tavily:      keyless whole-web search (X-Tavily-Access-Mode: keyless).
 //   Open-Meteo:  ACAO "*", keyless weather + geocoding.
 
@@ -16,19 +15,6 @@ export const GATEWAYS = {
     note: "Free models, streamed reasoning",
     isFree: (m) => String(m.id || "").endsWith(":free") || m.isFree === true,
     label: (m) => String(m.id || "").replace(":free", ""),
-  },
-  llm7: {
-    id: "llm7",
-    name: "LLM7",
-    base: "https://api.llm7.io/v1",
-    modelsPath: "/models",
-    browserOk: true,
-    // No Authorization header: LLM7's CORS preflight rejects it (allow-headers
-    // omits Authorization), so browsers cannot read responses at all. The
-    // anonymous lane works header-less; quota is shared per IP.
-    note: "Keyless turbo tier, shared-IP quota (429s happen)", 
-    isFree: (m) => m.tier === "turbo",
-    label: (m) => String(m.id || ""),
   },
 };
 
@@ -120,8 +106,8 @@ export function effortOptions(model) {
   return [...new Set(out.filter((v) => typeof v === "string" && v && v !== "null"))];
 }
 
-// Only send reasoning params the model actually accepts. LLM7 400s with
-// "does not support reasoning" when include_reasoning is set blindly.
+// Only send reasoning params the model actually accepts. Some gateways
+// 400 with "does not support reasoning" when include_reasoning is set blindly.
 export function reasoningParams(meta) {
   if (!meta) return {};
   const p = meta.supportedParams || (meta.capabilities ? [] : []);
