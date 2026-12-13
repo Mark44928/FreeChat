@@ -14,7 +14,7 @@ Static, dependency-free browser AI chat. Four ES modules + one stylesheet + one 
 
 - **Keyless.** No API key field, no account. Never add a default key or a server of ours between user and gateway.
 - **Free only.** Use `GATEWAYS.kilo.isFree` to filter. Kilo = `:free` suffix / `isFree`. Zero pricing alone is not proof of free.
-- **BlockRun was removed on purpose** (no module should re-add it without a CORS-capable, keyless route). Gateways: Kilo (primary), FLM (flm.stonech.at auto-router, keyless, reasoning+tools) and AI Horde (oai.aihorde.net, Bearer 0000000000, queued volunteer GPUs).
+- **BlockRun was removed on purpose** (no module should re-add it without a CORS-capable, keyless route). Gateways: Kilo (primary), FLM (flm.stonech.at auto-router, keyless, reasoning+tools), AI Horde (oai.aihorde.net, Bearer 0000000000, queued volunteer GPUs) and OVHcloud (oai.endpoints.kepler.ai.cloud.ovh.net, keyless 2/min/IP+model, chat-only filtering, VL vision hints).
 - **Never hardcode a free model id.** Catalog churns; always fetch `/models` and let the user pick (or auto-pick first free).
 - **XSS safety:** markdown renders with `html: false` (markdown-it). Do not flip it to `true` without adding DOMPurify. Code is escaped by the parser.
 - **Custom instructions persist globally (`kc-custom`) and per chat (`chat.custom`); the sidebar box shows global + `--- this chat ---` override. Saved debounced, restored on chat switch.

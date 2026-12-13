@@ -16,7 +16,7 @@ No server of ours sits in the middle. Your prompts go straight to the gateway yo
 
 ## Features
 
-- **One dropdown, every free model** — Kilo `:free` models, FLM's keyless auto-router and AI Horde's volunteer models, grouped by provider with context size and capability chips (vision, tools, reasoning). Providers are verified live before inclusion; dead free tiers (BlockRun, LLM7, Pollinations) were removed.
+- **One dropdown, every free model** — Kilo `:free` models, FLM's keyless auto-router, AI Horde's volunteer models and OVHcloud's EU endpoints, grouped by provider with context size and capability chips (vision, tools, reasoning). Providers are verified live before inclusion; dead free tiers (BlockRun, LLM7, Pollinations) and CORS-blocked ones (DuckDuckGo) were removed.
 - **Reasoning effort** — a visible pill in the top bar. Levels come from the model's own catalog entry (`opencode.reasoning_options`: `effort` / `toggle`), with a safe fallback ladder for reasoning-capable models that don't publish levels. Models without reasoning show a disabled control instead of disappearing.
 - **Streaming replies** with a stop button and regenerate.
 - **Files** — images (vision models) and text/code files, drag & drop or picker, 12 MB / 4-file guards. Attachments render inside your bubble (thumbnail or file chip) and count against the context meter.

@@ -1,7 +1,7 @@
 // KeylessChat service worker.
 // Code (JS/CSS/HTML) is network-first so deployments take effect immediately;
 // the cache is the offline fallback. Media/icons stay cache-first.
-const VERSION = "keylesschat-v4";
+const VERSION = "keylesschat-v5";
 const SHELL = [
   "./",
   "./index.html",
