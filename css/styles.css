@@ -124,7 +124,7 @@ button, input, textarea, select { font: inherit; color: inherit; }
   transition: color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
 }
 .btn-clear:hover { color: var(--err); border-color: var(--err); }
-.chat-row.secret { border: 1px dashed var(--line-strong); }
+.chat-wrap.secret .chat-row { border: 1px dashed var(--line-strong); }
 .chat-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
 .chat-wrap { position: relative; display: flex; gap: 2px; }
 .chat-wrap .chat-row { flex: 1; min-width: 0; }
