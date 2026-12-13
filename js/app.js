@@ -1113,7 +1113,8 @@ function wire() {
       exitTemporary();
       return;
     }
-    if (!current) {
+    if (!current || (current.title === "New chat" && !current.messages.length)) {
+      // No active chat yet: the ghost starts a temporary one directly.
       startChat(true);
       return;
     }
