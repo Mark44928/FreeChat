@@ -66,27 +66,6 @@ export const GATEWAYS = {
     label: (m) => String(m.id || ""),
     visionHint: (m) => /(^|[^a-z])vl([^a-z]|$)|vision|omni/i.test(String(m.id || "")),
   },
-  duck: {
-    id: "duck",
-    name: "DuckDuckGo",
-    // Not OpenAI-shaped: chat.js has a dedicated adapter (status challenge
-    // solve + fe-signals + NDJSON stream). base is informational here.
-    base: "https://duckduckgo.com/duckchat/v1",
-    modelsPath: "/models",
-    browserOk: true,
-    duckAdapter: true,
-    note: "Free models · no account · challenge-checked",
-    staticModels: [
-      { id: "gpt-4o-mini", context_window: { tokens: 128000 } },
-      { id: "gpt-5.4-mini", context_window: { tokens: 128000 } },
-      { id: "claude-haiku-5-5", context_window: { tokens: 200000 } },
-      { id: "mistral-small-2603", context_window: { tokens: 128000 } },
-      { id: "tinfoil/gpt-oss-120b", context_window: { tokens: 131072 } },
-      { id: "tinfoil/gemma4-31b", context_window: { tokens: 131072 } },
-    ],
-    isFree: (m) => !!m.id,
-    label: (m) => String(m.id || ""),
-  }
 };
 
 export function gatewayHeaders(gw) {
