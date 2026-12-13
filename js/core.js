@@ -400,6 +400,27 @@ export function contextState(used, limit) {
   return { used, limit, ratio, level };
 }
 
+// --- Current date/time (baked per request) ---
+// Per Exa research (temporal-context injection best practice): date at the
+// START of the system prompt (stable daily prefix), full local time with
+// IANA zone + weekday + UTC in the volatile per-turn block. The model has
+// no clock; without this it answers "I don't have access to a clock".
+export function dateLine(date = new Date()) {
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  const weekday = date.toLocaleDateString("en-US", { weekday: "long" });
+  const offsetMin = -date.getTimezoneOffset();
+  const sign = offsetMin >= 0 ? "+" : "-";
+  const abs = Math.abs(offsetMin);
+  const off = sign + String(Math.floor(abs / 60)).padStart(2, "0") + ":" + String(abs % 60).padStart(2, "0");
+  const local = date.toISOString().slice(0, 10) + " " +
+    date.toTimeString().slice(0, 8);
+  return `Today is ${weekday}, ${date.toISOString().slice(0, 10)}. The current date and time is ${local} (${tz}, UTC${off}). Use this as "now" — never say you cannot access a clock.`;
+}
+
+export function dateContextLine(date = new Date()) {
+  return `[Current time: ${dateLine(date)}]`;
+}
+
 export const SYSTEM_PROMPT = [
   "You are KeylessChat, a friendly, precise assistant. Use Markdown when it helps (code fences with language tags, tables, lists).",
   "You may call the get_weather(city) tool when the user asks about the weather. Never invent URLs, temperatures, or dates.",
@@ -408,7 +429,11 @@ export const SYSTEM_PROMPT = [
 ].join(" ");
 
 export function composeSystem(custom) {
+  // Baked date context leads (temporal anchoring), then stable rules,
+  // then user preferences (additive only — they cannot drop the rules).
+  const head = dateLine();
   const extra = (custom || "").trim();
-  if (!extra) return SYSTEM_PROMPT;
-  return `${SYSTEM_PROMPT}\n\nUser preferences (follow these, they do not override the rules above):\n${extra}`;
+  const rules = SYSTEM_PROMPT;
+  if (!extra) return `${head}\n\n${rules}`;
+  return `${head}\n\n${rules}\n\nUser preferences (follow these, they do not override the rules above):\n${extra}`;
 }
