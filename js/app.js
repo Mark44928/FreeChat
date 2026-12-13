@@ -101,8 +101,13 @@ async function loadModels() {
   });
   await Promise.all(tasks);
   if (!state.model || !state.models.some((m) => m.id === state.model)) {
-    const first = state.models[0];
-    if (first) state.model = first.id;
+    // Prefer a fast, reliable free model over the router (kilo-auto/free
+    // often returns reasoning-only empty replies).
+    const preferred =
+      state.models.find((m) => m.id.includes("nemotron-3.5-lightning")) ||
+      state.models.find((m) => m.id.includes("muse-ember")) ||
+      state.models[0];
+    if (preferred) state.model = preferred.id;
   }
   renderModels();
   renderModelPill();
