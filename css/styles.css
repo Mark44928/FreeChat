@@ -141,6 +141,7 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .chat-wrap:hover .chat-menu-btn, .chat-wrap:focus-within .chat-menu-btn { opacity: 1; }
 .chat-menu-btn:hover { background: var(--surface-2); color: var(--ink); }
 .chat-menu-btn:active { transform: scale(0.94); }
+.chat-menu[hidden] { display: none !important; }
 .chat-menu {
   position: absolute; right: 6px; top: calc(100% - 2px); z-index: 20; min-width: 140px;
   background: var(--surface); border: 1px solid var(--line-strong); border-radius: 8px;
