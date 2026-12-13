@@ -203,6 +203,7 @@ button, input, textarea, select { font: inherit; color: inherit; }
   border-bottom: 1px solid var(--line); background: var(--paper); position: sticky; top: 0; z-index: 5;
 }
 .icon-btn {
+  flex: 0 0 auto;
   background: transparent; border: 1px solid var(--line); color: var(--ink);
   width: 38px; height: 38px; border-radius: 6px; display: grid; place-items: center; cursor: pointer;
   transition: background-color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
@@ -210,6 +211,7 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .icon-btn:hover { background: var(--surface-2); }
 .icon-btn:active { transform: scale(0.95); }
 .model-pill {
+  flex: 0 1 auto; min-width: 0;
   display: flex; align-items: center; gap: 7px; background: var(--surface);
   border: 1px solid var(--line); border-radius: 999px; padding: 7px 12px;
   cursor: pointer; max-width: 100%; overflow: hidden; white-space: nowrap;
@@ -224,6 +226,7 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); flex: 0 0 auto; }
 
 .effort-select {
+  flex: 0 0 auto;
   background: var(--surface); border: 1px solid var(--line); border-radius: 999px;
   padding: 6px 10px; font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.02em;
   color: var(--ink); cursor: pointer;
@@ -473,6 +476,8 @@ html.temp-mode .composer { border-style: dashed; }
 .scrim { display: none; }
 
 @media (max-width: 839px) {
+  /* mobile inputs at 16px: stops iOS Safari focus auto-zoom (openclaw #63644) */
+  #input, .side-foot textarea, .side-foot select, .chat-search input { font-size: 16px; }
   .app { position: relative; }
   .sidebar {
     position: fixed; inset: 0 auto 0 0; z-index: 30; width: min(86vw, 320px); flex-basis: auto;

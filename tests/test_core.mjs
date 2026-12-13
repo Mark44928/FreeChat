@@ -188,6 +188,15 @@ check("hidden menus stay hidden", cssTextSafe().includes(".chat-menu[hidden]"));
 check("quiet think block (no boxed chrome)", /\.think \{[^}]*border-left:/.test(cssTextSafe()) && !/\.think \{[^}]*border: 1px solid var\(--line\);/.test(cssTextSafe()));
 function cssTextSafe() { try { return readFileSync(join(ROOT, "css/styles.css"), "utf8"); } catch { return ""; } }
 
+// ---------- every called app function is defined (regression: exitTemporary) ----------
+{
+  const defined = new Set([...appSrc.matchAll(/(?:async\s+)?function\s+([A-Za-z_$][\w$]*)/g)].map((m) => m[1]));
+  for (const name of ["syncTempUI", "exitTemporary", "togglePin", "exportChatMenu", "shareChat", "editMessage", "listenTo"]) {
+    check(`defined: ${name}`, defined.has(name));
+  }
+  check("renderChat syncs temp UI", /function renderChat\(\) \{[\s\S]*?syncTempUI\(\);/.test(appSrc));
+}
+
 // ---------- stylesheet actually linked ----------
 check("index links css/styles.css", /<link[^>]+href="css\/styles\.css"/.test(html));
 check("no dead empty <style> block", !/<style>\s*<\/style>/.test(html));

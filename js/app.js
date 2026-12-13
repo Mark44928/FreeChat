@@ -35,7 +35,6 @@ const state = {
   filterFree: true,
 };
 
-const providers = [];
 let current = null; // active chat object
 
 // ---------- persistence ----------
@@ -318,6 +317,7 @@ function renderChat() {
     .map((m, i) => messageHtml(m, i % 6))
     .join("");
   wireMessageExtras();
+  syncTempUI();
   syncCustomBox();
   scrollToBottom();
   renderContext();
@@ -1031,6 +1031,37 @@ function toggleSidebar() {
 }
 function closeSidebarMobile() {
   if (window.matchMedia("(max-width: 839px)").matches) setSidebar(false);
+}
+
+function syncTempUI() {
+  const on = !!(current && current.secret);
+  const btn = $("#temp-toggle");
+  const banner = $("#temp-banner");
+  if (btn) {
+    btn.classList.toggle("on", on);
+    btn.setAttribute("aria-pressed", on ? "true" : "false");
+    btn.title = on
+      ? "Temporary chat is on — tap to exit (chat is deleted)"
+      : "Temporary chat — not saved";
+  }
+  if (banner) banner.hidden = !on;
+  document.documentElement.classList.toggle("temp-mode", on);
+}
+
+function exitTemporary() {
+  if (!current || !current.secret) return;
+  const id = current.id;
+  state.chats = state.chats.filter((c) => c.id !== id);
+  const next = state.chats.find((c) => !c.secret) || null;
+  state.activeId = next?.id || null;
+  if (next) localStorage.setItem(LS.active, next.id);
+  else localStorage.setItem(LS.active, "");
+  current = next || newChat(false);
+  saveChats();
+  renderChatList();
+  renderChat();
+  syncTempUI();
+  toast("Temporary chat closed — nothing was saved.", "info", 2200);
 }
 
 // ---------- misc ----------
