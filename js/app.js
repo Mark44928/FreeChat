@@ -588,7 +588,7 @@ async function send(text) {
   const thinkEl = document.createElement("details");
   thinkEl.className = "think live";
   thinkEl.open = true;
-  thinkEl.innerHTML = `<summary><span class="think-label">Thinking…</span><span class="think-chev">▾</span></summary><div class="think-body md"></div>`;
+  thinkEl.innerHTML = `<summary><span class="think-dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="think-label">Thinking…</span><span class="think-chev">▾</span></summary><div class="think-body md"></div>`;
   const thinkBody = thinkEl.querySelector(".think-body");
   const thinkLabel = thinkEl.querySelector(".think-label");
   const msgWrap = $("#messages").lastElementChild;
@@ -596,9 +596,10 @@ async function send(text) {
   const thinkT0 = Date.now();
   assistant._thinkT0 = thinkT0;
   const bubble = $("#messages").lastElementChild?.querySelector(".bubble");
+  bubble?.classList.add("is-streaming");
   const liveStatus = document.createElement("div");
   liveStatus.className = "live-status";
-  liveStatus.textContent = "thinking…";
+  liveStatus.innerHTML = `<span class="think-dots" aria-hidden="true"><i></i><i></i><i></i></span><span>thinking…</span>`;
   if (bubble) bubble.after(liveStatus);
 
   state.streaming = true;
@@ -671,11 +672,13 @@ async function send(text) {
     if (out.reasoningMs) assistant.reasoningMs = out.reasoningMs;
     if (out.model && out.model !== modelId) current.servedBy = out.model;
     delete assistant._thinkT0;
+    bubble?.classList.remove("is-streaming");
     liveStatus.remove();
     thinkEl.remove();
     saveChats();
     renderChat();
   } catch (err) {
+    bubble?.classList.remove("is-streaming");
     liveStatus?.remove();
     thinkEl?.remove();
     if (err.name === "AbortError") {
