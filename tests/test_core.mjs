@@ -182,6 +182,10 @@ check("exportText plain transcript", txtExport.startsWith("You: q"));
 const share = core.sharePayload({ title: "T", messages: [{ role: "user", content: "x", attachments: [{ name: "a.png", kind: "image" }] }] });
 check("share payload drops attachments", !JSON.stringify(share).includes("a.png") && share.messages[0].content === "x");
 
+check("single live think block path", appSrc.includes('querySelectorAll(".think.live")'));
+check("quiet think block (no boxed chrome)", /\.think \{[^}]*border-left:/.test(cssTextSafe()) && !/\.think \{[^}]*border: 1px solid var\(--line\);/.test(cssTextSafe()));
+function cssTextSafe() { try { return readFileSync(join(ROOT, "css/styles.css"), "utf8"); } catch { return ""; } }
+
 // ---------- stylesheet actually linked ----------
 check("index links css/styles.css", /<link[^>]+href="css\/styles\.css"/.test(html));
 check("no dead empty <style> block", !/<style>\s*<\/style>/.test(html));

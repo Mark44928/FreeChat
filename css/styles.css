@@ -135,7 +135,7 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .chat-wrap .chat-row { flex: 1; min-width: 0; }
 .chat-menu-btn {
   background: transparent; border: 0; color: var(--muted); border-radius: 6px;
-  width: 30px; flex: 0 0 auto; cursor: pointer; opacity: 0;
+  width: 26px; flex: 0 0 auto; cursor: pointer; opacity: 0; font-size: 13px;
   transition: opacity var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
 }
 .chat-wrap:hover .chat-menu-btn, .chat-wrap:focus-within .chat-menu-btn { opacity: 1; }
@@ -212,7 +212,6 @@ button, input, textarea, select { font: inherit; color: inherit; }
   display: flex; align-items: center; gap: 7px; background: var(--surface);
   border: 1px solid var(--line); border-radius: 999px; padding: 7px 12px;
   cursor: pointer; max-width: 100%; overflow: hidden; white-space: nowrap;
-  box-shadow: var(--shadow-ring);
   transition: border-color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out);
 }
 .model-pill:hover { border-color: var(--line-strong); }
@@ -226,7 +225,7 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .effort-select {
   background: var(--surface); border: 1px solid var(--line); border-radius: 999px;
   padding: 6px 10px; font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.02em;
-  color: var(--ink); cursor: pointer; box-shadow: var(--shadow-ring);
+  color: var(--ink); cursor: pointer;
 }
 .effort-select:disabled { opacity: 0.55; cursor: not-allowed; }
 
@@ -310,7 +309,7 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .md li { margin: 3px 0; }
 .md li::marker { color: var(--accent); }
 .md code { background: var(--surface-2); border: 1px solid var(--line); padding: 1px 5px; border-radius: 4px; font-size: 0.86em; font-family: var(--font-mono); }
-.code-block { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; margin: 10px 0; box-shadow: var(--shadow-ring); }
+.code-block { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; margin: 10px 0; }
 .code-head {
   display: flex; align-items: center; justify-content: space-between; padding: 5px 10px;
   background: var(--paper-2); border-bottom: 1px solid var(--line);
@@ -373,12 +372,11 @@ button, input, textarea, select { font: inherit; color: inherit; }
 
 .composer-wrap { padding: 10px 14px calc(14px + env(safe-area-inset-bottom)); background: var(--paper); border-top: 1px solid var(--line); }
 .composer {
-  max-width: 800px; margin: 0 auto; background: var(--surface); border: 1px solid var(--line-strong);
+  max-width: 800px; margin: 0 auto; background: var(--surface); border: 1px solid var(--line);
   border-radius: 8px; padding: 8px 8px 8px 10px; display: flex; flex-direction: column; gap: 6px;
-  box-shadow: var(--shadow-ring);
   transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur) var(--ease-out);
 }
-.composer:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-tint), var(--shadow-ring); }
+.composer:focus-within { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .composer-row { display: flex; align-items: flex-end; gap: 8px; }
 #input {
   flex: 1; resize: none; background: transparent; border: 0; color: var(--ink);
@@ -496,8 +494,8 @@ button, input, textarea, select { font: inherit; color: inherit; }
 
 /* ---------- thinking / reasoning disclosure ---------- */
 .think {
-  border: 1px solid var(--line); border-radius: 6px; background: var(--surface-2);
-  max-width: 72ch; overflow: hidden;
+  border: 0; border-left: 2px solid var(--line-strong); border-radius: 0;
+  background: transparent; max-width: 72ch; overflow: hidden;
 }
 .think summary {
   display: flex; align-items: center; gap: 8px; cursor: pointer; list-style: none;
@@ -511,7 +509,7 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .think-chev { color: var(--muted); transition: transform var(--dur-fast) var(--ease-out); font-style: normal; }
 .think[open] .think-chev { transform: rotate(180deg); }
 .think-body {
-  border-top: 1px solid var(--line); padding: 10px 12px 12px;
+  padding: 8px 4px 10px 10px;
   font-size: 13.5px; color: var(--ink-soft);
   max-height: 320px; overflow-y: auto;
 }

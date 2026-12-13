@@ -502,6 +502,9 @@ async function send(text) {
   current.messages.push(assistant);
   renderChat();
   // Live thinking block: open while reasoning streams, collapses on answer.
+  // One live block per assistant turn, guaranteed: drop any leftover
+  // live block first (a previous render may have detached its node).
+  document.querySelectorAll(".think.live").forEach((el) => el.remove());
   const thinkEl = document.createElement("details");
   thinkEl.className = "think live";
   thinkEl.open = true;
