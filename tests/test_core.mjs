@@ -145,6 +145,7 @@ check("html defaults to a closed sidebar", /<html[^>]+data-sidebar="closed"/.tes
 
 check("send path indexes only the flat catalog", !appSrc.includes("state.models[state.gateway]"));
 check("vision routing reads caps", (appSrc.match(/includes\("vision"\)/g) || []).length >= 1 && appSrc.includes("wantsVision"));
+check("no sidebar secret button", !html.includes('id="new-secret"') && !html.includes("btn-secret"));
 check("no silent model switching", !appSrc.includes("trying another model") && !appSrc.includes("fallbackable"));
 
 const thumbMsgs = buildMessages(

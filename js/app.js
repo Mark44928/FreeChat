@@ -1138,7 +1138,6 @@ function wire() {
     renderChatList();
   });
   $("#new-chat").addEventListener("click", () => startChat(false));
-  $("#new-secret").addEventListener("click", () => startChat(true));
   $("#temp-toggle").addEventListener("click", () => {
     if (current && current.secret) {
       exitTemporary();
