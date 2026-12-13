@@ -155,8 +155,9 @@ export const GATEWAYS = {
     modelsPath: "/models",
     browserOk: true,
     keyed: true,
+    keylessCatalog: true, // /models answers anonymously with zero-price tiers; chat still needs a key
     keyUrl: "https://app.requesty.ai/",
-    note: "Your Requesty key · free models 200/day · zero-price tiers only",
+    note: "Free models list keyless · your key sends (200/day) · zero-price tiers only",
     // Requesty /models pricing tiers: in/out both 0 = free plan model.
     isFree: (m) => {
       const tiers = m.pricing;

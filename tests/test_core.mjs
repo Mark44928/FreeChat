@@ -57,7 +57,7 @@ check("keyed headers need a key", core.gatewayHeaders(core.GATEWAYS.groq, "").Au
 check("google headers carry Bearer + x-goog-api-key", core.gatewayHeaders(core.GATEWAYS.google, "AIza_x")["x-goog-api-key"] === "AIza_x" && core.gatewayHeaders(core.GATEWAYS.google, "AIza_x").Authorization === "Bearer AIza_x");
 check("needsKey helper", core.needsKey(core.GATEWAYS.groq, "") === true && core.needsKey(core.GATEWAYS.groq, "k") === false && core.needsKey(core.GATEWAYS.kilo, "") === false);
 check("memoryKey namespaced", core.memoryKey("groq") === "fc-key-groq");
-check("openrouter catalog is keyless, sending is not", core.GATEWAYS.openrouter.keylessCatalog === true && core.needsKey(core.GATEWAYS.openrouter, "") === true && core.GATEWAYS.google.keylessCatalog !== true && core.GATEWAYS.requesty.keylessCatalog !== true);
+check("openrouter+requesty catalogs keyless, sending not", core.GATEWAYS.openrouter.keylessCatalog === true && core.GATEWAYS.requesty.keylessCatalog === true && core.needsKey(core.GATEWAYS.openrouter, "") === true && core.needsKey(core.GATEWAYS.requesty, "") === true && core.GATEWAYS.google.keylessCatalog !== true && core.GATEWAYS.groq.keylessCatalog !== true);
 check("gateway order covers all", core.GATEWAY_ORDER.includes("kilo") && core.GATEWAY_ORDER.includes("requesty") && core.GATEWAY_ORDER.length === Object.keys(core.GATEWAYS).length);
 check("kilo is browser-safe", core.GATEWAYS.kilo.browserOk === true);
 
