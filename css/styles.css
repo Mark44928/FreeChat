@@ -525,3 +525,5 @@ html.temp-mode .composer { border-style: dashed; }
 }
 .think-body.md > :first-child { margin-top: 0; }
 .think-body.md { overflow-wrap: anywhere; }
+
+[hidden] { display: none !important; }
