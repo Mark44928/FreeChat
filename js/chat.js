@@ -84,7 +84,7 @@ export async function streamChat(opts) {
     const body = {
       model,
       messages: toWire(messages),
-      stream: true,
+      stream: false, // plain JSON: reliable across gateways/browsers; SSE kept below
       max_tokens: 2048,
     };
     if (useTools) {
@@ -95,15 +95,31 @@ export async function streamChat(opts) {
 
     let res;
     for (;;) {
+      // Hard deadline per attempt: a stalled model must fail into the
+      // fallback chain, never hang the chat for minutes.
+      const timeoutSignal =
+        typeof AbortSignal !== "undefined" && AbortSignal.timeout
+          ? AbortSignal.timeout(45000)
+          : null;
+      const effSignal = timeoutSignal
+        ? signal
+          ? AbortSignal.any([signal, timeoutSignal])
+          : timeoutSignal
+        : signal;
       try {
         res = await fetch(gateway.base + "/chat/completions", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(body),
-          signal,
+          signal: effSignal,
         });
       } catch (err) {
-        if (err.name === "AbortError") throw err;
+        if (signal && signal.aborted) throw err;
+        if (err.name === "AbortError" || err.name === "TimeoutError") {
+          throw new ChatError("That model took too long to answer (45s). Trying another free model…", {
+            kind: "server",
+          });
+        }
         const hint =
           gateway.browserOk === false
             ? "This gateway sends no CORS headers, so browsers usually block it — switch to a Kilo model."
