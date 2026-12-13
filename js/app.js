@@ -389,14 +389,24 @@ async function send(text) {
     const fallbackable = new Set(["empty", "server", "rate", "model", "network"]);
     let out = null;
     let lastErr = null;
+    // Image messages only go to vision-capable models (text-only models 400
+    // on image parts and waste the fallback budget).
+    const visionFrom = (list) =>
+      files.some((f) => f.kind === "image")
+        ? list.filter((m) => (m.caps || []).includes("vision"))
+        : list;
     const order = [
       state.model,
       ...state.models
         .filter((m) => m.id !== state.model)
         .map((m) => m.id),
-    ].slice(0, 4);
+    ].slice(0, 6);
+    const visionOrder = visionFrom([
+      ...new Set(order),
+    ]);
+    const tryOrder = visionOrder.length ? visionOrder : order;
 
-    for (const modelId of order) {
+    for (const modelId of tryOrder) {
       if (state.abort.signal.aborted) break;
       tried.push(modelId);
       assistant.content = "";
