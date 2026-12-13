@@ -1124,11 +1124,7 @@ function scheduleKeyReload() {
 }
 
 function openKeySettings(id) {
-  const box = $("#settings-box");
-  if (box && !box.open) box.open = true;
-  setSidebar(true);
-  const f = id ? keyField(id) : null;
-  setTimeout(() => (f || $("#custom-instr"))?.focus(), 60);
+  openSettingsSheet(id);
 }
 
 function promptForKey(gw) {
@@ -1238,6 +1234,23 @@ function autoGrow() {
   const ta = $("#input");
   ta.style.height = "auto";
   ta.style.height = Math.min(180, ta.scrollHeight) + "px";
+}
+
+// ---------- settings sheet (dedicated panel; sidebar holds a launcher) ----------
+function openSettingsSheet(focusId) {
+  const sheet = $("#settings-sheet");
+  if (!sheet) return;
+  sheet.classList.add("open");
+  sheet.setAttribute("aria-hidden", "false");
+  renderKeyFields();
+  const target = (focusId && keyField(focusId)) || $("#custom-instr");
+  setTimeout(() => target?.focus(), 60);
+}
+function closeSettingsSheet() {
+  const sheet = $("#settings-sheet");
+  if (!sheet) return;
+  sheet.classList.remove("open");
+  sheet.setAttribute("aria-hidden", "true");
 }
 
 // ---------- model sheet ----------
@@ -1388,6 +1401,11 @@ function wire() {
     if (e.dataTransfer?.files?.length) addFiles(e.dataTransfer.files);
   });
   $("#custom-instr").addEventListener("input", () => persistCustom());
+  $("#settings-open")?.addEventListener("click", () => openSettingsSheet());
+  $("#settings-close")?.addEventListener("click", closeSettingsSheet);
+  $("#settings-sheet")?.addEventListener("click", (e) => {
+    if (e.target.id === "settings-sheet") closeSettingsSheet();
+  });
   for (const id of Object.keys(state.keys)) {
     const f = keyField(id);
     if (!f) continue;
@@ -1426,6 +1444,7 @@ function wire() {
     if (e.key === "Escape") {
       closeChatMenus();
       closeModelSheet();
+      closeSettingsSheet();
       if (window.matchMedia("(max-width: 839px)").matches) setSidebar(false);
     }
     if ((e.ctrlKey || e.metaKey) && e.key === "k") {

@@ -242,6 +242,7 @@ check("kc to fc storage migration present", appSrc.includes("migrateStorage") &&
 check("key prompt before send", appSrc.includes("promptForKey") && appSrc.includes("needsKey"));
 check("apiKey threaded to streamChat", appSrc.includes("apiKey: state.keys"));
 check("key fields in HTML settings", ["key-google", "key-groq", "key-openrouter", "key-requesty"].every((id) => html.includes(`id="${id}"`)));
+check("settings is a dedicated sheet, not sidebar details", html.includes('id="settings-sheet"') && html.includes('id="settings-open"') && !html.includes("side-settings") && appSrc.includes("openSettingsSheet") && appSrc.includes("closeSettingsSheet"));
 
 // ---------- markdown module shape ----------
 const mdSrc = readFileSync(join(ROOT, "js/markdown.js"), "utf8");

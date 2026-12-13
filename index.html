@@ -39,38 +39,7 @@
     <button class="btn-new" id="new-chat">+ New chat</button>
     <button class="btn-clear" id="clear-all">Clear saved</button>
     <div class="chat-list" id="chat-list"></div>
-    <details class="side-settings" id="settings-box">
-      <summary><span>Settings</span><span class="set-chev">▾</span></summary>
-      <div class="side-foot">
-        <label>Theme <select id="theme">
-          <option value="default">Default</option>
-          <option value="midnight">Midnight</option>
-          <option value="solar">Solar</option>
-          <option value="nord">Nord</option>
-          <option value="dracula">Dracula</option>
-          <option value="gruvbox">Gruvbox</option>
-          <option value="mono">Mono</option>
-          <option value="light">Light</option>
-        </select></label>
-        <label style="flex-direction:column;align-items:stretch;gap:.3rem">
-          <span>Custom instructions</span>
-          <textarea id="custom-instr" placeholder="e.g. answer in Spanish, be brief" maxlength="2000"></textarea>
-        </label>
-        <div class="key-fields">
-          <span class="key-title">API keys <small>(optional, free tiers)</small></span>
-          <label>Google AI Studio <input type="password" id="key-google" autocomplete="off" placeholder="AIza… (free Flash tier)"></label>
-          <p class="side-note key-status" id="key-status-google">No key yet.</p>
-          <label>Groq <input type="password" id="key-groq" autocomplete="off" placeholder="gsk_… (free plan)"></label>
-          <p class="side-note key-status" id="key-status-groq">No key yet.</p>
-          <label>OpenRouter <input type="password" id="key-openrouter" autocomplete="off" placeholder="sk-or-v1-… (:free models)"></label>
-          <p class="side-note key-status" id="key-status-openrouter">No key yet.</p>
-          <label>Requesty <input type="password" id="key-requesty" autocomplete="off" placeholder="Free models, 200/day"></label>
-          <p class="side-note key-status" id="key-status-requesty">No key yet.</p>
-          <p class="side-note">Keys stay only in this browser (localStorage). Never in share links or exports. Free-ranked models only — the app never lists paid models for keyed providers.</p>
-        </div>
-        <p class="side-note">No login. Free models by default; chats stay in this browser.</p>
-      </div>
-    </details>
+    <button class="btn-settings" id="settings-open" type="button">⚙ Settings<span class="set-chev">›</span></button>
   </aside>
   <div class="scrim" id="scrim"></div>
 
@@ -139,6 +108,64 @@
       <button class="icon-btn" id="model-close" aria-label="Close">×</button>
     </div>
     <div class="model-list" id="model-list"></div>
+  </div>
+</div>
+
+<div class="sheet settings-sheet" id="settings-sheet" role="dialog" aria-modal="true" aria-labelledby="settings-title" aria-hidden="true">
+  <div class="sheet-panel settings-panel">
+    <div class="sheet-head settings-head">
+      <button class="icon-btn" id="settings-close" aria-label="Close settings">×</button>
+      <strong id="settings-title">Settings</strong>
+      <span class="grow"></span>
+      <span class="settings-head-note">Free · No login</span>
+    </div>
+    <div class="settings-body" id="settings-body">
+      <section class="set-group" aria-labelledby="set-appearance">
+        <h2 id="set-appearance">Appearance</h2>
+        <label class="set-row"><span>Theme</span><select id="theme">
+          <option value="default">Default</option>
+          <option value="midnight">Midnight</option>
+          <option value="solar">Solar</option>
+          <option value="nord">Nord</option>
+          <option value="dracula">Dracula</option>
+          <option value="gruvbox">Gruvbox</option>
+          <option value="mono">Mono</option>
+          <option value="light">Light</option>
+        </select></label>
+      </section>
+      <section class="set-group" aria-labelledby="set-instructions">
+        <h2 id="set-instructions">Custom instructions</h2>
+        <p class="set-hint">Applies to every chat. Add <code>--- this chat ---</code> on its own line for a per-chat override. Saved automatically.</p>
+        <textarea id="custom-instr" maxlength="2000" placeholder="e.g. answer in Spanish, be brief"></textarea>
+      </section>
+      <section class="set-group" aria-labelledby="set-keys">
+        <h2 id="set-keys">API keys <small>optional · free tiers only</small></h2>
+        <p class="set-hint">Paste a free-tier key to use that provider’s free models. Keys stay only in this browser — never in share links or exports. The app lists free-ranked models only.</p>
+        <div class="key-fields">
+          <div class="key-row">
+            <label for="key-google">Google AI Studio</label>
+            <input type="password" id="key-google" autocomplete="off" placeholder="AIza… (free Flash tier)">
+            <p class="side-note key-status" id="key-status-google">No key yet.</p>
+          </div>
+          <div class="key-row">
+            <label for="key-groq">Groq</label>
+            <input type="password" id="key-groq" autocomplete="off" placeholder="gsk_… (free plan)">
+            <p class="side-note key-status" id="key-status-groq">No key yet.</p>
+          </div>
+          <div class="key-row">
+            <label for="key-openrouter">OpenRouter</label>
+            <input type="password" id="key-openrouter" autocomplete="off" placeholder="sk-or-v1-… (:free models)">
+            <p class="side-note key-status" id="key-status-openrouter">No key yet.</p>
+          </div>
+          <div class="key-row">
+            <label for="key-requesty">Requesty</label>
+            <input type="password" id="key-requesty" autocomplete="off" placeholder="Free models, 200/day">
+            <p class="side-note key-status" id="key-status-requesty">No key yet.</p>
+          </div>
+        </div>
+      </section>
+      <p class="side-note settings-foot">No login. Free models by default; chats stay in this browser.</p>
+    </div>
   </div>
 </div>
 
