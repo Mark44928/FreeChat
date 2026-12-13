@@ -48,6 +48,44 @@ export const GATEWAYS = {
     // Catalog rows are {id, context_length, architecture:{input_modalities}}.
     isFree: (m) => !!m.id,
     label: (m) => String(m.id || ""),
+  },
+  ovh: {
+    id: "ovh",
+    name: "OVHcloud",
+    base: "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1",
+    modelsPath: "/models",
+    browserOk: true,
+    note: "Keyless · 2 req/min per IP+model · EU, no training",
+    // Chat rows only: drop image/embedding/TTS/ASR/guard/specialist rows.
+    isFree: (m) => {
+      const id = String(m.id || "").toLowerCase();
+      if (!id) return false;
+      if (/(tts|whisper|guard|embed|bge|stable-diffusion|rerank|summarise|translate)/.test(id)) return false;
+      return true;
+    },
+    label: (m) => String(m.id || ""),
+    visionHint: (m) => /(^|[^a-z])vl([^a-z]|$)|vision|omni/i.test(String(m.id || "")),
+  },
+  duck: {
+    id: "duck",
+    name: "DuckDuckGo",
+    // Not OpenAI-shaped: chat.js has a dedicated adapter (status challenge
+    // solve + fe-signals + NDJSON stream). base is informational here.
+    base: "https://duckduckgo.com/duckchat/v1",
+    modelsPath: "/models",
+    browserOk: true,
+    duckAdapter: true,
+    note: "Free models · no account · challenge-checked",
+    staticModels: [
+      { id: "gpt-4o-mini", context_window: { tokens: 128000 } },
+      { id: "gpt-5.4-mini", context_window: { tokens: 128000 } },
+      { id: "claude-haiku-5-5", context_window: { tokens: 200000 } },
+      { id: "mistral-small-2603", context_window: { tokens: 128000 } },
+      { id: "tinfoil/gpt-oss-120b", context_window: { tokens: 131072 } },
+      { id: "tinfoil/gemma4-31b", context_window: { tokens: 131072 } },
+    ],
+    isFree: (m) => !!m.id,
+    label: (m) => String(m.id || ""),
   }
 };
 
@@ -81,7 +119,8 @@ export function modelCapabilities(m) {
     modsArr.includes("image") ||
     m.vision === true ||
     cap.vision === true ||
-    (Array.isArray(m.categories) && m.categories.includes("vision"));
+    (Array.isArray(m.categories) && m.categories.includes("vision")) ||
+    (typeof GATEWAYS.ovh?.visionHint === "function" && GATEWAYS.ovh.visionHint(m));
   if (vision) caps.push("vision");
   if (
     params.includes("tools") ||

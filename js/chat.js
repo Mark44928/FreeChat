@@ -1,5 +1,6 @@
 // Chat runtime: streaming SSE, tool-call loop, file parts, retries. Browser only.
 import * as core from "./core.js";
+import { duckChat } from "./duck.js";
 
 const RETRY = { 408: 1, 429: 2, 500: 1, 502: 1, 503: 2, 504: 1 };
 
@@ -111,6 +112,25 @@ export async function streamChat(opts) {
     onTool,
     modelMeta = null,
   } = opts;
+
+  if (gateway && gateway.duckAdapter) {
+    const started = Date.now();
+    try {
+      const out = await duckChat({
+        model,
+        messages,
+        signal,
+        effort,
+        webSearch: opts.webSearch !== false,
+        onToken,
+        onReasoning,
+      });
+      return { ...out, reasoningMs: out.reasoningMs || Math.max(0, Date.now() - started) };
+    } catch (e) {
+      if (e && e.name === "AbortError") throw e;
+      throw new ChatError(String(e.message || e), { kind: "server" });
+    }
+  }
 
   let attempt = 0;
   let carried = "";        // text seen in earlier rounds (e.g. a preamble)
