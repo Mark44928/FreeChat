@@ -4,7 +4,9 @@
 //   FLM auto-router, AI Horde (Bearer 0000000000), OVHcloud KEPLER chat rows.
 //   Keyed (user's own free-tier key, stored only in their browser):
 //   Google AI Studio (Bearer, ACAO echo), Groq (ACAO *), OpenRouter (:free /
-//   zero-pricing rows only, ACAO *), Requesty (zero-price tiers only, ACAO *).
+//   zero-pricing rows only, ACAO *), Requesty (zero-price tiers only, ACAO *),
+//   Hanzo (free:true + outputs text only, ACAO echo), Agnes (published
+//   free-id set, ACAO *).
 //   Free-only rule: a model lists only when its own gateway marks it free
 //   (:free suffix, zero pricing, or the provider's published free-plan ids).
 //   Tavily:      keyless whole-web search (X-Tavily-Access-Mode: keyless).
@@ -37,7 +39,7 @@ export const GATEWAYS = {
         context_window: { tokens: 65536 },
       },
     ],
-    note: "Keyless auto-router · 60/min · 20K/day per IP",
+    note: "Keyless auto-router",
     isFree: (m) => String(m.id || "") === "auto",
     label: (m) => "auto (router)",
   },
@@ -60,7 +62,7 @@ export const GATEWAYS = {
     base: "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1",
     modelsPath: "/models",
     browserOk: true,
-    note: "Keyless · 2 req/min per IP+model · EU, no training",
+    note: "Keyless · EU, no training",
     // Chat rows only: drop image/embedding/TTS/ASR/guard/specialist rows.
     isFree: (m) => {
       const id = String(m.id || "").toLowerCase();
@@ -80,7 +82,7 @@ export const GATEWAYS = {
     keyed: true,
     keyUrl: "https://aistudio.google.com/apikey",
     reasoningParams: false, // OpenAI-compat layer 400s on include_reasoning
-    note: "Your Gemini key · free Flash tier · prompts may train (free quota)",
+    note: "Your Gemini key · prompts may train",
     // No pricing flag in /models: the free tier is a published id set
     // (Google pricing page, Exa-checked 2026-12-13). Flash-Lite + Gemma 4.
     isFree: (m) => GOOGLE_FREE_IDS.has(String(m.id || "").replace(/^models\//, "")),
@@ -95,7 +97,7 @@ export const GATEWAYS = {
     keyed: true,
     keyUrl: "https://console.groq.com/keys",
     reasoningParams: false, // Groq rejects unknown reasoning fields
-    note: "Your Groq key · free plan 30 RPM / 1K RPD on listed models",
+    note: "Your Groq key · free plan",
     // Groq /models has no price flag; free plan = published rate-limit ids.
     isFree: (m) => GROQ_FREE_IDS.has(String(m.id || "")),
     label: (m) => String(m.id || ""),
@@ -109,7 +111,7 @@ export const GATEWAYS = {
     keyed: true,
     keylessCatalog: true, // public /models lists :free rows anonymously; chat still needs a key
     keyUrl: "https://openrouter.ai/keys",
-    note: "Free models list keyless · your key sends (50/day free plan)",
+    note: "Free models list keyless · your key sends",
     // Official rule: pricing.prompt AND pricing.completion both "0", or a
     // :free id. "-1" dynamic routers bill downstream — never free-listed.
     isFree: (m) => {
@@ -129,7 +131,7 @@ export const GATEWAYS = {
     keyed: true,
     keylessCatalog: true, // /models answers anonymously with zero-price tiers; chat still needs a key
     keyUrl: "https://app.requesty.ai/",
-    note: "Free models list keyless · your key sends (200/day) · zero-price tiers only",
+    note: "Free models list keyless · your key sends",
     // Requesty /models pricing tiers: in/out both 0 = free plan model.
     isFree: (m) => {
       const tiers = m.pricing;
@@ -138,9 +140,43 @@ export const GATEWAYS = {
     },
     label: (m) => String(m.id || ""),
   },
+  hanzo: {
+    id: "hanzo",
+    name: "Hanzo",
+    base: "https://api.hanzo.ai/v1",
+    modelsPath: "/models",
+    browserOk: true,
+    keyed: true,
+    keyUrl: "https://console.hanzo.ai/",
+    note: "Your Hanzo key · free plan",
+    // Catalog itself flags free rows (free:true + zero pricing); only text
+    // outputs are chat models (image/audio/video rows share the catalog).
+    isFree: (m) => {
+      if (m.free !== true) return false;
+      const outs = m.outputs;
+      if (Array.isArray(outs) && outs.length && !outs.includes("text")) return false;
+      const p = m.pricing || {};
+      return String(p.prompt) === "0" && String(p.completion) === "0";
+    },
+    label: (m) => String(m.id || ""),
+  },
+  agnes: {
+    id: "agnes",
+    name: "Agnes",
+    base: "https://apihub.agnes-ai.com/v1",
+    modelsPath: "/models",
+    browserOk: true,
+    keyed: true,
+    keyUrl: "https://platform.agnes-ai.com/",
+    note: "Your Agnes key · free forever",
+    // No price flags in /models (401 keyless): published free-id set, same
+    // pattern as Google/Groq. Pro/image/video ids are never listed.
+    isFree: (m) => AGNES_FREE_IDS.has(String(m.id || "")),
+    label: (m) => String(m.id || ""),
+  },
 };
 
-export const GATEWAY_ORDER = ["kilo", "flm", "horde", "ovh", "google", "groq", "openrouter", "requesty"];
+export const GATEWAY_ORDER = ["kilo", "flm", "horde", "ovh", "google", "groq", "openrouter", "requesty", "hanzo", "agnes"];
 
 // Published free-plan model ids (official pricing/rate-limit pages).
 export const GOOGLE_FREE_IDS = new Set([
@@ -159,6 +195,14 @@ export const GROQ_FREE_IDS = new Set([
   "openai/gpt-oss-20b",
   "openai/gpt-oss-safeguard-20b",
   "qwen/qwen3.8-27b",
+]);
+
+// Agnes Flash text models are $0 on every free key (official pricing/FAQ,
+// Exa-checked 2026-12-14); Pro and image/video ids stay out.
+export const AGNES_FREE_IDS = new Set([
+  "agnes-2.0-flash",
+  "agnes-2.5-flash",
+  "agnes-3.0-flash",
 ]);
 
 export function memoryKey(id) {

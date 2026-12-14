@@ -44,6 +44,11 @@ check("nvidia gateway absent (no ACAO on errors)", core.GATEWAYS.nvidia === unde
 check("deepseek gateway absent (no free tier)", core.GATEWAYS.deepseek === undefined);
 check("llmfaucet gateway removed", core.GATEWAYS.llmfaucet === undefined && !core.GATEWAY_ORDER.includes("llmfaucet"));
 check("google/groq/openrouter/requesty keyed", ["google", "groq", "openrouter", "requesty"].every((id) => core.GATEWAYS[id]?.keyed === true));
+check("hanzo/agnes keyed", ["hanzo", "agnes"].every((id) => core.GATEWAYS[id]?.keyed === true));
+check("hanzo free filter is free-flag + text outputs + zero pricing", core.GATEWAYS.hanzo.isFree({ id: "bolt", free: true, outputs: ["text"], pricing: { prompt: "0", completion: "0" } }) && !core.GATEWAYS.hanzo.isFree({ id: "zen-3d", free: true, outputs: ["3d"], pricing: { prompt: "0", completion: "0" } }) && !core.GATEWAYS.hanzo.isFree({ id: "x", free: false, outputs: ["text"], pricing: { prompt: "0", completion: "0" } }) && !core.GATEWAYS.hanzo.isFree({ id: "x", free: true, outputs: ["text"], pricing: { prompt: "1", completion: "0" } }));
+check("agnes free filter is the published flash set", core.GATEWAYS.agnes.isFree({ id: "agnes-2.5-flash" }) && core.GATEWAYS.agnes.isFree({ id: "agnes-3.0-flash" }) && !core.GATEWAYS.agnes.isFree({ id: "agnes-2.5-pro" }) && !core.GATEWAYS.agnes.isFree({ id: "agnes-image-2.1-flash" }));
+check("hanzo/agnes headers need a key", core.gatewayHeaders(core.GATEWAYS.hanzo, "").Authorization === undefined && core.gatewayHeaders(core.GATEWAYS.hanzo, "hz_x").Authorization === "Bearer hz_x" && core.gatewayHeaders(core.GATEWAYS.agnes, "sk_x").Authorization === "Bearer sk_x" && core.needsKey(core.GATEWAYS.hanzo, "") === true && core.needsKey(core.GATEWAYS.agnes, "") === true);
+check("model notes carry no free-limit numbers", !Object.values(core.GATEWAYS).some((gw) => /\d+\s*(req|tokens|rpm|rpd|per day|day)/i.test(gw.note || "")));
 check("google free ids (published free tier)", core.GATEWAYS.google.isFree({ id: "models/gemini-3.8-flash" }) && !core.GATEWAYS.google.isFree({ id: "gemini-4-carbon" }));
 check("groq free ids (published free plan)", core.GATEWAYS.groq.isFree({ id: "openai/gpt-oss-120b" }) && !core.GATEWAYS.groq.isFree({ id: "llama-3.3-70b-versatile" }));
 check("openrouter zero-pricing is free", core.GATEWAYS.openrouter.isFree({ id: "x/y:free", pricing: { prompt: "0", completion: "0" } }) && core.GATEWAYS.openrouter.isFree({ id: "openrouter/free", pricing: { prompt: "0", completion: "0" } }));
@@ -266,7 +271,7 @@ check("gemini server-side tools flag scoped per gateway", chatSrc.includes("incl
 check("gemini combo uses validated tool_choice", chatSrc.includes('isGeminiComboGateway ? "validated" : "auto"'));
 check("server-side-tool 400 has staged fallback", chatSrc.includes("serverToolStage") && chatSrc.includes('text.includes("include_server_side_tool_invocations")') && chatSrc.includes("delete body.tool_config") && chatSrc.includes("delete body.tools"));
 check("requesty reasoning_signature echoed on assistant tool turn", chatSrc.includes("reasoningSignatureOf") && chatSrc.includes("assistantMsg.reasoning_signature = reasoningSignature") && chatSrc.includes("reasoningSignatureOf(msg)"));
-check("key fields in HTML settings", ["key-google", "key-groq", "key-openrouter", "key-requesty"].every((id) => html.includes(`id="${id}"`)));
+check("key fields in HTML settings", ["key-google", "key-groq", "key-openrouter", "key-requesty", "key-hanzo", "key-agnes"].every((id) => html.includes(`id="${id}"`)));
 check("settings is a dedicated sheet, not sidebar details", html.includes('id="settings-sheet"') && html.includes('id="settings-open"') && !html.includes("side-settings") && appSrc.includes("openSettingsSheet") && appSrc.includes("closeSettingsSheet"));
 
 // ---------- markdown module shape ----------

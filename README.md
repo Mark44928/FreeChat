@@ -2,7 +2,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-**A polished AI chat with no login.** Switch between free **Kilo**, **FLM**, **AI Horde** and **OVHcloud** models in one dropdown — or paste your own free-tier key for **Google AI Studio**, **Groq**, **OpenRouter** (`:free` only) and **Requesty** and use their free-ranked models too. Attach images and text files, use the weather tool, pick reasoning effort, and choose from eight themes. Everything runs in your browser; chats stay on your device and keys stay only in your browser.
+**A polished AI chat with no login.** Switch between free **Kilo**, **FLM**, **AI Horde** and **OVHcloud** models in one dropdown — or paste your own free-tier key for **Google AI Studio**, **Groq**, **OpenRouter** (`:free` only), **Requesty**, **Hanzo** and **Agnes** and use their free-ranked models too. Attach images and text files, use the weather tool, pick reasoning effort, and choose from eight themes. Everything runs in your browser; chats stay on your device and keys stay only in your browser.
 
 **Live:** https://mark44928.github.io/KeylessChat/
 
@@ -13,13 +13,13 @@
 Every AI chat app wants an account and a key. FreeChat speaks OpenAI-compatible chat straight from your browser:
 
 - **Keyless, zero setup:** Kilo (`ai-gateway.kilo.ai`, `:free` models), FLM's keyless auto-router, AI Horde volunteer GPUs, and OVHcloud EU endpoints.
-- **Bring your own free key (optional):** Google AI Studio (free Flash tier), Groq (free-plan models), OpenRouter (`:free`/zero-pricing models only), Requesty (zero-price tiers only). Keys live in `localStorage` on your device only — never in share links, exports, or logs. Without a key those groups show "key needed" and stay empty.
+- **Bring your own free key (optional):** Google AI Studio (free Flash tier), Groq (free-plan models), OpenRouter (`:free`/zero-pricing models only), Requesty (zero-price tiers only), Hanzo (free-flagged text models), Agnes (free Flash models). Keys live in `localStorage` on your device only — never in share links, exports, or logs. Without a key those groups show "key needed" and stay empty.
 
 No server of ours sits in the middle. Your prompts go straight to the gateway you picked.
 
 ## Features
 
-- **One dropdown, free models only** — grouped by provider with context size and capability chips (vision, tools, reasoning). Free filtering is per-provider and honest: Kilo `:free` ids, OpenRouter zero pricing or `:free`, Requesty zero-price tiers, and the published free-plan id sets for Google/Groq (their `/models` carry no price flag). Providers are verified live before inclusion; dead free tiers (BlockRun, LLM7, Pollinations direct, LLMFaucet — documented domain NXDOMAIN, chat `422` at probe time), no-free-tier ones (NVIDIA NIM, DeepSeek, Together, Fireworks, Cohere), and CORS-blocked ones (DuckDuckGo chat, SambaNova, Cerebras error responses) were removed or never added.
+- **One dropdown, free models only** — grouped by provider with context size and capability chips (vision, tools, reasoning). Free filtering is per-provider and honest: Kilo `:free` ids, OpenRouter zero pricing or `:free`, Requesty zero-price tiers, Hanzo free-flagged text rows, and the published free-plan id sets for Google/Groq/Agnes (their `/models` carry no price flag). Providers are verified live before inclusion; dead free tiers (BlockRun, Vireonix — both serve no CORS headers, LLM7, Pollinations direct, LLMFaucet — documented domain NXDOMAIN, chat `422` at probe time), no-free-tier ones (NVIDIA NIM, DeepSeek, Together, Fireworks, Cohere), and CORS-blocked ones (DuckDuckGo chat, SambaNova, Cerebras error responses) were removed or never added.
 - **Reasoning effort** — a visible pill in the top bar. Levels come from the model's own catalog entry (`opencode.reasoning_options`: `effort` / `toggle`), with a safe fallback ladder for reasoning-capable models that don't publish levels. Models without reasoning show a disabled control instead of disappearing.
 - **Streaming replies** with a stop button and regenerate.
 - **Files** — images (vision models) and text/code files, drag & drop or picker, 12 MB / 4-file guards. Attachments render inside your bubble (thumbnail or file chip) and count against the context meter.
@@ -64,7 +64,7 @@ sw.js, offline.html   offline shell
 
 ## Privacy
 
-Chats live in `localStorage` on your device. Prompts go to the gateway/model you chose, and free tiers may log prompts — **don't send secrets**. The weather tool sends only the city name to Open-Meteo. Optional API keys you paste (Google/Groq/OpenRouter/Requesty) are stored only in this browser's `localStorage`, sent only to that provider, and never appear in share links or exports.
+Chats live in `localStorage` on your device. Prompts go to the gateway/model you chose, and free tiers may log prompts — **don't send secrets**. The weather tool sends only the city name to Open-Meteo. Optional API keys you paste (Google/Groq/OpenRouter/Requesty/Hanzo/Agnes) are stored only in this browser's `localStorage`, sent only to that provider, and never appear in share links or exports.
 
 ## Related Mark44928 projects
 
