@@ -493,7 +493,7 @@ export function explainError(status, kind, raw) {
   // rewrite), then one short hint. Long bodies are kept whole enough to
   // debug, not truncated mid-sentence at 180 chars.
   const body = (raw || "").replace(/\s+/g, " ").trim();
-  const detail = body ? ` ${body.slice(0, 600)}` : "";
+  const detail = body ? ` ${body.slice(0, 1200)}` : "";
   switch (kind) {
     case "auth":
       return `Key rejected (${status}). Open Settings → API keys to set a free-tier key, or pick another model.${detail}`;
