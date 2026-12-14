@@ -515,7 +515,7 @@ function renderChat() {
   }
   $("#welcome").hidden = true;
   box.innerHTML = current.messages
-    .map((m, i) => messageHtml(m, i % 6))
+    .map((m, i) => messageHtml(m, i))
     .join("");
   wireMessageExtras();
   syncTempUI();
@@ -524,7 +524,10 @@ function renderChat() {
   renderContext();
 }
 
-function messageHtml(m, i) {
+function messageHtml(m, idx) {
+  // idx is the true message index (Edit/Copy/Regen target it). The stagger
+  // delay uses it mod 6 inline so indices never wrap back to old messages.
+  const i = idx % 6;
   if (m.role === "tool") {
     let pretty = m.content;
     try {
@@ -542,14 +545,14 @@ function messageHtml(m, i) {
       .join("");
     const body = m.content ? `<div class="u-text">${escapeHtml(m.content)}</div>` : "";
     const when = m.ts ? `<time class="msg-time" datetime="${new Date(m.ts).toISOString()}">${formatTime(m.ts)}</time>` : "";
-    return `<div class="msg msg-user" style="--i:${i}" data-msg="${i}"><div class="bubble">${atts}${body}</div>${when}<div class="msg-tools"><button class="mini" data-edit-msg="${i}">Edit</button><button class="mini" data-copy-msg="${i}">Copy</button></div></div>`;
+    return `<div class="msg msg-user" style="--i:${i}" data-msg="${idx}"><div class="bubble">${atts}${body}</div>${when}<div class="msg-tools"><button class="mini" data-edit-msg="${idx}">Edit</button><button class="mini" data-copy-msg="${idx}">Copy</button></div></div>`;
   }
-  const listen = "speechSynthesis" in window ? `<button class="mini" data-listen="${i}">Listen</button>` : "";
+  const listen = "speechSynthesis" in window ? `<button class="mini" data-listen="${idx}">Listen</button>` : "";
   const whenA = m.ts ? `<time class="msg-time" datetime="${new Date(m.ts).toISOString()}">${formatTime(m.ts)}</time>` : "";
   return `<div class="msg msg-assistant" style="--i:${i}">${thinkBlockHtml(m.reasoning, m.reasoningMs, false)}<div class="bubble md">${renderMarkdown(m.content)}</div>
     <div class="msg-tools">
-      <button class="mini" data-copy-msg="${i}">Copy</button>
-      <button class="mini" data-regen="${i}">Regenerate</button>
+      <button class="mini" data-copy-msg="${idx}">Copy</button>
+      <button class="mini" data-regen="${idx}">Regenerate</button>
       ${listen}
     </div>${whenA}</div>`;
 }

@@ -265,6 +265,7 @@ check("keyed gate stored per provider", appSrc.includes("memoryKey") && appSrc.i
 check("kc to fc storage migration present", appSrc.includes("migrateStorage") && appSrc.includes("kc-chats"));
 check("key prompt before send", appSrc.includes("promptForKey") && appSrc.includes("needsKey"));
 check("apiKey threaded to streamChat", appSrc.includes("apiKey: state.keys"));
+check("message buttons target true index, stagger wraps separately", appSrc.includes("messageHtml(m, i)") && appSrc.includes("data-msg=\"${idx}\"") && appSrc.includes("data-edit-msg=\"${idx}\"") && appSrc.includes("const i = idx % 6") && !appSrc.includes("messageHtml(m, i % 6)"));
 check("modeldx cached with TTL, topped up, never overrides", appSrc.includes("fc-modeldx") && appSrc.includes("MODELDX_TTL_MS") && appSrc.includes("topUpCaps") && appSrc.includes("if (!ctx && hit.ctx)") && appSrc.includes("loadCachedIndex"));
 check("modeldx serves stale cache, refresh keeps last good copy", appSrc.includes("indexFresh") && appSrc.includes("Date.now() - saved.at < MODELDX_TTL_MS") && appSrc.includes("else if (!indexFresh)") && appSrc.includes("await refreshIndex()") && !appSrc.includes("refreshIndex().catch"));
 check("image attach blocked on non-vision models with note", appSrc.includes("can't see images") && appSrc.includes('!(meta.caps || []).includes("vision")') && appSrc.includes("Text files still work"));
