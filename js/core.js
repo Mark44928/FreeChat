@@ -1,9 +1,9 @@
 // Providers, model catalog, reasoning effort, tools. Pure enough to test in node.
 // Provider catalogs are fetched at runtime. models.dev metadata is cached
-// locally and used only to fill gaps or, for Google/Groq/Agnes, to derive
-// free listings from zero-cost text rows (their own catalogs carry no
-// usable price flag). Listings fail closed when the required signal is
-// absent.
+// locally and used to fill gaps and, for Agnes, to derive free listings
+// from provider-scoped zero-cost text rows. Google/Groq listings use
+// family patterns because their catalogs and models.dev carry list prices,
+// not free-tier prices.
 
 export const GATEWAYS = {
   kilo: {
@@ -43,9 +43,16 @@ export const GATEWAYS = {
     keyUrl: "https://aistudio.google.com/apikey",
     reasoningParams: false, // OpenAI-compat layer 400s on include_reasoning
     note: "Your Gemini key · prompts may train",
-    // Free listings are derived from the provider-scoped models.dev index
-    // (see freeIndexFilter below); app.js attaches those facts per row.
-    isFree: (m) => freeIndexFilter(m),
+    // No price flag in /models, and models.dev cost is list price (free
+    // rows carry paid prices there). Free tier = Flash family + Gemma,
+    // minus the paid-only frontier names (Hydrogen is the free 4-series exception).
+    isFree: (m) => {
+      const id = String(m.id || "").replace(/^models\//, "");
+      if (/-(carbon|neon|argon)([-@:]|$)/i.test(id) || /-pro([-@:]|$)/i.test(id)) return false;
+      if (/(^|\/)gemini-4-hydrogen/i.test(id)) return true;
+      if (/flash/i.test(id)) return true;
+      return /(^|\/)gemma-/i.test(id);
+    },
     label: (m) => String(m.id || "").replace(/^models\//, ""),
   },
   groq: {
@@ -58,8 +65,15 @@ export const GATEWAYS = {
     keyUrl: "https://console.groq.com/keys",
     reasoningParams: false, // Groq rejects unknown reasoning fields
     note: "Your Groq key · free plan",
-    // Derived from provider-scoped models.dev zero-cost text rows.
-    isFree: (m) => freeIndexFilter(m),
+    // No price flag in /models and models.dev cost is list price.
+    // Chat free-plan pattern: gpt-oss family + qwen 27b line, minus
+    // contact-sales and non-chat (audio/guard) families.
+    isFree: (m) => {
+      const id = String(m.id || "");
+      if (/(whisper|orpheus|prompt-guard)/i.test(id)) return false;
+      if (/gpt-oss/i.test(id)) return true;
+      return /qwen.*-27b/i.test(id);
+    },
     label: (m) => String(m.id || ""),
   },
   openrouter: {

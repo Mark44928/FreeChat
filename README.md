@@ -19,7 +19,7 @@ No server of ours sits in the middle. Your prompts go straight to the gateway yo
 
 ## Features
 
-- **One dropdown, free models only** — grouped by provider with context size and capability chips (vision, tools, reasoning). Listings are derived at runtime from each gateway's own free marker; Google/Groq/Agnes use provider-scoped models.dev zero-cost text rows because their catalogs do not expose a usable free flag. Dead tiers, no-free-tier providers, and browser-inaccessible endpoints are excluded.
+- **One dropdown, free models only** — grouped by provider with context size and capability chips (vision, tools, reasoning). Listings derive from each gateway's free marker at runtime; Agnes uses provider-scoped models.dev zero-cost rows, Google/Groq use family patterns (their catalogs expose list prices, not free-tier prices). Dead tiers, no-free-tier providers, and browser-inaccessible endpoints are excluded.
 - **Reasoning effort** — a visible pill in the top bar. Levels come from the model's own catalog entry (`opencode.reasoning_options`: `effort` / `toggle`), with a safe fallback ladder for reasoning-capable models that don't publish levels. Models without reasoning show a disabled control instead of disappearing.
 - **Streaming replies** with a stop button and regenerate.
 - **Files** — images (vision models) and text/code files, drag & drop or picker, 12 MB / 4-file guards. Attachments render inside your bubble (thumbnail or file chip) and count against the context meter.
