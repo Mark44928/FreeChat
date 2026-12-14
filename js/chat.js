@@ -162,10 +162,12 @@ export async function streamChat(opts) {
       model,
       messages: toWire(messages),
       stream: true, // SSE: live reasoning + tokens as they arrive
-      max_tokens: maxTokens,
+      max_tokens: Math.max(maxTokens, 8192),
       // Some gateways 400 when reasoning is requested on a non-reasoning
       // model (or at all, e.g. Google/Groq). Gate on catalog metadata;
       // gateways that reject the param never get it, even without meta.
+      // Reasoning models count thinking tokens against max_tokens, so
+      // start at 8192 to leave room for both thinking and the answer.
       ...(modelMeta
         ? core.reasoningParams(modelMeta, gateway)
         : gateway.reasoningParams === false
@@ -401,7 +403,9 @@ export async function streamChat(opts) {
       return { text: finalText, model: answeredModel, reasoning, reasoningMs: reasoningMs(reasoningStartedAt, reasoningEndedAt) };
     }
     // Reasoning-only replies (common on router models) land here with no
-    // content and no tool calls. Signal it so the caller can try another model.
+    // content and no tool calls: thinking tokens count against max_tokens.
+    // Since we start at 8192, an empty reply here is a real failure, so
+    // surface the error instead of retrying.
     throw new ChatError(
       "This model returned an empty reply (it spent the thinking budget without answering). Tap Retry, or pick another model.",
       { kind: "empty" }
