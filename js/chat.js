@@ -464,6 +464,22 @@ export function summariseTool(name, args, result) {
       `— from Open-Meteo.`
     );
   }
+  if (name === "get_air_quality" && result.us_aqi !== undefined) {
+    return (
+      `Air quality in ${result.place}: US AQI ${result.us_aqi} (${result.aqi_band}), ` +
+      `PM2.5 ${result.pm25_ugm3} µg/m³, PM10 ${result.pm10_ugm3} µg/m³, ozone ${result.ozone_ugm3} µg/m³, ` +
+      `UV index ${result.uv_index} — from Open-Meteo (CAMS).`
+    );
+  }
+  if (name === "convert_currency" && result.rate !== undefined) {
+    return `${result.amount} ${result.from} = ${result.result} ${result.to} (rate ${result.rate}, ${result.date}) — ECB via Frankfurter.`;
+  }
+  if (name === "get_time" && result.datetime) {
+    return `Time in ${result.city || result.timezone}: ${result.datetime} (${result.timezone}, UTC${result.utc_offset}${result.dst ? ", DST" : ""}).`;
+  }
+  if (name === "fetch_url" && result.text) {
+    return `Fetched ${result.url}${result.title ? ` — "${result.title}"` : ""}:\n${result.text.slice(0, 3000)}`;
+  }
   return `${name}: ${JSON.stringify(result)}`;
 }
 

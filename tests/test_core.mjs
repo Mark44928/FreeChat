@@ -106,6 +106,11 @@ check("weather tool present", core.TOOLS.some((t) => t.function.name === "get_we
 check("web_search tool present", core.TOOLS.some((t) => t.function.name === "web_search"));
 check("web_search summary cites sources", summariseTool("web_search", {}, { query: "Manila", results: [{ title: "Manila", url: "https://en.wikipedia.org/wiki/Manila", snippet: "capital" }] }).includes("en.wikipedia.org"));
 check("weather tool needs city", JSON.stringify(core.TOOLS[0].function.parameters.required) === '["city"]');
+check("fetch_url tool present", core.TOOLS.some((t) => t.function.name === "fetch_url"));
+check("air quality tool present", core.TOOLS.some((t) => t.function.name === "get_air_quality"));
+check("currency tool present", core.TOOLS.some((t) => t.function.name === "convert_currency"));
+check("time tool present", core.TOOLS.some((t) => t.function.name === "get_time"));
+check("calculator tool absent (user vetoed it)", !core.TOOLS.some((t) => t.function.name === "calculate"));
 
 // ---------- DOM contract: every $("#id") in app.js exists in index.html ----------
 const html = readFileSync(join(ROOT, "index.html"), "utf8");
@@ -160,6 +165,12 @@ const wx = summariseTool("get_weather", { city: "Manila" }, {
 check("tool summary includes temp", wx.includes("27 °C"));
 check("tool summary cites source", wx.includes("Open-Meteo"));
 check("tool summary empty on error", summariseTool("get_weather", {}, { error: "nope" }) === "");
+check("air summary includes AQI band", summariseTool("get_air_quality", {}, { place: "Berlin", us_aqi: 42, aqi_band: "good", pm25_ugm3: 5, pm10_ugm3: 9, ozone_ugm3: 40, uv_index: 3 }).includes("US AQI 42 (good)"));
+check("currency summary includes result", summariseTool("convert_currency", {}, { from: "USD", to: "EUR", amount: 100, rate: 0.92, result: 92, date: "2026-12-14" }).includes("= 92 EUR"));
+check("time summary includes datetime", summariseTool("get_time", {}, { city: "Tokyo", timezone: "Asia/Tokyo", datetime: "2026-12-14T10:00:00+09:00", utc_offset: "+09:00", dst: false }).includes("2026-12-14T10:00:00+09:00"));
+check("fetch summary includes text", summariseTool("fetch_url", {}, { url: "https://example.com", title: "Example", text: "hello world" }).includes("hello world"));
+check("fetch_url rejects non-http", (await core.runTool("fetch_url", { url: "file:///etc/passwd" })).error.includes("Only http"));
+check("currency rejects bad code", (await core.runTool("convert_currency", { from: "US", to: "EUR", amount: 1 })).error.includes("3 letters"));
 
 check("429 error text is actionable", explainError(429, "rate", "").includes("Rate-limited"));
 check("context error mentions context", explainError(400, "context", "").includes("context"));

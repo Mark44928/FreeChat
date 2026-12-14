@@ -356,6 +356,177 @@ export async function weatherTool(city) {
 }
 
 
+// --- Extra tools (keyless, CORS-clean, probe-verified) ---
+// Air quality rides the same Open-Meteo geocoder as weather. Currency uses
+// Frankfurter (ECB reference rates, no key, ACAO *). Time uses WorldClock.com
+// (no key, CORS JSON). fetch_url reads one page directly; it only works on
+// CORS-clean sites and returns an error result, never a throw, otherwise.
+export const FETCH_TOOL = {
+  type: "function",
+  function: {
+    name: "fetch_url",
+    description:
+      "Fetch one web page the user gave you (or a search result) and return its full readable text, so you can quote, summarize, or answer from the actual page. Use after web_search when the snippets are not enough. Fails with an error on pages that block browsers; then fall back to web_search.",
+    parameters: {
+      type: "object",
+      properties: { url: { type: "string", description: "Full http(s) URL of the page to read." } },
+      required: ["url"],
+    },
+  },
+};
+
+export const AIR_TOOL = {
+  type: "function",
+  function: {
+    name: "get_air_quality",
+    description:
+      "Get current air quality for a city: US AQI, PM2.5, PM10, ozone, plus UV index. Use when the user asks about air quality, pollution, smog, pollen, or whether it is safe to be outside.",
+    parameters: {
+      type: "object",
+      properties: { city: { type: "string", description: "City name, e.g. New York, Tokyo, or Berlin" } },
+      required: ["city"],
+    },
+  },
+};
+
+export const CURRENCY_TOOL = {
+  type: "function",
+  function: {
+    name: "convert_currency",
+    description:
+      "Convert money between currencies at the latest ECB reference rate (219 currencies, Frankfurter). Use for any 'how much is X in Y' money question; never estimate exchange rates yourself. Rates are reference mid-market values, not live bank rates.",
+    parameters: {
+      type: "object",
+      properties: {
+        from: { type: "string", description: "Source currency code, e.g. USD, EUR, JPY (ISO 4217)." },
+        to: { type: "string", description: "Target currency code, e.g. GBP, PHP, INR (ISO 4217)." },
+        amount: { type: "number", description: "Amount to convert (default 1)." },
+      },
+      required: ["from", "to"],
+    },
+  },
+};
+
+export const TIME_TOOL = {
+  type: "function",
+  function: {
+    name: "get_time",
+    description:
+      "Get the current local time in a place: local datetime, UTC offset, DST status, and the next clock change. Use when the user asks what time it is somewhere else, or before scheduling across zones.",
+    parameters: {
+      type: "object",
+      properties: {
+        zone: { type: "string", description: "IANA time zone like America/New_York, Europe/London, Asia/Tokyo. Omit for the user's own zone." },
+        city: { type: "string", description: "City name like Tokyo or Berlin, when no IANA zone is known." },
+      },
+    },
+  },
+};
+
+const AQI_BAND = (n) =>
+  n == null ? "unknown" : n <= 50 ? "good" : n <= 100 ? "moderate" : n <= 150 ? "unhealthy for sensitive groups" : n <= 200 ? "unhealthy" : "very unhealthy";
+
+async function geocode(city) {
+  const geo = await fetch(
+    "https://geocoding-api.open-meteo.com/v1/search?count=1&language=en&format=json&name=" +
+      encodeURIComponent(city)
+  );
+  if (!geo.ok) throw new Error("geocoding failed (" + geo.status + ")");
+  const g = await geo.json();
+  return (g.results || [])[0] || null;
+}
+
+export async function airQualityTool(city) {
+  const place = await geocode(city);
+  if (!place) return { error: `No place found for "${city}".` };
+  const url =
+    `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${place.latitude}&longitude=${place.longitude}` +
+    "&current=us_aqi,pm2_5,pm10,ozone,uv_index&timezone=auto";
+  const res = await fetch(url);
+  if (!res.ok) throw new Error("air quality fetch failed (" + res.status + ")");
+  const d = await res.json();
+  const c = d.current || {};
+  return {
+    place: [place.name, place.admin1, place.country].filter(Boolean).join(", "),
+    timezone: d.timezone || null,
+    us_aqi: c.us_aqi,
+    aqi_band: AQI_BAND(c.us_aqi),
+    pm25_ugm3: c.pm2_5,
+    pm10_ugm3: c.pm10,
+    ozone_ugm3: c.ozone,
+    uv_index: c.uv_index,
+  };
+}
+
+export async function currencyTool(from, to, amount = 1) {
+  const f = String(from || "").toUpperCase();
+  const t = String(to || "").toUpperCase();
+  if (!/^[A-Z]{3}$/.test(f) || !/^[A-Z]{3}$/.test(t))
+    return { error: `Currency codes must be 3 letters, got "${from}" to "${to}".` };
+  const res = await fetch(`https://api.frankfurter.dev/v2/rate/${f.toLowerCase()}/${t.toLowerCase()}`);
+  const d = await res.json().catch(() => null);
+  if (!res.ok || !d || typeof d.rate !== "number")
+    return { error: `No rate for ${f} to ${t} (${res.status}). Check the currency codes.` };
+  const amt = Number(amount) > 0 ? Number(amount) : 1;
+  return { from: f, to: t, amount: amt, rate: d.rate, result: +(amt * d.rate).toFixed(4), date: d.date || null, source: "ECB reference rate via Frankfurter" };
+}
+
+export async function timeTool(zone, city) {
+  const q = zone
+    ? "tz=" + encodeURIComponent(zone)
+    : city
+      ? "city=" + encodeURIComponent(city)
+      : "";
+  const res = await fetch("https://www.worldclock.com/?wc_api=time" + (q ? "&" + q : ""));
+  const d = await res.json().catch(() => null);
+  if (!res.ok || !d || !d.datetime)
+    return { error: `No time for "${zone || city || "now"}". Give an IANA zone like Europe/London or a city name.` };
+  return {
+    timezone: d.timezone || zone || null,
+    city: d.city || city || null,
+    datetime: d.datetime,
+    utc_offset: d.utc_offset || null,
+    dst: d.dst ?? null,
+    next_change: d.next_change ?? null,
+  };
+}
+
+export async function fetchUrlTool(url) {
+  let u;
+  try {
+    u = new URL(String(url || ""));
+  } catch {
+    return { error: `Not a valid URL: "${url}".` };
+  }
+  if (u.protocol !== "https:" && u.protocol !== "http:")
+    return { error: `Only http(s) URLs can be fetched, got "${u.protocol}".` };
+  let res;
+  try {
+    res = await fetch(u.href);
+  } catch {
+    return { error: `Could not fetch ${u.href}. The page may block browsers (no CORS headers) or be unreachable. Use web_search instead.` };
+  }
+  if (!res.ok) return { error: `Page answered ${res.status} at ${u.href}. Use web_search instead.` };
+  const kind = (res.headers.get("content-type") || "").toLowerCase();
+  if (!kind.includes("text/html") && !kind.includes("text/plain") && !kind.includes("application/json"))
+    return { error: `URL is not a readable page (content-type ${kind || "unknown"}).` };
+  const raw = await res.text();
+  // Drop script/style/nav noise, collapse whitespace, cap the payload.
+  const text = raw
+    .replace(/<(script|style|noscript|svg)[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&quot;/gi, '"')
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 12000);
+  return { url: u.href, title: (raw.match(/<title[^>]*>([^<]*)<\/title>/i) || [])[1]?.trim().slice(0, 200) || null, text };
+}
+
 // --- Chat export / share formats (pure) ---
 export function exportMarkdown(chat) {
   const head = `# ${chat.title || "Chat"}\n\nExported from FreeChat.\n`;
@@ -606,11 +777,15 @@ export async function webSearchTool(query, maxResults = 5) {
   return { query, source: "wikipedia+ddg", results: results.slice(0, n + 2) };
 }
 
-export const TOOLS = [WEATHER_TOOL, WEB_SEARCH_TOOL];
+export const TOOLS = [WEATHER_TOOL, WEB_SEARCH_TOOL, FETCH_TOOL, AIR_TOOL, CURRENCY_TOOL, TIME_TOOL];
 
 export async function runTool(name, args) {
   if (name === "get_weather") return weatherTool(args.city || "");
   if (name === "web_search") return webSearchTool(args.query || "", args.max_results || 5);
+  if (name === "fetch_url") return fetchUrlTool(args.url || "");
+  if (name === "get_air_quality") return airQualityTool(args.city || "");
+  if (name === "convert_currency") return currencyTool(args.from || "", args.to || "", args.amount ?? 1);
+  if (name === "get_time") return timeTool(args.zone || "", args.city || "");
   return { error: `Unknown tool "${name}".` };
 }
 
@@ -667,6 +842,7 @@ export function dateContextLine(date = new Date()) {
 export const SYSTEM_PROMPT = [
   "You are FreeChat, a friendly, precise assistant. Use Markdown when it helps (code fences with language tags, tables, lists).",
   "You may call the get_weather(city) tool when the user asks about the weather. Never invent URLs, temperatures, or dates.",
+  "Use the other tools when they fit: fetch_url(url) to read a specific page in full (after web_search, when snippets are not enough), get_air_quality(city) for pollution/AQI questions, convert_currency(from, to, amount) for money conversion (never estimate FX rates), get_time(zone or city) for the current time in a place. Never invent values those tools would provide.",
   "After a tool returns, answer from the tool result and say briefly where it came from. Never invent weather or search results.",
   "If a request needs data you cannot access, say so plainly instead of guessing.",
 ].join(" ");
