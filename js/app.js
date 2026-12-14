@@ -72,7 +72,7 @@ let current = null; // active chat object
 
 // Starter suggestions: a pool modeled on the big apps (2 cards, reshuffled
 // per empty chat). Each entry demonstrates one capability; tap fills the
-// composer and sends, like the real thing. Stored per chat so a chat's pair
+// composer and sends, like the real thing. Stored per chat so a chat's set
 // is stable for its whole (empty) life; re-rolled on each new chat.
 const SUGGESTION_POOL = [
   { label: "Global news today?", prompt: "What is the global news today? Search the web and summarize the top stories with sources.", cat: "news" },
@@ -89,22 +89,27 @@ const SUGGESTION_POOL = [
   { label: "Summarize this in one line", prompt: "I'll paste text next. Summarize it in one line, then give me the 3 key points as bullets.", cat: "explain" },
 ];
 
-let suggestChatId = null; // chat the current pair was rolled for
+let suggestChatId = null; // chat the current set was rolled for
 
 function rollSuggestions(forChat) {
   const box = $("#suggestions");
   if (!box) return;
   if (forChat && forChat.id === suggestChatId && box.children.length) return;
   suggestChatId = forChat ? forChat.id : null;
-  // Fisher-Yates partial shuffle, then take 2 from different categories.
+  // Fisher-Yates shuffle, then take 4 from different categories.
   const pool = [...SUGGESTION_POOL];
   for (let i = pool.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [pool[i], pool[j]] = [pool[j], pool[i]];
   }
-  const picked = [pool[0]];
-  const second = pool.find((s) => s.cat !== pool[0].cat);
-  if (second) picked.push(second);
+  const picked = [];
+  const seenCats = new Set();
+  for (const s of pool) {
+    if (picked.length >= 4) break;
+    if (seenCats.has(s.cat)) continue;
+    seenCats.add(s.cat);
+    picked.push(s);
+  }
   box.innerHTML = "";
   picked.forEach((s, i) => {
     const b = document.createElement("button");
