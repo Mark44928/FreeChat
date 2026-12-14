@@ -16,7 +16,7 @@ const LS = {
   chats: "fc-chats",
   active: "fc-active",
   disabled: "fc-disabled-models",
-  modelIdx: "fc-modeldx",
+  modelIdx: "fc-modeldx2", // v2: entries carry freeCost (v1 caches lack it)
 };
 
 // One-time move from the KeylessChat keys so returning users keep chats,
@@ -319,8 +319,8 @@ function mapCatalogRows(gw, rows) {
     .map((m) => {
       // Agnes has no price flag of its own; its free filter reads the
       // models.dev index cost attached here (paid rows carry freeCost
-      // false and never list; no index yet = unknown, filter passes to
-      // the static fallback semantics in core.js).
+      // false and never list; no index hit = unknown cost, fail closed
+      // in core.js). Attach ONLY on a hit so known-paid is never masked.
       let row = m;
       if (gw.id === "agnes" && modelIndex && m.id) {
         const hit = core.indexLookup(modelIndex, m.id);

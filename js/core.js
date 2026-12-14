@@ -22,8 +22,16 @@ export const GATEWAYS = {
     modelsPath: "/models",
     browserOk: true,
     note: "Free models, streamed reasoning",
-    isFree: (m) => String(m.id || "").endsWith(":free") || m.isFree === true,
-    label: (m) => String(m.id || "").replace(":free", ""),
+    // isFree flag is authoritative (Exa + live probe 2026-12-14): suffix-only
+    // would list the paid ~z-ai/glm-latest:free row (isFree:false, pricing
+    // $1.4/$4.4). Zero pricing backs the flag up; no expiry field is served
+    // on live rows, so flag + pricing decide.
+    isFree: (m) => {
+      if (m.isFree !== true) return false;
+      const p = m.pricing || {};
+      return String(p.prompt) === "0" && String(p.completion) === "0";
+    },
+    label: (m) => String(m.id || "").replace(/:free$/, ""),
   },
   horde: {
     id: "horde",
@@ -77,13 +85,14 @@ export const GATEWAYS = {
     keylessCatalog: true, // public /models lists :free rows anonymously; chat still needs a key
     keyUrl: "https://openrouter.ai/keys",
     note: "Free models list keyless · your key sends",
-    // Official rule: pricing.prompt AND pricing.completion both "0", or a
-    // :free id. "-1" dynamic routers bill downstream — never free-listed.
+    // Zero pricing on BOTH legs is the only proof (suffix alone lies: paid
+    // base rows share names with :free rows, and labels strip the suffix so
+    // the paid twin looks free). "-1" dynamic routers bill downstream.
     isFree: (m) => {
       const id = String(m.id || "");
-      if (id.endsWith(":free")) return true;
+      if (id.startsWith("google/lyria")) return false;
       const p = m.pricing || {};
-      return String(p.prompt) === "0" && String(p.completion) === "0" && !id.startsWith("google/lyria");
+      return String(p.prompt) === "0" && String(p.completion) === "0";
     },
     label: (m) => String(m.id || "").replace(/:free$/, ""),
   },
@@ -135,16 +144,25 @@ export const GATEWAYS = {
     keyUrl: "https://platform.agnes-ai.com/",
     note: "Your Agnes key · free forever",
     // No price flags in /models (401 keyless). Free = models.dev zero-cost
-    // rows (verified live: exactly the three Flash models read cost 0;
-    // Exa 2026-12-14). mapCatalogRows consults the index; a paid row has
-    // cost > 0 there and never lists. No hardcoded ids.
-    isFree: (m) => !m._costKnown || m._costFree === true,
+    // rows for CHAT models only (Exa pricing page 2026-12-14: 3.0-flash is
+    // the sole $0 text model; 2.5-flash was $0 too; Pro/image/video/sys1 are
+    // metered or non-chat). mapCatalogRows attaches index facts; a row with
+    // no index hit at all never lists (fail closed — the paid video rows in
+    // models.dev carry no cost and sailed through when open).
+    isFree: (m) => {
+      const id = String(m.id || "");
+      if (/(^|\/)agnes-(image|video|sys1)/.test(id) || /-pro($|[-:])/.test(id)) return false;
+      // Offline fallback rows carry their own verified-free tag; live rows
+      // must come from the index (fail closed on no hit).
+      if (m._fallbackFree === true) return true;
+      return m._costKnown === true && m._costFree === true;
+    },
     // Fallback only when /models fetch fails and there is no index to ask:
     // keep the last-known free ids so an outage doesn't empty the group.
     staticModels: [
-      { id: "agnes-2.0-flash", vision: true, tools: true, reasoning: true },
-      { id: "agnes-2.5-flash", vision: true, tools: true, reasoning: true },
-      { id: "agnes-3.0-flash", vision: true, tools: true, reasoning: true },
+      { id: "agnes-2.0-flash", vision: true, tools: true, reasoning: true, _fallbackFree: true },
+      { id: "agnes-2.5-flash", vision: true, tools: true, reasoning: true, _fallbackFree: true },
+      { id: "agnes-3.0-flash", vision: true, tools: true, reasoning: true, _fallbackFree: true },
     ],
     label: (m) => String(m.id || ""),
   },

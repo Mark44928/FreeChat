@@ -21,9 +21,10 @@ const check = (name, cond, detail = "") => {
 };
 
 // ---------- free-model detection ----------
-const kiloFree = { id: "nvidia/nemotron:free" };
+const kiloFree = { id: "nvidia/nemotron:free", isFree: true, pricing: { prompt: "0", completion: "0" } };
 const kiloPaid = { id: "openai/gpt-5.5" };
-check("kilo :free detected", core.GATEWAYS.kilo.isFree(kiloFree));
+check("kilo free needs isFree flag + zero pricing", core.GATEWAYS.kilo.isFree(kiloFree));
+check("kilo suffix-only paid row rejected (glm-latest trap)", !core.GATEWAYS.kilo.isFree({ id: "~z-ai/glm-latest:free", isFree: false, pricing: { prompt: "0.0000014", completion: "0.0000044" } }));
 check("kilo paid rejected", !core.GATEWAYS.kilo.isFree(kiloPaid));
 check("blockrun gateway removed", core.GATEWAYS.blockrun === undefined);
 check("kilo gateway present", !!core.GATEWAYS.kilo);
@@ -44,8 +45,8 @@ check("llmfaucet gateway removed", core.GATEWAYS.llmfaucet === undefined && !cor
 check("google/groq/openrouter/requesty keyed", ["google", "groq", "openrouter", "requesty"].every((id) => core.GATEWAYS[id]?.keyed === true));
 check("hanzo/agnes keyed", ["hanzo", "agnes"].every((id) => core.GATEWAYS[id]?.keyed === true));
 check("hanzo free filter is free-flag + text outputs + zero pricing", core.GATEWAYS.hanzo.isFree({ id: "bolt", free: true, outputs: ["text"], pricing: { prompt: "0", completion: "0" } }) && !core.GATEWAYS.hanzo.isFree({ id: "zen-3d", free: true, outputs: ["3d"], pricing: { prompt: "0", completion: "0" } }) && !core.GATEWAYS.hanzo.isFree({ id: "x", free: false, outputs: ["text"], pricing: { prompt: "0", completion: "0" } }) && !core.GATEWAYS.hanzo.isFree({ id: "x", free: true, outputs: ["text"], pricing: { prompt: "1", completion: "0" } }));
-check("agnes free filter reads index cost (paid never lists)", core.GATEWAYS.agnes.isFree({ id: "agnes-2.5-flash", _costKnown: true, _costFree: true }) && !core.GATEWAYS.agnes.isFree({ id: "agnes-2.5-pro", _costKnown: true, _costFree: false }) && core.GATEWAYS.agnes.isFree({ id: "agnes-2.5-flash" }));
-check("agnes static fallback rows remain for outages", core.GATEWAYS.agnes.staticModels.length === 3 && core.GATEWAYS.agnes.staticModels.every((m) => m.vision === true && m.tools === true));
+check("agnes free filter fails closed (paid/no-hit never lists)", core.GATEWAYS.agnes.isFree({ id: "agnes-3.0-flash", _costKnown: true, _costFree: true }) && !core.GATEWAYS.agnes.isFree({ id: "agnes-2.5-pro", _costKnown: true, _costFree: false }) && !core.GATEWAYS.agnes.isFree({ id: "agnes-video-2.5-flash" }) && !core.GATEWAYS.agnes.isFree({ id: "agnes-2.5-flash" }));
+check("agnes static fallback rows remain for outages", core.GATEWAYS.agnes.staticModels.length === 3 && core.GATEWAYS.agnes.staticModels.every((m) => m.vision === true && m.tools === true && core.GATEWAYS.agnes.isFree(m)));
 check("agnes free ids not hardcoded", core.AGNES_FREE_IDS === undefined);
 check("hanzo/agnes headers need a key", core.gatewayHeaders(core.GATEWAYS.hanzo, "").Authorization === undefined && core.gatewayHeaders(core.GATEWAYS.hanzo, "hz_x").Authorization === "Bearer hz_x" && core.gatewayHeaders(core.GATEWAYS.agnes, "sk_x").Authorization === "Bearer sk_x" && core.needsKey(core.GATEWAYS.hanzo, "") === true && core.needsKey(core.GATEWAYS.agnes, "") === true);
 check("model notes carry no free-limit numbers", !Object.values(core.GATEWAYS).some((gw) => /\d+\s*(req|tokens|rpm|rpd|per day|day)/i.test(gw.note || "")));
@@ -268,7 +269,7 @@ check("kc to fc storage migration present", appSrc.includes("migrateStorage") &&
 check("key prompt before send", appSrc.includes("promptForKey") && appSrc.includes("needsKey"));
 check("apiKey threaded to streamChat", appSrc.includes("apiKey: state.keys"));
 check("message buttons target true index, stagger wraps separately", appSrc.includes("messageHtml(m, i)") && appSrc.includes("data-msg=\"${idx}\"") && appSrc.includes("data-edit-msg=\"${idx}\"") && appSrc.includes("const i = idx % 6") && !appSrc.includes("messageHtml(m, i % 6)"));
-check("modeldx cached with TTL, topped up, never overrides", appSrc.includes("fc-modeldx") && appSrc.includes("MODELDX_TTL_MS") && appSrc.includes("topUpCaps") && appSrc.includes("if (!ctx && hit.ctx)") && appSrc.includes("loadCachedIndex") && appSrc.includes("if (!maxOut && hit.maxOut)"));
+check("modeldx cached with TTL, topped up, never overrides", appSrc.includes("fc-modeldx2") && appSrc.includes("MODELDX_TTL_MS") && appSrc.includes("topUpCaps") && appSrc.includes("if (!ctx && hit.ctx)") && appSrc.includes("loadCachedIndex") && appSrc.includes("if (!maxOut && hit.maxOut)"));
 check("chat uses model maxOut when present", readFileSync(join(ROOT, "js/chat.js"), "utf8").includes("(modelMeta && modelMeta.maxOut) || maxTokens"));
 check("modeldx serves stale cache, refresh keeps last good copy", appSrc.includes("indexFresh") && appSrc.includes("Date.now() - saved.at < MODELDX_TTL_MS") && appSrc.includes("else if (!indexFresh)") && appSrc.includes("await refreshIndex()") && !appSrc.includes("refreshIndex().catch"));
 check("image attach blocked on non-vision models with note", appSrc.includes("can't see images") && appSrc.includes('!(meta.caps || []).includes("vision")') && appSrc.includes("Text files still work"));
