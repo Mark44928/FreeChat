@@ -265,7 +265,17 @@ export function buildModelIndex(catalog) {
 
 export function indexLookup(index, id) {
   if (!index || !id) return null;
-  return index[String(id)] || index["~" + String(id)] || null;
+  const raw = String(id);
+  // Direct Google ids carry a "models/" prefix ("models/gemini-…") while
+  // models.dev keys are bare ("gemini-…"); canonical lookups ("google/gemini-…")
+  // already cover prefixed gateways, so also try the de-prefixed form.
+  const bare = raw.replace(/^models\//, "");
+  return (
+    index[raw] ||
+    index["~" + raw] ||
+    (bare !== raw ? index[bare] || index["~" + bare] : null) ||
+    null
+  );
 }
 
 export function modelCapabilities(m) {

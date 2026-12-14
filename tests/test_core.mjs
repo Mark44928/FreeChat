@@ -67,6 +67,7 @@ check("ctx from limit.context", core.ctxLimit({ limit: { context: 131072 } }) ==
 check("ctx from virtual_context_window", core.ctxLimit({ virtual_context_window: 131072 }) === 131072 && core.ctxLimit({ virtual_context_window: { tokens: 65536 } }) === 65536);
 check("modeldx index builds slim entries", (() => { const idx = core.buildModelIndex({ openrouter: { models: { "openai/gpt-5": { id: "openai/gpt-5", limit: { context: 400000 }, tool_call: true, attachment: true, canonical_model_id: "openai/gpt-5" }, bare: { id: "bare" } } } }); return idx["openai/gpt-5"].ctx === 400000 && idx["openai/gpt-5"].tools === true && idx["openai/gpt-5"].vision === true && idx["~openai/gpt-5"] === idx["openai/gpt-5"] && idx.bare === undefined; })());
 check("modeldx lookup by id and canonical", (() => { const idx = { "a/b": { ctx: 1 }, "~a/b": { ctx: 2 } }; return core.indexLookup(idx, "a/b").ctx === 1 && core.indexLookup({ "~x/y": { ctx: 3 } }, "x/y").ctx === 3 && core.indexLookup(null, "x") === null; })());
+check("modeldx lookup strips Google models/ prefix", core.indexLookup({ "gemini-3.5-flash-lite": { ctx: 1048576 } }, "models/gemini-3.5-flash-lite").ctx === 1048576 && core.indexLookup({ "~gemini-3.5-flash-lite": { ctx: 9 } }, "models/gemini-3.5-flash-lite").ctx === 9);
 check("ctx from context_length", core.ctxLimit({ context_length: 1000000 }) === 1000000);
 check("ctx fallback 0", core.ctxLimit({}) === 0);
 
