@@ -82,6 +82,73 @@
   --line: #e3ddce; --line-strong: #c9bfa5; --ink: #26221a; --ink-soft: #4f4a3e; --muted: #8a8271;
   --accent: #9a3b1f; --accent-ink: #fff8f0; --accent-tint: #f3e3d8; --user-card: #f1ead9;
 }
+/* Catppuccin Mocha — cozy dark, mauve accent (Exa) */
+[data-theme="catppuccin-mocha"] {
+  --paper: #1e1e2e; --paper-2: #181825; --surface: #313244; --surface-2: #45475a;
+  --line: #45475a; --line-strong: #585b70; --ink: #cdd6f4; --ink-soft: #bac2de; --muted: #7f849c;
+  --accent: #cba6f7; --accent-ink: #1e1e2e; --accent-tint: #313244; --user-card: #313244;
+  --shadow-ring: 0 0 0 1px rgba(255,255,255,0.08);
+}
+/* Catppuccin Latte — light pastel, blue accent (Exa) */
+[data-theme="catppuccin-latte"] {
+  --paper: #eff1f5; --paper-2: #e6e9ef; --surface: #ffffff; --surface-2: #ccd0da;
+  --line: #bcc0cc; --line-strong: #acb0be; --ink: #4c4f69; --ink-soft: #5c5f77; --muted: #8c8fa1;
+  --accent: #1e66f5; --accent-ink: #ffffff; --accent-tint: #dce4f5; --user-card: #e6e9ef;
+}
+/* Rosé Pine Main — muted plum dark, iris accent (Exa) */
+[data-theme="rose-pine"] {
+  --paper: #191724; --paper-2: #1f1d2e; --surface: #26233a; --surface-2: #403d52;
+  --line: #403d52; --line-strong: #524f67; --ink: #e0def4; --ink-soft: #908caa; --muted: #6e6a86;
+  --accent: #c4a7e7; --accent-ink: #191724; --accent-tint: #26233a; --user-card: #26233a;
+  --shadow-ring: 0 0 0 1px rgba(255,255,255,0.08);
+}
+/* Rosé Pine Dawn — warm light, iris accent (Exa) */
+[data-theme="rose-pine-dawn"] {
+  --paper: #faf4ed; --paper-2: #f2e9e1; --surface: #fffaf3; --surface-2: #f4ede8;
+  --line: #dfdad9; --line-strong: #cecacd; --ink: #464261; --ink-soft: #797593; --muted: #9893a5;
+  --accent: #907aa9; --accent-ink: #ffffff; --accent-tint: #f2e9e1; --user-card: #f2e9e1;
+}
+/* Tokyo Night — deep blue dark, storm accent (Exa) */
+[data-theme="tokyo-night"] {
+  --paper: #1a1b26; --paper-2: #24283b; --surface: #24283b; --surface-2: #2f3549;
+  --line: #2f3549; --line-strong: #414868; --ink: #c0caf5; --ink-soft: #a9b1d6; --muted: #565f89;
+  --accent: #7aa2f7; --accent-ink: #1a1b26; --accent-tint: #24283b; --user-card: #24283b;
+  --shadow-ring: 0 0 0 1px rgba(255,255,255,0.08);
+}
+/* Ayu Dark — warm dark, gold accent (Exa) */
+[data-theme="ayu-dark"] {
+  --paper: #10141c; --paper-2: #0a0e14; --surface: #1f2430; --surface-2: #2d333d;
+  --line: #2d333d; --line-strong: #3d4552; --ink: #bfbdb6; --ink-soft: #cccac2; --muted: #8a9199;
+  --accent: #e6b450; --accent-ink: #10141c; --accent-tint: #2d333d; --user-card: #1f2430;
+  --shadow-ring: 0 0 0 1px rgba(255,255,255,0.08);
+}
+/* Ayu Light — bright, orange accent (Exa) */
+[data-theme="ayu-light"] {
+  --paper: #fcfcfc; --paper-2: #f5f5f5; --surface: #ffffff; --surface-2: #f0f0f0;
+  --line: #e4e4e4; --line-strong: #cccccc; --ink: #5c6166; --ink-soft: #6b7075; --muted: #9a9fa5;
+  --accent: #f29718; --accent-ink: #ffffff; --accent-tint: #fdf3e3; --user-card: #f5f5f5;
+}
+/* Night Owl — deep navy, sky accent (Exa) */
+[data-theme="night-owl"] {
+  --paper: #011627; --paper-2: #011525; --surface: #0b253f; --surface-2: #1d3b53;
+  --line: #1d3b53; --line-strong: #2a4a63; --ink: #d6deeb; --ink-soft: #a5b6cf; --muted: #5f7a9e;
+  --accent: #82aaff; --accent-ink: #011627; --accent-tint: #0b253f; --user-card: #0b253f;
+  --shadow-ring: 0 0 0 1px rgba(255,255,255,0.09);
+}
+/* Palenight — purple-dark, violet accent (Exa) */
+[data-theme="palenight"] {
+  --paper: #292d3e; --paper-2: #232635; --surface: #32374d; --surface-2: #3a3f57;
+  --line: #3a3f57; --line-strong: #4a5068; --ink: #bfc7d5; --ink-soft: #a6accd; --muted: #707a8c;
+  --accent: #c792ea; --accent-ink: #292d3e; --accent-tint: #32374d; --user-card: #32374d;
+  --shadow-ring: 0 0 0 1px rgba(255,255,255,0.08);
+}
+/* One Dark — Atom classic, blue accent (Exa) */
+[data-theme="one-dark"] {
+  --paper: #282c34; --paper-2: #21252b; --surface: #2d323c; --surface-2: #3e4452;
+  --line: #3e4452; --line-strong: #565f89; --ink: #abb2bf; --ink-soft: #c8ccd4; --muted: #7f848e;
+  --accent: #61afef; --accent-ink: #282c34; --accent-tint: #2d323c; --user-card: #2d323c;
+  --shadow-ring: 0 0 0 1px rgba(255,255,255,0.08);
+}
 
 * { box-sizing: border-box; }
 html, body { height: 100%; }
@@ -427,7 +494,10 @@ html.temp-mode .composer { border-style: dashed; }
 .hljs-built_in, .hljs-type { color: #2563a8; }
 [data-theme="midnight"] .hljs-built_in, [data-theme="dracula"] .hljs-built_in,
 [data-theme="nord"] .hljs-built_in, [data-theme="gruvbox"] .hljs-built_in,
-[data-theme="mono"] .hljs-built_in { color: #7dd3fc; }
+[data-theme="mono"] .hljs-built_in, [data-theme="catppuccin-mocha"] .hljs-built_in,
+[data-theme="rose-pine"] .hljs-built_in, [data-theme="tokyo-night"] .hljs-built_in,
+[data-theme="ayu-dark"] .hljs-built_in, [data-theme="night-owl"] .hljs-built_in,
+[data-theme="palenight"] .hljs-built_in, [data-theme="one-dark"] .hljs-built_in { color: #7dd3fc; }
 .hljs-meta, .hljs-tag { color: var(--muted); }
 .hljs-deletion { color: var(--err); }
 

@@ -1303,7 +1303,11 @@ function promptForKey(gw) {
 }
 
 // ---------- theme ----------
-const THEMES = ["default", "midnight", "solar", "nord", "dracula", "gruvbox", "mono", "light"];
+const THEMES = [
+  "default", "midnight", "solar", "nord", "dracula", "gruvbox", "mono", "light",
+  "catppuccin-mocha", "catppuccin-latte", "rose-pine", "rose-pine-dawn",
+  "tokyo-night", "ayu-dark", "ayu-light", "night-owl", "palenight", "one-dark",
+];
 function applyTheme(t) {
   document.documentElement.setAttribute("data-theme", t);
   localStorage.setItem(LS.theme, t);
