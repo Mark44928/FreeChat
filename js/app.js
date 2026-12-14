@@ -592,6 +592,19 @@ async function send(text) {
     toast("No free model available yet — wait for the catalog or check your network.", "error");
     return;
   }
+  // Send-time backstop: an image staged before a model switch must not go
+  // to a model that cannot see it. Block before anything is pushed.
+  if (state.files.some((f) => f.kind === "image")) {
+    const meta = currentModelMeta();
+    if (meta && !(meta.caps || []).includes("vision")) {
+      toast(
+        `"${meta.label || state.model}" can't see images — pick a vision (VL) model or remove the photo. Text files still work.`,
+        "error",
+        6000
+      );
+      return;
+    }
+  }
   if (!current) current = newChat();
   if (current.shared) {
     // Shared-link chats are read-only copies: sending forks a normal chat
@@ -676,20 +689,9 @@ async function send(text) {
   ];
 
   try {
-    // The picked model stays picked: no silent switching (like ChatGPT/
-    // Claude). It answers, errors, or the user stops it. Vision asks go
-    // to a vision model only when the picked one cannot see images -
-    // and that switch is always announced.
-    const modelMeta = currentModelMeta();
-    const wantsVision = files.some((f) => f.kind === "image");
-    let modelId = state.model;
-    if (wantsVision && !(modelMeta?.caps || []).includes("vision")) {
-      const vision = state.models.find((m) => (m.caps || []).includes("vision"));
-      if (vision) {
-        toast(`"${state.model}" can't see images — asking ${vision.id} instead.`, "info", 5000);
-        modelId = vision.id;
-      }
-    }
+    // Picked model stays picked: images are blocked at attach time and
+    // again before send on non-vision models, so nothing to switch here.
+    const modelId = state.model;
 
     const out = await streamChat({
       gateway,
@@ -1078,6 +1080,17 @@ async function addFiles(fileList) {
     }
     const isImage = file.type.startsWith("image/");
     if (isImage) {
+      // Text-only model? Block the image at attach time with a note; text
+      // files stay allowed. ("Model does not support image inputs" pattern.)
+      const meta = currentModelMeta();
+      if (meta && !(meta.caps || []).includes("vision")) {
+        toast(
+          `"${meta.label || state.model}" can't see images — pick a vision (VL) model or remove the photo. Text files still work.`,
+          "error",
+          6000
+        );
+        continue;
+      }
       const dataUrl = await readAsDataUrl(file);
       const thumb = await thumbDataUrl(file);
       state.files.push({ name: file.name, kind: "image", dataUrl, thumbDataUrl: thumb, size: file.size });

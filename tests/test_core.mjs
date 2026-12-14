@@ -188,7 +188,7 @@ check("mobile drawer opens only on [data-sidebar=open]", mobileBlock.includes('[
 check("html defaults to a closed sidebar", /<html[^>]+data-sidebar="closed"/.test(html));
 
 check("send path indexes only the flat catalog", !appSrc.includes("state.models[state.gateway]"));
-check("vision routing reads caps", (appSrc.match(/includes\("vision"\)/g) || []).length >= 1 && appSrc.includes("wantsVision"));
+check("vision gating reads caps", (appSrc.match(/includes\("vision"\)/g) || []).length >= 2 && appSrc.includes("can't see images"));
 check("no sidebar secret button", !html.includes('id="new-secret"') && !html.includes("btn-secret"));
 check("no silent model switching", !appSrc.includes("trying another model") && !appSrc.includes("fallbackable"));
 
@@ -263,6 +263,8 @@ check("keyed gate stored per provider", appSrc.includes("memoryKey") && appSrc.i
 check("kc to fc storage migration present", appSrc.includes("migrateStorage") && appSrc.includes("kc-chats"));
 check("key prompt before send", appSrc.includes("promptForKey") && appSrc.includes("needsKey"));
 check("apiKey threaded to streamChat", appSrc.includes("apiKey: state.keys"));
+check("image attach blocked on non-vision models with note", appSrc.includes("can't see images") && appSrc.includes('!(meta.caps || []).includes("vision")') && appSrc.includes("Text files still work"));
+check("no silent vision model switch at send", !appSrc.includes("asking ${vision.id} instead"));
 check("suggestions container in HTML", html.includes('id="suggestions"') && !html.includes('data-prompt='));
 check("suggestions rolled per empty chat", appSrc.includes("rollSuggestions") && appSrc.includes("SUGGESTION_POOL") && appSrc.includes("suggestChatId") && appSrc.includes("Math.random()") && appSrc.includes("picked.length >= 4"));
 const chatSrc = readFileSync(join(ROOT, "js/chat.js"), "utf8");
