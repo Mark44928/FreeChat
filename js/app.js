@@ -1500,8 +1500,18 @@ function wire() {
   $("#stop").addEventListener("click", () => {
     if (state.abort) state.abort.abort();
   });
+  // Detect touch-primary device (the cross-browser standard for "mobile").
+  // On mobile: Enter = newline, Send button always visible.
+  // On desktop: Enter = send, Shift+Enter = newline.
+  const isMobile = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
   $("#input").addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+    const isPlainEnter = e.key === "Enter" && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.isComposing;
+    if (isMobile) {
+      if (isPlainEnter) {
+        // Let the textarea handle the newline natively; don't send.
+        return;
+      }
+    } else if (isPlainEnter) {
       e.preventDefault();
       send();
     }
