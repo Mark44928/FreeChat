@@ -1,7 +1,7 @@
 // Providers, model catalog, reasoning effort, tools. Pure enough to test in node.
 // Probe-verified 2026-12-13 (browser-direct CORS unless noted):
 //   Keyless: Kilo :free models (reasoning under opencode.reasoning_options),
-//   FLM auto-router, AI Horde (Bearer 0000000000), OVHcloud KEPLER chat rows.
+//   AI Horde (Bearer 0000000000), OVHcloud KEPLER chat rows.
 //   Keyed (user's own free-tier key, stored only in their browser):
 //   Google AI Studio (Bearer, ACAO echo), Groq (ACAO *), OpenRouter (:free /
 //   zero-pricing rows only, ACAO *), Requesty (zero-price tiers only, ACAO *),
@@ -22,26 +22,6 @@ export const GATEWAYS = {
     note: "Free models, streamed reasoning",
     isFree: (m) => String(m.id || "").endsWith(":free") || m.isFree === true,
     label: (m) => String(m.id || "").replace(":free", ""),
-  },
-  flm: {
-    id: "flm",
-    name: "FLM",
-    base: "https://flm.stonech.at/v1",
-    modelsPath: "/models",
-    browserOk: true,
-    staticModels: [
-      {
-        id: "auto",
-        created: 0,
-        owned_by: "flm",
-        reasoning: true,
-        tools: true,
-        context_window: { tokens: 65536 },
-      },
-    ],
-    note: "Keyless auto-router",
-    isFree: (m) => String(m.id || "") === "auto",
-    label: (m) => "auto (router)",
   },
   horde: {
     id: "horde",
@@ -176,7 +156,7 @@ export const GATEWAYS = {
   },
 };
 
-export const GATEWAY_ORDER = ["kilo", "flm", "horde", "ovh", "google", "groq", "openrouter", "requesty", "hanzo", "agnes"];
+export const GATEWAY_ORDER = ["kilo", "horde", "ovh", "google", "groq", "openrouter", "requesty", "hanzo", "agnes"];
 
 // Published free-plan model ids (official pricing/rate-limit pages).
 export const GOOGLE_FREE_IDS = new Set([

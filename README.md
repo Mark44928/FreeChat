@@ -2,7 +2,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-**A polished AI chat with no login.** Switch between free **Kilo**, **FLM**, **AI Horde** and **OVHcloud** models in one dropdown — or paste your own free-tier key for **Google AI Studio**, **Groq**, **OpenRouter** (`:free` only), **Requesty**, **Hanzo** and **Agnes** and use their free-ranked models too. Attach images and text files, use the weather tool, pick reasoning effort, and choose from eight themes. Everything runs in your browser; chats stay on your device and keys stay only in your browser.
+**A polished AI chat with no login.** Switch between free **Kilo**, **AI Horde** and **OVHcloud** models in one dropdown — or paste your own free-tier key for **Google AI Studio**, **Groq**, **OpenRouter** (`:free` only), **Requesty**, **Hanzo** and **Agnes** and use their free-ranked models too. Attach images and text files, use the weather tool, pick reasoning effort, and choose from eight themes. Everything runs in your browser; chats stay on your device and keys stay only in your browser.
 
 **Live:** https://mark44928.github.io/KeylessChat/
 
@@ -12,7 +12,7 @@
 
 Every AI chat app wants an account and a key. FreeChat speaks OpenAI-compatible chat straight from your browser:
 
-- **Keyless, zero setup:** Kilo (`ai-gateway.kilo.ai`, `:free` models), FLM's keyless auto-router, AI Horde volunteer GPUs, and OVHcloud EU endpoints.
+- **Keyless, zero setup:** Kilo (`ai-gateway.kilo.ai`, `:free` models), AI Horde volunteer GPUs, and OVHcloud EU endpoints.
 - **Bring your own free key (optional):** Google AI Studio (free Flash tier), Groq (free-plan models), OpenRouter (`:free`/zero-pricing models only), Requesty (zero-price tiers only), Hanzo (free-flagged text models), Agnes (free Flash models). Keys live in `localStorage` on your device only — never in share links, exports, or logs. Without a key those groups show "key needed" and stay empty.
 
 No server of ours sits in the middle. Your prompts go straight to the gateway you picked.
