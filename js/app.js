@@ -213,32 +213,51 @@ function toast(message, kind = "info", ms = 4200) {
 
 // ---------- models ----------
 // models.dev gap-fill: the full catalog is ~7 MB, so we keep only a slim
-// per-model index (ctx/vision/tools/reasoning, ~0.5 MB) in localStorage
-// and refetch at most once per day. Gateway rows always win; the index
-// only fills 0/false gaps. Stale or missing cache is not an error.
+// per-model index (ctx/vision/tools/reasoning, ~0.4 MB) in localStorage.
+// Stale-while-revalidate (the models.dev consumer pattern): serve the
+// cached index at any age, refresh in the background once it's older
+// than a day, and a failed refresh never discards the last good copy.
+// Gateway rows always win; the index only fills 0/false gaps.
 const MODELDX_TTL_MS = 24 * 60 * 60 * 1000;
 let modelIndex = null;
+let indexFresh = false;
+let indexRefresh = null;
 
 function loadCachedIndex() {
   try {
     const raw = localStorage.getItem(LS.modelIdx);
     if (!raw) return null;
     const saved = JSON.parse(raw);
-    if (saved && saved.at && saved.idx && Date.now() - saved.at < MODELDX_TTL_MS) return saved.idx;
+    if (saved && saved.at && saved.idx) {
+      indexFresh = Date.now() - saved.at < MODELDX_TTL_MS;
+      return saved.idx;
+    }
   } catch { /* private mode / corrupt cache: refetch below */ }
   return null;
 }
 
-async function refreshIndex() {
-  const res = await fetch("https://models.dev/api.json");
-  if (!res.ok) throw new Error("models.dev " + res.status);
-  const catalog = await res.json();
-  const idx = core.buildModelIndex(catalog);
-  modelIndex = idx;
-  try {
-    localStorage.setItem(LS.modelIdx, JSON.stringify({ at: Date.now(), idx }));
-  } catch { /* quota/private mode: keep in memory */ }
-  return true;
+function refreshIndex() {
+  // One in-flight fetch at a time; failure keeps the served copy.
+  if (indexRefresh) return indexRefresh;
+  indexRefresh = (async () => {
+    try {
+      const res = await fetch("https://models.dev/api.json");
+      if (!res.ok) throw new Error("models.dev " + res.status);
+      const catalog = await res.json();
+      const idx = core.buildModelIndex(catalog);
+      modelIndex = idx;
+      indexFresh = true;
+      try {
+        localStorage.setItem(LS.modelIdx, JSON.stringify({ at: Date.now(), idx }));
+      } catch { /* quota/private mode: keep in memory */ }
+      return true;
+    } catch {
+      return false;
+    } finally {
+      indexRefresh = null;
+    }
+  })();
+  return indexRefresh;
 }
 
 function topUpCaps(gw, m) {
@@ -272,12 +291,16 @@ function mapCatalogRows(gw, rows) {
 }
 
 async function loadModels() {
-  // Index first (cache hit = instant, no network); catalogs map with it.
-  // Cold cache also kicks off the one fetch that fills it for next loads.
+  // Index first. Fresh cache = instant. Stale cache serves now and
+  // refreshes in background (its facts are still better than none).
+  // No cache at all: wait for the one fetch so this first map is topped
+  // up too; a failure just means mapping without the index this once.
   if (!modelIndex) {
     const cached = loadCachedIndex();
     if (cached) modelIndex = cached;
-    else refreshIndex().catch(() => {});
+    else await refreshIndex();
+  } else if (!indexFresh) {
+    refreshIndex();
   }
   const perGate = {};
   const tasks = Object.values(core.GATEWAYS).map(async (gw) => {

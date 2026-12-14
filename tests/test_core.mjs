@@ -45,6 +45,7 @@ check("google/groq/openrouter/requesty keyed", ["google", "groq", "openrouter", 
 check("hanzo/agnes keyed", ["hanzo", "agnes"].every((id) => core.GATEWAYS[id]?.keyed === true));
 check("hanzo free filter is free-flag + text outputs + zero pricing", core.GATEWAYS.hanzo.isFree({ id: "bolt", free: true, outputs: ["text"], pricing: { prompt: "0", completion: "0" } }) && !core.GATEWAYS.hanzo.isFree({ id: "zen-3d", free: true, outputs: ["3d"], pricing: { prompt: "0", completion: "0" } }) && !core.GATEWAYS.hanzo.isFree({ id: "x", free: false, outputs: ["text"], pricing: { prompt: "0", completion: "0" } }) && !core.GATEWAYS.hanzo.isFree({ id: "x", free: true, outputs: ["text"], pricing: { prompt: "1", completion: "0" } }));
 check("agnes free filter is the published flash set", core.GATEWAYS.agnes.isFree({ id: "agnes-2.5-flash" }) && core.GATEWAYS.agnes.isFree({ id: "agnes-3.0-flash" }) && !core.GATEWAYS.agnes.isFree({ id: "agnes-2.5-pro" }) && !core.GATEWAYS.agnes.isFree({ id: "agnes-image-2.1-flash" }));
+check("agnes static fallback rows cover the free set", core.GATEWAYS.agnes.staticModels.length === 3 && core.GATEWAYS.agnes.staticModels.every((m) => core.GATEWAYS.agnes.isFree(m) && m.vision === true && m.tools === true));
 check("hanzo/agnes headers need a key", core.gatewayHeaders(core.GATEWAYS.hanzo, "").Authorization === undefined && core.gatewayHeaders(core.GATEWAYS.hanzo, "hz_x").Authorization === "Bearer hz_x" && core.gatewayHeaders(core.GATEWAYS.agnes, "sk_x").Authorization === "Bearer sk_x" && core.needsKey(core.GATEWAYS.hanzo, "") === true && core.needsKey(core.GATEWAYS.agnes, "") === true);
 check("model notes carry no free-limit numbers", !Object.values(core.GATEWAYS).some((gw) => /\d+\s*(req|tokens|rpm|rpd|per day|day)/i.test(gw.note || "")));
 check("google free ids (published free tier)", core.GATEWAYS.google.isFree({ id: "models/gemini-3.8-flash" }) && !core.GATEWAYS.google.isFree({ id: "gemini-4-carbon" }));
@@ -265,6 +266,7 @@ check("kc to fc storage migration present", appSrc.includes("migrateStorage") &&
 check("key prompt before send", appSrc.includes("promptForKey") && appSrc.includes("needsKey"));
 check("apiKey threaded to streamChat", appSrc.includes("apiKey: state.keys"));
 check("modeldx cached with TTL, topped up, never overrides", appSrc.includes("fc-modeldx") && appSrc.includes("MODELDX_TTL_MS") && appSrc.includes("topUpCaps") && appSrc.includes("if (!ctx && hit.ctx)") && appSrc.includes("loadCachedIndex"));
+check("modeldx serves stale cache, refresh keeps last good copy", appSrc.includes("indexFresh") && appSrc.includes("Date.now() - saved.at < MODELDX_TTL_MS") && appSrc.includes("else if (!indexFresh)") && appSrc.includes("await refreshIndex()") && !appSrc.includes("refreshIndex().catch"));
 check("image attach blocked on non-vision models with note", appSrc.includes("can't see images") && appSrc.includes('!(meta.caps || []).includes("vision")') && appSrc.includes("Text files still work"));
 check("no silent vision model switch at send", !appSrc.includes("asking ${vision.id} instead"));
 check("suggestions container in HTML", html.includes('id="suggestions"') && !html.includes('data-prompt='));

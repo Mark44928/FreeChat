@@ -151,6 +151,13 @@ export const GATEWAYS = {
     note: "Your Agnes key · free forever",
     // No price flags in /models (401 keyless): published free-id set, same
     // pattern as Google/Groq. Pro/image/video ids are never listed.
+    // staticModels shape the offline fallback rows (ctx/caps still arrive
+    // via the models.dev top-up at map time, plus bare minimums here).
+    staticModels: [
+      { id: "agnes-2.0-flash", vision: true, tools: true, reasoning: true },
+      { id: "agnes-2.5-flash", vision: true, tools: true, reasoning: true },
+      { id: "agnes-3.0-flash", vision: true, tools: true, reasoning: true },
+    ],
     isFree: (m) => AGNES_FREE_IDS.has(String(m.id || "")),
     label: (m) => String(m.id || ""),
   },
