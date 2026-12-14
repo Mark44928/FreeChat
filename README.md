@@ -2,7 +2,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-**A polished AI chat with no login.** Switch between free **Kilo**, **AI Horde** and **OVHcloud** models in one dropdown — or paste your own free-tier key for **Google AI Studio**, **Groq**, **OpenRouter** (`:free` only), **Requesty**, **Hanzo** and **Agnes** and use their free-ranked models too. Attach images and text files, use the weather tool, pick reasoning effort, and choose from eight themes. Everything runs in your browser; chats stay on your device and keys stay only in your browser.
+**A polished AI chat with no login.** Switch between free **Kilo** and **AI Horde** models in one dropdown — or paste your own free-tier key for **Google AI Studio**, **Groq**, **OpenRouter** (`:free` only), **Requesty**, **Hanzo** and **Agnes** and use their free-ranked models too. Attach images and text files, use the weather tool, pick reasoning effort, and choose from 18 themes. Everything runs in your browser; chats stay on your device and keys stay only in your browser.
 
 **Live:** https://mark44928.github.io/KeylessChat/
 
@@ -12,14 +12,14 @@
 
 Every AI chat app wants an account and a key. FreeChat speaks OpenAI-compatible chat straight from your browser:
 
-- **Keyless, zero setup:** Kilo (`ai-gateway.kilo.ai`, `:free` models), AI Horde volunteer GPUs, and OVHcloud EU endpoints.
-- **Bring your own free key (optional):** Google AI Studio (free Flash tier), Groq (free-plan models), OpenRouter (`:free`/zero-pricing models only), Requesty (zero-price tiers only), Hanzo (free-flagged text models), Agnes (free Flash models). Keys live in `localStorage` on your device only — never in share links, exports, or logs. Without a key those groups show "key needed" and stay empty.
+- **Keyless, zero setup:** Kilo (`ai-gateway.kilo.ai`, `:free` models) and AI Horde volunteer GPUs.
+- **Bring your own free key (optional):** Google AI Studio (free Flash tier), Groq (free-plan models), OpenRouter (`:free`/zero-pricing models only), Requesty (zero-price tiers only), Hanzo (free-flagged text models), Agnes (models.dev zero-cost rows). Keys live in `localStorage` on your device only — never in share links, exports, or logs. Without a key those groups show "key needed" and stay empty.
 
 No server of ours sits in the middle. Your prompts go straight to the gateway you picked.
 
 ## Features
 
-- **One dropdown, free models only** — grouped by provider with context size and capability chips (vision, tools, reasoning). Free filtering is per-provider and honest: Kilo `:free` ids, OpenRouter zero pricing or `:free`, Requesty zero-price tiers, Hanzo free-flagged text rows, and the published free-plan id sets for Google/Groq/Agnes (their `/models` carry no price flag). Providers are verified live before inclusion; dead free tiers (BlockRun, Vireonix — both serve no CORS headers, LLM7, Pollinations direct, LLMFaucet — documented domain NXDOMAIN, chat `422` at probe time), no-free-tier ones (NVIDIA NIM, DeepSeek, Together, Fireworks, Cohere), and CORS-blocked ones (DuckDuckGo chat, SambaNova, Cerebras error responses) were removed or never added.
+- **One dropdown, free models only** — grouped by provider with context size and capability chips (vision, tools, reasoning). Free filtering is per-provider and honest: Kilo `:free` ids, OpenRouter zero pricing or `:free`, Requesty zero-price tiers, Hanzo free-flagged text rows, Agnes models.dev zero-cost rows, and — only where the provider API exposes no price at all — the published free-plan id sets for Google/Groq (their `/models` carry no price flag, and models.dev cost is list price, not free-tier). Providers are verified live before inclusion; dead free tiers (BlockRun, Vireonix — both serve no CORS headers, LLM7, Pollinations direct, LLMFaucet — documented domain NXDOMAIN, chat `422` at probe time), no-free-tier ones (NVIDIA NIM, DeepSeek, Together, Fireworks, Cohere), and CORS-blocked ones (DuckDuckGo chat, SambaNova, Cerebras error responses) were removed or never added.
 - **Reasoning effort** — a visible pill in the top bar. Levels come from the model's own catalog entry (`opencode.reasoning_options`: `effort` / `toggle`), with a safe fallback ladder for reasoning-capable models that don't publish levels. Models without reasoning show a disabled control instead of disappearing.
 - **Streaming replies** with a stop button and regenerate.
 - **Files** — images (vision models) and text/code files, drag & drop or picker, 12 MB / 4-file guards. Attachments render inside your bubble (thumbnail or file chip) and count against the context meter.

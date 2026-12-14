@@ -1,14 +1,16 @@
 // Providers, model catalog, reasoning effort, tools. Pure enough to test in node.
 // Probe-verified 2026-12-13 (browser-direct CORS unless noted):
 //   Keyless: Kilo :free models (reasoning under opencode.reasoning_options),
-//   AI Horde (Bearer 0000000000), OVHcloud KEPLER chat rows.
+//   AI Horde (Bearer 0000000000).
 //   Keyed (user's own free-tier key, stored only in their browser):
 //   Google AI Studio (Bearer, ACAO echo), Groq (ACAO *), OpenRouter (:free /
 //   zero-pricing rows only, ACAO *), Requesty (zero-price tiers only, ACAO *),
-//   Hanzo (free:true + outputs text only, ACAO echo), Agnes (published
-//   free-id set, ACAO *).
+//   Hanzo (free:true + outputs text only, ACAO echo), Agnes (models.dev
+//   zero-cost rows, ACAO *).
 //   Free-only rule: a model lists only when its own gateway marks it free
-//   (:free suffix, zero pricing, or the provider's published free-plan ids).
+//   (:free suffix, zero pricing, models.dev zero cost, or — only where the
+//   provider API exposes no price at all, Google/Groq — the published
+//   free-plan ids; Exa-checked: models.dev cost is list price, 2026-12-14).
 //   Tavily:      keyless whole-web search (X-Tavily-Access-Mode: keyless).
 //   Open-Meteo:  ACAO "*", keyless weather + geocoding.
 
@@ -35,23 +37,6 @@ export const GATEWAYS = {
     // Catalog rows are {id, context_length, architecture:{input_modalities}}.
     isFree: (m) => !!m.id,
     label: (m) => String(m.id || ""),
-  },
-  ovh: {
-    id: "ovh",
-    name: "OVHcloud",
-    base: "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1",
-    modelsPath: "/models",
-    browserOk: true,
-    note: "Keyless · EU, no training",
-    // Chat rows only: drop image/embedding/TTS/ASR/guard/specialist rows.
-    isFree: (m) => {
-      const id = String(m.id || "").toLowerCase();
-      if (!id) return false;
-      if (/(tts|whisper|guard|embed|bge|stable-diffusion|rerank|summarise|translate)/.test(id)) return false;
-      return true;
-    },
-    label: (m) => String(m.id || ""),
-    visionHint: (m) => /(^|[^a-z])vl([^a-z]|$)|vision|omni/i.test(String(m.id || "")),
   },
   google: {
     id: "google",
@@ -149,21 +134,23 @@ export const GATEWAYS = {
     keyed: true,
     keyUrl: "https://platform.agnes-ai.com/",
     note: "Your Agnes key · free forever",
-    // No price flags in /models (401 keyless): published free-id set, same
-    // pattern as Google/Groq. Pro/image/video ids are never listed.
-    // staticModels shape the offline fallback rows (ctx/caps still arrive
-    // via the models.dev top-up at map time, plus bare minimums here).
+    // No price flags in /models (401 keyless). Free = models.dev zero-cost
+    // rows (verified live: exactly the three Flash models read cost 0;
+    // Exa 2026-12-14). mapCatalogRows consults the index; a paid row has
+    // cost > 0 there and never lists. No hardcoded ids.
+    isFree: (m) => !m._costKnown || m._costFree === true,
+    // Fallback only when /models fetch fails and there is no index to ask:
+    // keep the last-known free ids so an outage doesn't empty the group.
     staticModels: [
       { id: "agnes-2.0-flash", vision: true, tools: true, reasoning: true },
       { id: "agnes-2.5-flash", vision: true, tools: true, reasoning: true },
       { id: "agnes-3.0-flash", vision: true, tools: true, reasoning: true },
     ],
-    isFree: (m) => AGNES_FREE_IDS.has(String(m.id || "")),
     label: (m) => String(m.id || ""),
   },
 };
 
-export const GATEWAY_ORDER = ["kilo", "horde", "ovh", "google", "groq", "openrouter", "requesty", "hanzo", "agnes"];
+export const GATEWAY_ORDER = ["kilo", "horde", "google", "groq", "openrouter", "requesty", "hanzo", "agnes"];
 
 // Published free-plan model ids (official pricing/rate-limit pages).
 export const GOOGLE_FREE_IDS = new Set([
@@ -182,14 +169,6 @@ export const GROQ_FREE_IDS = new Set([
   "openai/gpt-oss-20b",
   "openai/gpt-oss-safeguard-20b",
   "qwen/qwen3.8-27b",
-]);
-
-// Agnes Flash text models are $0 on every free key (official pricing/FAQ,
-// Exa-checked 2026-12-14); Pro and image/video ids stay out.
-export const AGNES_FREE_IDS = new Set([
-  "agnes-2.0-flash",
-  "agnes-2.5-flash",
-  "agnes-3.0-flash",
 ]);
 
 export function memoryKey(id) {
@@ -247,6 +226,9 @@ export function buildModelIndex(catalog) {
       const entry = {
         ctx: (m.limit && m.limit.context) || 0,
         maxOut: (m.limit && m.limit.output) || 0,
+        // List-price zero only (Exa: models.dev cost is pay-go list, not
+        // free-tier). Used solely for Agnes, whose free rows read true $0.
+        freeCost: !!(m.cost && m.cost.input === 0 && m.cost.output === 0),
         vision: !!(
           m.attachment ||
           ((m.modalities && m.modalities.input) || []).some((x) => String(x).startsWith("image"))
@@ -254,7 +236,7 @@ export function buildModelIndex(catalog) {
         tools: m.tool_call === true,
         reasoning: m.reasoning === true,
       };
-      if (entry.ctx || entry.vision || entry.tools || entry.reasoning) {
+      if (entry.ctx || entry.vision || entry.tools || entry.reasoning || entry.freeCost) {
         idx[String(m.id)] = entry;
         if (m.canonical_model_id) idx["~" + m.canonical_model_id] = entry;
       }
@@ -292,7 +274,8 @@ export function modelCapabilities(m) {
     m.vision === true ||
     cap.vision === true ||
     (Array.isArray(m.categories) && m.categories.includes("vision")) ||
-    (typeof GATEWAYS.ovh?.visionHint === "function" && GATEWAYS.ovh.visionHint(m));
+    // OVH-style VL name hint kept as a standalone regex (OVH gateway removed).
+    /(^|[^a-z])vl([^a-z]|$)|vision|omni/i.test(String(m.id || ""));
   if (vision) caps.push("vision");
   if (
     params.includes("tools") ||

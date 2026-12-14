@@ -316,6 +316,18 @@ function topUpCaps(gw, m) {
 
 function mapCatalogRows(gw, rows) {
   return rows
+    .map((m) => {
+      // Agnes has no price flag of its own; its free filter reads the
+      // models.dev index cost attached here (paid rows carry freeCost
+      // false and never list; no index yet = unknown, filter passes to
+      // the static fallback semantics in core.js).
+      let row = m;
+      if (gw.id === "agnes" && modelIndex && m.id) {
+        const hit = core.indexLookup(modelIndex, m.id);
+        if (hit) row = { ...m, _costKnown: true, _costFree: hit.freeCost === true };
+      }
+      return row;
+    })
     .filter(gw.isFree)
     .map((m) => {
       const { ctx, caps, maxOut } = topUpCaps(gw, m);
