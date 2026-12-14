@@ -6,7 +6,7 @@
 
 **Live:** https://mark44928.github.io/KeylessChat/
 
-> Renamed from KeylessChat. The GitHub repo and Pages URL stay `KeylessChat` until the repo itself is renamed on GitHub; this folder keeps the old name locally for the same reason. Existing chats/settings migrate automatically (`kc-*` → `fc-*` localStorage keys).
+> Renamed from KeylessChat. The GitHub repo and Pages URL stay `KeylessChat` until the repo itself is renamed on GitHub; Existing chats/settings migrate automatically (`kc-*` → `fc-*` localStorage keys).
 
 ## Why
 

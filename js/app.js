@@ -88,6 +88,12 @@ const SUGGESTION_POOL = [
   { label: "7-day study plan", prompt: "Make me a 7-day study plan to learn the basics of SQL. One short session per day.", cat: "plan" },
   { label: "3-bullet brief on quantum computing", prompt: "Give me a 3-bullet brief on quantum computing for a non-technical manager.", cat: "explain" },
   { label: "Summarize this in one line", prompt: "I'll paste text next. Summarize it in one line, then give me the 3 key points as bullets.", cat: "explain" },
+  { label: "Tech headlines this week", prompt: "What are the biggest tech and AI news stories this week? Search the web and list the top 5.", cat: "news" },
+  { label: "500 PHP to USD & SGD", prompt: "Convert 500 PHP to USD and SGD right now. Use the tool.", cat: "money" },
+  { label: "One-liner to find huge files", prompt: "Give me a clean bash one-liner to find the 10 largest files in the current directory.", cat: "shell" },
+  { label: "Debug a regex pattern", prompt: "I'll paste a regex and sample text next. Tell me why it fails and fix it.", cat: "debug" },
+  { label: "Short cyberpunk story", prompt: "Write a 150-word cyberpunk story set in a rainy night market.", cat: "creative" },
+  { label: "Rewrite this email politely", prompt: "I'll paste a rough draft next. Rewrite it so it sounds clear, polite, and concise.", cat: "write" },
 ];
 
 let suggestChatId = null; // chat the current set was rolled for
@@ -106,7 +112,7 @@ function rollSuggestions(forChat) {
   const picked = [];
   const seenCats = new Set();
   for (const s of pool) {
-    if (picked.length >= 4) break;
+    if (picked.length >= 6) break;
     if (seenCats.has(s.cat)) continue;
     seenCats.add(s.cat);
     picked.push(s);

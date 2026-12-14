@@ -272,7 +272,7 @@ check("modeldx serves stale cache, refresh keeps last good copy", appSrc.include
 check("image attach blocked on non-vision models with note", appSrc.includes("can't see images") && appSrc.includes('!(meta.caps || []).includes("vision")') && appSrc.includes("Text files still work"));
 check("no silent vision model switch at send", !appSrc.includes("asking ${vision.id} instead"));
 check("suggestions container in HTML", html.includes('id="suggestions"') && !html.includes('data-prompt='));
-check("suggestions rolled per empty chat", appSrc.includes("rollSuggestions") && appSrc.includes("SUGGESTION_POOL") && appSrc.includes("suggestChatId") && appSrc.includes("Math.random()") && appSrc.includes("picked.length >= 4"));
+check("suggestions rolled per empty chat", appSrc.includes("rollSuggestions") && appSrc.includes("SUGGESTION_POOL") && appSrc.includes("suggestChatId") && appSrc.includes("Math.random()") && appSrc.includes("picked.length >= 6"));
 const chatSrc = readFileSync(join(ROOT, "js/chat.js"), "utf8");
 check("gemini thought_signature preserved at parse", chatSrc.includes("thoughtSignatureOf") && chatSrc.includes("extra_content") && chatSrc.includes("thought_signature: c.sig"));
 check("gemini server-side tools flag scoped per gateway", chatSrc.includes("include_server_side_tool_invocations") && chatSrc.includes('gateway.id === "openrouter"') && chatSrc.includes('gateway.id === "requesty"') && chatSrc.includes("body.tool_config = { include_server_side_tool_invocations: true }") && !chatSrc.includes('gateway.id === "google"'));
