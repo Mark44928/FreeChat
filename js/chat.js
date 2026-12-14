@@ -489,19 +489,23 @@ export function summariseTool(name, args, result) {
 }
 
 export function explainError(status, kind, raw) {
-  const snippet = (raw || "").slice(0, 180).replace(/\s+/g, " ");
+  // Show the provider's own message first (never hide it behind a clean
+  // rewrite), then one short hint. Long bodies are kept whole enough to
+  // debug, not truncated mid-sentence at 180 chars.
+  const body = (raw || "").replace(/\s+/g, " ").trim();
+  const detail = body ? ` ${body.slice(0, 600)}` : "";
   switch (kind) {
     case "auth":
-      return "This provider rejected the key (401/403) — missing, expired, or wrong. Open Settings → API keys to set a free-tier key, or pick another model.";
+      return `Key rejected (${status}). Open Settings → API keys to set a free-tier key, or pick another model.${detail}`;
     case "context":
-      return "Conversation is full for this model's context window. Clear the chat or switch to a bigger-context model (see the context meter).";
+      return `Context full (${status}). Clear the chat or switch to a bigger-context model.${detail}`;
     case "rate":
-      return "Rate-limited (429). Free tiers are per-IP; wait a moment or switch models.";
+      return `Rate-limited (${status}). Wait a moment or switch models.${detail}`;
     case "server":
-      return `Gateway hiccup (${status}). Retried; try again or switch models. ${snippet}`;
+      return `Gateway error (${status}). Retried; try again or switch models.${detail}`;
     case "model":
-      return `That model isn't available right now. ${snippet}`;
+      return `Model unavailable (${status}).${detail}`;
     default:
-      return `Request failed (${status}). ${snippet}`;
+      return `Request failed (${status}).${detail}`;
   }
 }

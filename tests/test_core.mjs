@@ -187,6 +187,8 @@ check("currency rejects bad code", (await core.runTool("convert_currency", { fro
 
 check("429 error text is actionable", explainError(429, "rate", "").includes("Rate-limited"));
 check("context error mentions context", explainError(400, "context", "").includes("context"));
+check("provider error body shown verbatim", explainError(400, "http", '{"error":{"message":"Real provider reason"}}').includes("Real provider reason"));
+check("auth error keeps provider body", explainError(401, "auth", "Invalid API key provided").includes("Invalid API key provided"));
 
 const cssText = readFileSync(join(ROOT, "css/styles.css"), "utf8");
 const mobileBlock = cssText.slice(cssText.indexOf("@media (max-width: 839px)"));
