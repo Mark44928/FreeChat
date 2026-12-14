@@ -1,18 +1,9 @@
 // Providers, model catalog, reasoning effort, tools. Pure enough to test in node.
-// Probe-verified 2026-12-13 (browser-direct CORS unless noted):
-//   Keyless: Kilo :free models (reasoning under opencode.reasoning_options),
-//   AI Horde (Bearer 0000000000).
-//   Keyed (user's own free-tier key, stored only in their browser):
-//   Google AI Studio (Bearer, ACAO echo), Groq (ACAO *), OpenRouter (:free /
-//   zero-pricing rows only, ACAO *), Requesty (zero-price tiers only, ACAO *),
-//   Hanzo (free:true + outputs text only, ACAO echo), Agnes (models.dev
-//   zero-cost rows, ACAO *).
-//   Free-only rule: a model lists only when its own gateway marks it free
-//   (:free suffix, zero pricing, models.dev zero cost, or — only where the
-//   provider API exposes no price at all, Google/Groq — the published
-//   free-plan ids; Exa-checked: models.dev cost is list price, 2026-12-14).
-//   Tavily:      keyless whole-web search (X-Tavily-Access-Mode: keyless).
-//   Open-Meteo:  ACAO "*", keyless weather + geocoding.
+// Provider catalogs are fetched at runtime. models.dev metadata is cached
+// locally and used only to fill gaps or, for Google/Groq/Agnes, to derive
+// free listings from zero-cost text rows (their own catalogs carry no
+// usable price flag). Listings fail closed when the required signal is
+// absent.
 
 export const GATEWAYS = {
   kilo: {
@@ -22,10 +13,8 @@ export const GATEWAYS = {
     modelsPath: "/models",
     browserOk: true,
     note: "Free models, streamed reasoning",
-    // isFree flag alone is authoritative (Exa Kilo docs + live probe
-    // 2026-12-14): base twins carry pricing 0/0 yet isFree:false (paid via
-    // web_search/other legs), and ~z-ai/glm-latest:free also has
-    // isFree:false with real pricing. Suffix or pricing alone both leak.
+    // The gateway flag decides: suffix twins and zero-priced base rows can
+    // still be paid through other pricing legs.
     isFree: (m) => m.isFree === true,
     // Keep the proving suffix visible (z-ai/glm-5.3:free): stripping it
     // makes the free variant indistinguishable from the paid row.
@@ -54,9 +43,9 @@ export const GATEWAYS = {
     keyUrl: "https://aistudio.google.com/apikey",
     reasoningParams: false, // OpenAI-compat layer 400s on include_reasoning
     note: "Your Gemini key · prompts may train",
-    // No pricing flag in /models: the free tier is a published id set
-    // (Google pricing page, Exa-checked 2026-12-13). Flash-Lite + Gemma 4.
-    isFree: (m) => GOOGLE_FREE_IDS.has(String(m.id || "").replace(/^models\//, "")),
+    // Free listings are derived from the provider-scoped models.dev index
+    // (see freeIndexFilter below); app.js attaches those facts per row.
+    isFree: (m) => freeIndexFilter(m),
     label: (m) => String(m.id || "").replace(/^models\//, ""),
   },
   groq: {
@@ -69,8 +58,8 @@ export const GATEWAYS = {
     keyUrl: "https://console.groq.com/keys",
     reasoningParams: false, // Groq rejects unknown reasoning fields
     note: "Your Groq key · free plan",
-    // Groq /models has no price flag; free plan = published rate-limit ids.
-    isFree: (m) => GROQ_FREE_IDS.has(String(m.id || "")),
+    // Derived from provider-scoped models.dev zero-cost text rows.
+    isFree: (m) => freeIndexFilter(m),
     label: (m) => String(m.id || ""),
   },
   openrouter: {
@@ -83,11 +72,8 @@ export const GATEWAYS = {
     keylessCatalog: true, // public /models lists :free rows anonymously; chat still needs a key
     keyUrl: "https://openrouter.ai/keys",
     note: "Free models list keyless · your key sends",
-    // Zero pricing on BOTH legs, no nonzero overrides (Exa OpenRouter
-    // schema: overrides bill above thresholds/time windows), text output
-    // only (zero-priced audio/image rows bill per artifact). Suffix alone
-    // lies: keep the suffix visible so the free variant never reads as its
-    // paid twin. "-1" routers bill downstream and never read "0".
+    // Require zero pricing on both legs, no nonzero overrides, and text
+    // output. A suffix alone is not proof; "-1" routers bill downstream.
     isFree: (m) => {
       const id = String(m.id || "");
       if (id.startsWith("google/lyria")) return false;
@@ -152,54 +138,25 @@ export const GATEWAYS = {
     keyed: true,
     keyUrl: "https://platform.agnes-ai.com/",
     note: "Your Agnes key · free forever",
-    // No price flags in /models (401 keyless). Free = models.dev zero-cost
-    // rows for CHAT models only (Exa pricing page 2026-12-14: 3.0-flash is
-    // the sole $0 text model; 2.5-flash was $0 too; Pro/image/video/sys1 are
-    // metered or non-chat). mapCatalogRows attaches index facts; a row with
-    // no index hit at all never lists (fail closed — the paid video rows in
-    // models.dev carry no cost and sailed through when open).
-    isFree: (m) => {
-      const id = String(m.id || "");
-      if (/(^|\/)agnes-(image|video|sys1)/.test(id) || /-pro($|[-:])/.test(id)) return false;
-      // Offline fallback rows carry their own verified-free tag; live rows
-      // must come from the index (fail closed on no hit).
-      if (m._fallbackFree === true) return true;
-      return m._costKnown === true && m._costFree === true;
-    },
-    // Fallback only when /models fetch fails and there is no index to ask:
-    // keep the last-known free ids so an outage doesn't empty the group.
-    staticModels: [
-      { id: "agnes-2.0-flash", vision: true, tools: true, reasoning: true, _fallbackFree: true },
-      { id: "agnes-2.5-flash", vision: true, tools: true, reasoning: true, _fallbackFree: true },
-      { id: "agnes-3.0-flash", vision: true, tools: true, reasoning: true, _fallbackFree: true },
-    ],
+    // Derived from provider-scoped models.dev zero-cost text rows.
+    isFree: (m) => freeIndexFilter(m),
     label: (m) => String(m.id || ""),
   },
 };
 
 export const GATEWAY_ORDER = ["kilo", "horde", "google", "groq", "openrouter", "requesty", "hanzo", "agnes"];
 
-// Published free-plan model ids (official pricing/rate-limit pages).
-// Verified against Google's official pricing page via Exa (H2 2026):
-// Hydrogen/3.8/3.6 Flash/Flash-Lite family + Gemma 4 read "Free of charge";
-// Carbon/Neon/Argon read "Not available" (paid-only, excluded).
-export const GOOGLE_FREE_IDS = new Set([
-  "gemini-4-hydrogen",
-  "gemini-3.8-flash",
-  "gemini-3.6-flash",
-  "gemini-3.5-flash-lite",
-  "gemini-3.1-flash-lite",
-  "gemini-3-flash-preview",
-  "gemini-2.5-flash-lite",
-  "gemma-4-31b-it",
-  "gemma-4-26b-a4b-it",
-]);
-export const GROQ_FREE_IDS = new Set([
-  "openai/gpt-oss-120b",
-  "openai/gpt-oss-20b",
-  "openai/gpt-oss-safeguard-20b",
-  "qwen/qwen3.8-27b",
-]);
+// For Google/Groq/Agnes, free listings come from provider-scoped models.dev
+// index facts attached by app.js. Missing facts fail closed.
+export function freeIndexFilter(m) {
+  return !!(
+    m &&
+    m._costKnown === true &&
+    m._costFree === true &&
+    m._indexText === true &&
+    m._indexActive !== false
+  );
+}
 
 export function memoryKey(id) {
   return "fc-key-" + id;
@@ -249,16 +206,23 @@ export function maxOutputTokens(m) {
 export function buildModelIndex(catalog) {
   const idx = {};
   if (!catalog || typeof catalog !== "object") return idx;
-  for (const prov of Object.values(catalog)) {
+  for (const [providerId, prov] of Object.entries(catalog)) {
     const models = (prov && prov.models) || {};
     for (const m of Object.values(models)) {
       if (!m || !m.id) continue;
+      const outs = (m.modalities && m.modalities.output) || [];
       const entry = {
         ctx: (m.limit && m.limit.context) || 0,
         maxOut: (m.limit && m.limit.output) || 0,
-        // List-price zero only (Exa: models.dev cost is pay-go list, not
-        // free-tier). Used solely for Agnes, whose free rows read true $0.
-        freeCost: !!(m.cost && m.cost.input === 0 && m.cost.output === 0),
+        freeCost: !!(
+          m.cost &&
+          m.cost.input === 0 &&
+          m.cost.output === 0 &&
+          !m.cost.tiers &&
+          !m.cost.context_over_200k
+        ),
+        textOut: Array.isArray(outs) && outs.length === 1 && outs[0] === "text",
+        active: m.status !== "deprecated" && m.status !== "end-of-life",
         vision: !!(
           m.attachment ||
           ((m.modalities && m.modalities.input) || []).some((x) => String(x).startsWith("image"))
@@ -266,13 +230,38 @@ export function buildModelIndex(catalog) {
         tools: m.tool_call === true,
         reasoning: m.reasoning === true,
       };
-      if (entry.ctx || entry.vision || entry.tools || entry.reasoning || entry.freeCost) {
-        idx[String(m.id)] = entry;
-        if (m.canonical_model_id) idx["~" + m.canonical_model_id] = entry;
+      if (
+        entry.ctx ||
+        entry.vision ||
+        entry.tools ||
+        entry.reasoning ||
+        entry.freeCost
+      ) {
+        // Provider-scoped key prevents same-id models from different
+        // providers overwriting each other's facts.
+        idx[providerId + "/" + String(m.id)] = entry;
+        // Bare/canonical aliases stay for capability top-up only; free
+        // filters require the provider-scoped hit in app.js.
+        const bare = String(m.id);
+        if (!idx[bare]) idx[bare] = entry;
+        if (m.canonical_model_id && !idx["~" + m.canonical_model_id]) {
+          idx["~" + m.canonical_model_id] = entry;
+        }
       }
     }
   }
   return idx;
+}
+
+export function providerIndexLookup(index, providerId, id) {
+  if (!index || !providerId || !id) return null;
+  const raw = String(id).replace(/^models\//, "");
+  return (
+    index[providerId + "/" + raw] ||
+    index[providerId + "/" + String(id)] ||
+    index["~" + providerId + "/" + raw] ||
+    null
+  );
 }
 
 export function indexLookup(index, id) {
@@ -349,16 +338,15 @@ export function rawReasoningOptions(m) {
 
 export const FALLBACK_EFFORTS = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
 
-// Google-hosted Gemma 4 accepts only thinkingLevel minimal/high (Exa:
-// LiteLLM + oh-my-pi measured tables); every budget/other level 400s.
+// Google-hosted Gemma 4 accepts only thinkingLevel minimal/high.
 export function isGoogleGemma4(modelOrMeta, gateway) {
   const id = String((modelOrMeta && (modelOrMeta.id || modelOrMeta.model)) || "");
   return gateway?.id === "google" && /(^|\/)gemma-4(?:\.|-|$)/i.test(id);
 }
 
 // models.dev reasoning_options -> UI effort list. Falls back to none.
-// Google Gemma 4 gets no knob: its only valid levels are minimal/high,
-// and a default request already works (Exa measured tables).
+// Google Gemma 4 gets no knob because its only valid levels are
+// minimal/high and the provider default already works.
 export function effortOptions(model, gateway) {
   if (isGoogleGemma4(model, gateway)) return [];
   const opts = rawReasoningOptions(model);
@@ -388,9 +376,9 @@ export function reasoningParams(meta, gateway) {
 // Map a chosen effort onto an OpenAI-compatible body.
 export function applyEffort(body, effort, gateway) {
   if (!effort) return body;
-  // Defensive clamp (Exa): Google Gemma 4 accepts only minimal/high and
-  // no budgets. Legacy persisted efforts must never reach those models:
-  // none/minimal/low -> minimal, everything else -> high.
+  // Defensive clamp: Google Gemma 4 accepts only minimal/high and no
+  // budgets. Legacy persisted efforts must never reach those models:
+  // none/off/minimal/low -> minimal, everything else -> high.
   if (isGoogleGemma4(body, gateway)) {
     body.reasoning_effort = ["none", "off", "minimal", "low"].includes(effort) ? "minimal" : "high";
     return body;
@@ -471,11 +459,11 @@ export async function weatherTool(city) {
 }
 
 
-// --- Extra tools (keyless, CORS-clean, probe-verified) ---
+// --- Extra tools ---
 // Air quality rides the same Open-Meteo geocoder as weather. Currency uses
-// Frankfurter (ECB reference rates, no key, ACAO *). Time uses WorldClock.com
-// (no key, CORS JSON). fetch_url reads one page directly; it only works on
-// CORS-clean sites and returns an error result, never a throw, otherwise.
+// Frankfurter (ECB reference rates). Time uses WorldClock.com. fetch_url
+// reads one page directly; it only works on CORS-clean sites and returns
+// an error result, never a throw, otherwise.
 export const FETCH_TOOL = {
   type: "function",
   function: {
@@ -675,10 +663,9 @@ export function sharePayload(chat) {
   };
 }
 
-// --- Web search: keyless, CORS-clean stack (probe-verified) ---
-// Primary: Wikipedia opensearch + full-text extract (ACAO *, keyless).
-// Bonus: DuckDuckGo Instant Answer (ACAO *, no key). DDG HTML/lite and
-// public SearXNG are bot-blocked/flaky per Exa research — never used.
+// --- Web search: keyless browser sources ---
+// Wikipedia opensearch plus full-text extract; DuckDuckGo Instant Answer as
+// a bonus. Browser-blocked HTML/search endpoints are not used.
 async function ddgInstant(query) {
   const u = "https://api.duckduckgo.com/?format=json&no_html=1&skip_disambig=1&q=" + encodeURIComponent(query);
   const res = await fetch(u);
@@ -927,10 +914,9 @@ export function contextState(used, limit) {
 }
 
 // --- Current date/time (baked per request) ---
-// Per Exa research (temporal-context injection best practice): date at the
-// START of the system prompt (stable daily prefix), full local time with
-// IANA zone + weekday + UTC in the volatile per-turn block. The model has
-// no clock; without this it answers "I don't have access to a clock".
+// Date at the START of the system prompt (stable daily prefix), full local
+// time with IANA zone + weekday + UTC in the volatile per-turn block. The
+// model has no clock; without this it answers "I don't have access to a clock".
 export function dateLine(date = new Date()) {
   // Device-local "now": the browser clock + this visitor's IANA zone, so a
   // every visitor gets their own device-local time, wherever they are.

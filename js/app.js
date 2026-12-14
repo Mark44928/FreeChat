@@ -16,7 +16,7 @@ const LS = {
   chats: "fc-chats",
   active: "fc-active",
   disabled: "fc-disabled-models",
-  modelIdx: "fc-modeldx2", // v2: entries carry freeCost (v1 caches lack it)
+  modelIdx: "fc-modeldx3", // v3: provider-scoped entries with cost/text/active facts
 };
 
 // One-time move from the KeylessChat keys so returning users keep chats,
@@ -303,7 +303,9 @@ function topUpCaps(gw, m) {
   let ctx = core.ctxLimit(m);
   let maxOut = core.maxOutputTokens(m);
   const caps = core.modelCapabilities(m);
-  const hit = modelIndex ? core.indexLookup(modelIndex, m.id) : null;
+  const hit = modelIndex
+    ? core.providerIndexLookup(modelIndex, gw.id, m.id) || core.indexLookup(modelIndex, m.id)
+    : null;
   if (hit) {
     if (!ctx && hit.ctx) ctx = hit.ctx;
     if (!maxOut && hit.maxOut) maxOut = hit.maxOut;
@@ -311,26 +313,40 @@ function topUpCaps(gw, m) {
       if (hit[c] && !caps.includes(c)) caps.push(c);
     }
   }
-  return { ctx, caps, maxOut };
+  const efforts = core.effortOptions(m, gw);
+  if (!efforts.length && hit?.reasoning) {
+    // Runtime metadata, not a model list: expose the standard ladder only
+    // when the index says reasoning exists but lists no levels.
+    for (const e of core.FALLBACK_EFFORTS) if (!efforts.includes(e)) efforts.push(e);
+  }
+  return { ctx, caps, maxOut, efforts };
 }
 
 function mapCatalogRows(gw, rows) {
+  const derivedGateways = new Set(["google", "groq", "agnes"]);
   return rows
     .map((m) => {
-      // Agnes has no price flag of its own; its free filter reads the
-      // models.dev index cost attached here (paid rows carry freeCost
-      // false and never list; no index hit = unknown cost, fail closed
-      // in core.js). Attach ONLY on a hit so known-paid is never masked.
+      // These catalogs do not expose a usable free/price field. Attach the
+      // provider-scoped models.dev facts when present; freeIndexFilter
+      // fails closed if they're missing, paid, non-text, or deprecated.
       let row = m;
-      if (gw.id === "agnes" && modelIndex && m.id) {
-        const hit = core.indexLookup(modelIndex, m.id);
-        if (hit) row = { ...m, _costKnown: true, _costFree: hit.freeCost === true };
+      if (derivedGateways.has(gw.id) && modelIndex && m.id) {
+        const hit = core.providerIndexLookup(modelIndex, gw.id, m.id);
+        if (hit) {
+          row = {
+            ...m,
+            _costKnown: true,
+            _costFree: hit.freeCost === true,
+            _indexText: hit.textOut === true,
+            _indexActive: hit.active === true,
+          };
+        }
       }
       return row;
     })
     .filter(gw.isFree)
     .map((m) => {
-      const { ctx, caps, maxOut } = topUpCaps(gw, m);
+      const { ctx, caps, maxOut, efforts } = topUpCaps(gw, m);
       return {
         id: m.id,
         gate: gw.id,
@@ -338,7 +354,7 @@ function mapCatalogRows(gw, rows) {
         ctx,
         maxOut,
         caps,
-        reasoningOptions: core.effortOptions(m, gw),
+        reasoningOptions: efforts,
         supportedParams: m.supported_parameters || [],
       };
     });
@@ -363,7 +379,7 @@ async function loadModels() {
     // exception (keylessCatalog): its public catalog lists :free rows
     // anonymously — only sending needs the key.
     if (core.needsKey(gw, state.keys[gw.id]) && !gw.keylessCatalog) {
-      perGate[gw.id] = mapCatalogRows(gw, gw.staticModels || []);
+      perGate[gw.id] = [];
       return;
     }
     try {
@@ -374,13 +390,10 @@ async function loadModels() {
       const data = await res.json();
       let rows = Array.isArray(data.data) ? data.data : Array.isArray(data) ? data : [];
       rows = rows.map((m) => (m && !m.id && m.name ? { ...m, id: m.name } : m));
-      const sourceRows = rows.length ? rows : gw.staticModels || [];
-      perGate[gw.id] = mapCatalogRows(gw, sourceRows);
+      perGate[gw.id] = mapCatalogRows(gw, rows);
     } catch (err) {
-      // Static catalogs still list models offline.
-      const fallbackRows = gw.staticModels || [];
-      perGate[gw.id] = mapCatalogRows(gw, fallbackRows);
-      if (!fallbackRows.length && gw.id === state.gateway) {
+      perGate[gw.id] = [];
+      if (gw.id === state.gateway) {
         toast(`Could not load ${gw.name} models (${err.message}).`, "error");
       }
     }
@@ -392,15 +405,21 @@ async function loadModels() {
     state.model &&
     state.models.some((m) => m.id === state.model && m.gate === state.gateway);
   if (!storedOk) {
-    // Prefer a fast, reliable free model over routers (kilo-auto/free often
-    // returns reasoning-only empty replies); keep the chosen gateway.
+    // Keep the chosen gateway when possible and pick from its runtime
+    // catalog metadata (tools/reasoning/context) rather than a model name.
+    const score = (m) => {
+      let s = 0;
+      if ((m.caps || []).includes("tools")) s += 4;
+      if ((m.caps || []).includes("reasoning")) s += 1;
+      if (m.ctx >= 262144) s += 2;
+      else if (m.ctx >= 131072) s += 1;
+      if (/(^|\/)(auto|router)([-/]|$)/i.test(m.id || "")) s -= 3;
+      return s;
+    };
     const inGate = state.models.filter((m) => m.gate === state.gateway);
-    const preferred =
-      inGate.find((m) => m.id.includes("nemotron-3.5-lightning")) ||
-      inGate.find((m) => m.id.includes("muse-ember")) ||
-      inGate[0] ||
-      state.models.find((m) => m.id.includes("nemotron-3.5-lightning")) ||
-      state.models[0];
+    const pickBest = (list) =>
+      list.length ? [...list].sort((a, b) => score(b) - score(a) || b.ctx - a.ctx)[0] : null;
+    const preferred = pickBest(inGate) || pickBest(state.models) || state.models[0];
     if (preferred) {
       state.gateway = preferred.gate;
       state.model = preferred.id;

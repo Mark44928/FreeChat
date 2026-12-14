@@ -5,8 +5,8 @@ Thanks for helping! A few rules keep this app small, free and safe.
 ## Ground rules
 
 1. **No dependencies you can't link from a CDN.** The app is static and buildless. Prefer the platform; if a library is truly needed, pin an exact CDN version and justify it.
-2. **Free-only.** Keyless models need no account; keyed providers are bring-your-own-free-key only and must list free-ranked models exclusively (Kilo `:free`, OpenRouter zero pricing, Requesty zero-price tiers, published free-plan ids). Never add a server relay or a default/embedded key.
-3. **Verify before wiring.** A new gateway needs a live probe: anonymous/keyed `/models`, chat, and browser CORS (including error responses). BlockRun-style CORS-dead routes stay out.
+2. **Free-only.** Keyless models need no account; keyed providers are bring-your-own-free-key only and must list free models derived from runtime catalog/index facts. Never add a server relay or a default/embedded key.
+3. **Check before wiring.** A new gateway needs evidence for anonymous/keyed `/models` and chat access, browser CORS (including error responses), and a usable free marker. CORS-dead routes stay out.
 4. **XSS safety first.** markdown-it runs with `html: false`. If you need raw HTML, add DOMPurify in the same change.
 5. **Phone/tablet first.** Test at 360×640 and 768×1024 before desktop. The sidebar is a drawer under 840px.
 6. **Custom instructions stay additive.** They can refine tone/format; they must never replace the system rules.

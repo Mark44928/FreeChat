@@ -180,7 +180,7 @@ export async function streamChat(opts) {
       // Gemini 3 mixes built-in tools (Google Search grounding injected by
       // the gateway) with function calling: without this flag the request
       // 400s with "enable tool_config.include_server_side_tool_invocations".
-      // Shape is gateway-specific (Exa-checked):
+      // The accepted request shape differs by gateway:
       //   OpenRouter: top-level snake_case boolean (translated upstream).
       //   Requesty: nested snake_case tool_config (passthrough), Gemini routes only.
       //   Direct Google OpenAI-compat: rejects every shape (Unknown name),
