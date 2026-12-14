@@ -258,6 +258,8 @@ check("keyed gate stored per provider", appSrc.includes("memoryKey") && appSrc.i
 check("kc to fc storage migration present", appSrc.includes("migrateStorage") && appSrc.includes("kc-chats"));
 check("key prompt before send", appSrc.includes("promptForKey") && appSrc.includes("needsKey"));
 check("apiKey threaded to streamChat", appSrc.includes("apiKey: state.keys"));
+check("suggestions container in HTML", html.includes('id="suggestions"') && !html.includes('data-prompt='));
+check("suggestions rolled per empty chat", appSrc.includes("rollSuggestions") && appSrc.includes("SUGGESTION_POOL") && appSrc.includes("suggestChatId") && appSrc.includes("Math.random()"));
 const chatSrc = readFileSync(join(ROOT, "js/chat.js"), "utf8");
 check("gemini thought_signature preserved at parse", chatSrc.includes("thoughtSignatureOf") && chatSrc.includes("extra_content") && chatSrc.includes("thought_signature: c.sig"));
 check("gemini server-side tools flag scoped per gateway", chatSrc.includes("include_server_side_tool_invocations") && chatSrc.includes('gateway.id === "openrouter"') && chatSrc.includes('gateway.id === "requesty"') && chatSrc.includes("body.tool_config = { include_server_side_tool_invocations: true }") && !chatSrc.includes('gateway.id === "google"'));

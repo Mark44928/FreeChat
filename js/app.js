@@ -70,6 +70,58 @@ function saveKey(id, value) {
 
 let current = null; // active chat object
 
+// Starter suggestions: a pool modeled on the big apps (2 cards, reshuffled
+// per empty chat). Each entry demonstrates one capability; tap fills the
+// composer and sends, like the real thing. Stored per chat so a chat's pair
+// is stable for its whole (empty) life; re-rolled on each new chat.
+const SUGGESTION_POOL = [
+  { label: "Global news today?", prompt: "What is the global news today? Search the web and summarize the top stories with sources.", cat: "news" },
+  { label: "Weather where I am?", prompt: "What's the weather where I am right now? Use the tool.", cat: "weather" },
+  { label: "Air quality in Manila", prompt: "What's the air quality in Manila right now? Use the tool and tell me if it's safe to run outside.", cat: "weather" },
+  { label: "100 USD in EUR?", prompt: "How much is 100 USD in EUR and JPY right now? Use the tool.", cat: "money" },
+  { label: "Time in Tokyo vs New York", prompt: "What time is it in Tokyo and New York right now? Use the tool.", cat: "time" },
+  { label: "Explain it like I'm five", prompt: "Explain how the internet works like I'm five, in under 150 words.", cat: "explain" },
+  { label: "Context windows, with a table", prompt: "Explain how the context window works, with a small table.", cat: "explain" },
+  { label: "Python retry with backoff", prompt: "Write a Python function that retries a flaky HTTP call with backoff.", cat: "code" },
+  { label: "JS debounce in 10 lines", prompt: "Write a debounce function in JavaScript, under 10 lines, with a tiny example.", cat: "code" },
+  { label: "7-day study plan", prompt: "Make me a 7-day study plan to learn the basics of SQL. One short session per day.", cat: "plan" },
+  { label: "3-bullet brief on quantum computing", prompt: "Give me a 3-bullet brief on quantum computing for a non-technical manager.", cat: "explain" },
+  { label: "Summarize this in one line", prompt: "I'll paste text next. Summarize it in one line, then give me the 3 key points as bullets.", cat: "explain" },
+];
+
+let suggestChatId = null; // chat the current pair was rolled for
+
+function rollSuggestions(forChat) {
+  const box = $("#suggestions");
+  if (!box) return;
+  if (forChat && forChat.id === suggestChatId && box.children.length) return;
+  suggestChatId = forChat ? forChat.id : null;
+  // Fisher-Yates partial shuffle, then take 2 from different categories.
+  const pool = [...SUGGESTION_POOL];
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  const picked = [pool[0]];
+  const second = pool.find((s) => s.cat !== pool[0].cat);
+  if (second) picked.push(second);
+  box.innerHTML = "";
+  picked.forEach((s, i) => {
+    const b = document.createElement("button");
+    b.className = "suggest";
+    b.type = "button";
+    b.style.setProperty("--i", i);
+    b.innerHTML = `<span class="s-num">0${i + 1}</span>`;
+    b.appendChild(document.createTextNode(s.label));
+    b.addEventListener("click", () => {
+      $("#input").value = s.prompt;
+      autoGrow();
+      send();
+    });
+    box.appendChild(b);
+  });
+}
+
 // ---------- persistence ----------
 // Persistence copy: image payloads and long text bodies are the quota
 // killers (a 3 MB photo's base64 alone can exceed localStorage). Strip
@@ -375,6 +427,7 @@ function renderChat() {
   const box = $("#messages");
   if (!current || !current.messages.length) {
     $("#welcome").hidden = false;
+    rollSuggestions(current);
     box.innerHTML = "";
     renderContext();
     return;
@@ -1433,13 +1486,7 @@ function wire() {
     renderChat();
     toast("Chat cleared.", "ok", 1500);
   });
-  $$(".suggest").forEach((b) =>
-    b.addEventListener("click", () => {
-      $("#input").value = b.dataset.prompt;
-      autoGrow();
-      send();
-    })
-  );
+  // Suggestion clicks are wired in rollSuggestions (buttons are re-rolled).
   document.addEventListener("click", (e) => {
     if (!e.target.closest(".chat-wrap")) closeChatMenus();
   });
