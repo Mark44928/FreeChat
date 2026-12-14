@@ -76,24 +76,57 @@ let current = null; // active chat object
 // composer and sends, like the real thing. Stored per chat so a chat's set
 // is stable for its whole (empty) life; re-rolled on each new chat.
 const SUGGESTION_POOL = [
+  // news & web
   { label: "Global news today?", prompt: "What is the global news today? Search the web and summarize the top stories with sources.", cat: "news" },
+  { label: "Tech headlines this week", prompt: "What are the biggest tech and AI news stories this week? Search the web and list the top 5.", cat: "news" },
+  { label: "Sports scores right now?", prompt: "What are the latest sports scores and headlines right now? Search the web.", cat: "news" },
+  { label: "Stock market today", prompt: "How are the major stock markets doing today? Search the web for the latest numbers.", cat: "news" },
+  // weather & nature
   { label: "Weather where I am?", prompt: "What's the weather where I am right now? Use the tool.", cat: "weather" },
   { label: "Air quality in Manila", prompt: "What's the air quality in Manila right now? Use the tool and tell me if it's safe to run outside.", cat: "weather" },
+  { label: "Weekend weather in Tokyo", prompt: "What's the weather forecast for Tokyo this weekend? Use the tool.", cat: "weather" },
+  { label: "UV index near me?", prompt: "What's the UV index and air quality where I am right now? Use the tools.", cat: "weather" },
+  // money & time
   { label: "100 USD in EUR?", prompt: "How much is 100 USD in EUR and JPY right now? Use the tool.", cat: "money" },
+  { label: "500 PHP to USD & SGD", prompt: "Convert 500 PHP to USD and SGD right now. Use the tool.", cat: "money" },
+  { label: "Price 1 BTC in PHP?", prompt: "What is 1 Bitcoin worth in PHP and USD right now? Search the web and convert.", cat: "money" },
+  { label: "Salary converter: $50k in EUR", prompt: "Convert a $50,000 annual salary to EUR monthly. Use the tool and show the math.", cat: "money" },
   { label: "Time in Tokyo vs New York", prompt: "What time is it in Tokyo and New York right now? Use the tool.", cat: "time" },
+  { label: "Is London on DST now?", prompt: "Is London currently on daylight saving time? Use the tool and tell me when it changes next.", cat: "time" },
+  { label: "Flight time Sydney to LA?", prompt: "If it's 9am in Sydney, what time is it in Los Angeles? Use the tool.", cat: "time" },
+  // explain & learn
   { label: "Explain it like I'm five", prompt: "Explain how the internet works like I'm five, in under 150 words.", cat: "explain" },
   { label: "Context windows, with a table", prompt: "Explain how the context window works, with a small table.", cat: "explain" },
+  { label: "3-bullet brief on quantum computing", prompt: "Give me a 3-bullet brief on quantum computing for a non-technical manager.", cat: "explain" },
+  { label: "How does HTTPS work?", prompt: "Explain how HTTPS keeps data safe, in plain language with a simple analogy.", cat: "explain" },
+  { label: "ELI5: blockchain", prompt: "Explain blockchain like I'm five, then give me the adult version in 3 sentences.", cat: "explain" },
+  { label: "Summarize this in one line", prompt: "I'll paste text next. Summarize it in one line, then give me the 3 key points as bullets.", cat: "explain" },
+  { label: "Teach me: recursion in 2 mins", prompt: "Teach me recursion in under 2 minutes with one tiny Python example.", cat: "explain" },
+  // code & debug
   { label: "Python retry with backoff", prompt: "Write a Python function that retries a flaky HTTP call with backoff.", cat: "code" },
   { label: "JS debounce in 10 lines", prompt: "Write a debounce function in JavaScript, under 10 lines, with a tiny example.", cat: "code" },
-  { label: "7-day study plan", prompt: "Make me a 7-day study plan to learn the basics of SQL. One short session per day.", cat: "plan" },
-  { label: "3-bullet brief on quantum computing", prompt: "Give me a 3-bullet brief on quantum computing for a non-technical manager.", cat: "explain" },
-  { label: "Summarize this in one line", prompt: "I'll paste text next. Summarize it in one line, then give me the 3 key points as bullets.", cat: "explain" },
-  { label: "Tech headlines this week", prompt: "What are the biggest tech and AI news stories this week? Search the web and list the top 5.", cat: "news" },
-  { label: "500 PHP to USD & SGD", prompt: "Convert 500 PHP to USD and SGD right now. Use the tool.", cat: "money" },
+  { label: "Python list sort by key", prompt: "Show me 3 clean ways to sort a list of dicts by a key in Python, with examples.", cat: "code" },
+  { label: "CSS centering tricks", prompt: "Give me 4 modern CSS ways to center a div, with minimal code for each.", cat: "code" },
   { label: "One-liner to find huge files", prompt: "Give me a clean bash one-liner to find the 10 largest files in the current directory.", cat: "shell" },
+  { label: "Git undo last commit", prompt: "How do I safely undo the last git commit without losing changes? Show the commands.", cat: "shell" },
   { label: "Debug a regex pattern", prompt: "I'll paste a regex and sample text next. Tell me why it fails and fix it.", cat: "debug" },
-  { label: "Short cyberpunk story", prompt: "Write a 150-word cyberpunk story set in a rainy night market.", cat: "creative" },
+  { label: "Why is my loop infinite?", prompt: "I'll paste code next. Explain why the loop never ends and how to fix it.", cat: "debug" },
+  // plans & lists
+  { label: "7-day study plan", prompt: "Make me a 7-day study plan to learn the basics of SQL. One short session per day.", cat: "plan" },
+  { label: "3-day Manila itinerary", prompt: "Plan a relaxed 3-day itinerary for a first-time visitor to Manila.", cat: "plan" },
+  { label: "Weekly meal prep list", prompt: "Make a simple weekly meal prep grocery list for one person, healthy and cheap.", cat: "plan" },
+  { label: "30-min morning routine", prompt: "Design a 30-minute morning routine for someone who hates mornings.", cat: "plan" },
+  // write & creative
   { label: "Rewrite this email politely", prompt: "I'll paste a rough draft next. Rewrite it so it sounds clear, polite, and concise.", cat: "write" },
+  { label: "Tweet this in 240 chars", prompt: "I'll paste a paragraph next. Compress it into a single tweet under 240 characters, no clickbait.", cat: "write" },
+  { label: "Fix my grammar", prompt: "I'll paste text next. Fix grammar and punctuation only; keep my wording otherwise.", cat: "write" },
+  { label: "Short cyberpunk story", prompt: "Write a 150-word cyberpunk story set in a rainy night market.", cat: "creative" },
+  { label: "Haiku about rain", prompt: "Write a haiku about rain on a Manila street at midnight.", cat: "creative" },
+  { label: "Name my coffee shop", prompt: "Brainstorm 10 names for a cozy neighborhood coffee shop. One line why each works.", cat: "creative" },
+  // math & logic
+  { label: "Solve: 15% tip on $84?", prompt: "What's a 15% tip on an $84 bill, and the total? Show the math.", cat: "math" },
+  { label: "Percent change helper", prompt: "I'll give you two numbers next. Calculate the percent change between them.", cat: "math" },
+  { label: "Quick mental math trick", prompt: "Teach me a fast mental trick to multiply any two-digit number by 11.", cat: "math" },
 ];
 
 let suggestChatId = null; // chat the current set was rolled for
