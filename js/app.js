@@ -262,27 +262,30 @@ function refreshIndex() {
 
 function topUpCaps(gw, m) {
   let ctx = core.ctxLimit(m);
+  let maxOut = core.maxOutputTokens(m);
   const caps = core.modelCapabilities(m);
   const hit = modelIndex ? core.indexLookup(modelIndex, m.id) : null;
   if (hit) {
     if (!ctx && hit.ctx) ctx = hit.ctx;
+    if (!maxOut && hit.maxOut) maxOut = hit.maxOut;
     for (const c of ["vision", "tools", "reasoning"]) {
       if (hit[c] && !caps.includes(c)) caps.push(c);
     }
   }
-  return { ctx, caps };
+  return { ctx, caps, maxOut };
 }
 
 function mapCatalogRows(gw, rows) {
   return rows
     .filter(gw.isFree)
     .map((m) => {
-      const { ctx, caps } = topUpCaps(gw, m);
+      const { ctx, caps, maxOut } = topUpCaps(gw, m);
       return {
         id: m.id,
         gate: gw.id,
         label: gw.label(m),
         ctx,
+        maxOut,
         caps,
         reasoningOptions: core.effortOptions(m),
         supportedParams: m.supported_parameters || [],
@@ -884,11 +887,15 @@ function regenerate(index) {
 // ---------- chat list ----------
 function renderChatList() {
   const list = $("#chat-list");
-  if (!state.chats.length) {
+  // Secret chats are session-only and never listed (like ChatGPT temporary
+  // chats): they stay switchable while open, but the sidebar only shows
+  // saved chats. An active secret chat simply has no row highlighted.
+  const visible = state.chats.filter((c) => !c.secret);
+  if (!visible.length) {
     list.innerHTML = `<div class="empty">No chats yet</div>`;
     return;
   }
-  list.innerHTML = state.chats
+  list.innerHTML = visible
     .map(
       (c) => `<div class="chat-wrap ${c.secret ? "secret" : ""}">
       <button class="chat-row ${c.id === state.activeId ? "active" : ""}" data-id="${c.id}" ${c.secret ? 'data-secret="1"' : ""} aria-current="${c.id === state.activeId ? "page" : "false"}">

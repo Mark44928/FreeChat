@@ -162,12 +162,13 @@ export async function streamChat(opts) {
       model,
       messages: toWire(messages),
       stream: true, // SSE: live reasoning + tokens as they arrive
-      max_tokens: Math.max(maxTokens, 8192),
+      // Use the model's own max output cap when the catalog provides it
+      // (reasoning models count thinking against this); fall back to the
+      // caller's maxTokens.
+      max_tokens: (modelMeta && modelMeta.maxOut) || maxTokens,
       // Some gateways 400 when reasoning is requested on a non-reasoning
       // model (or at all, e.g. Google/Groq). Gate on catalog metadata;
       // gateways that reject the param never get it, even without meta.
-      // Reasoning models count thinking tokens against max_tokens, so
-      // start at 8192 to leave room for both thinking and the answer.
       ...(modelMeta
         ? core.reasoningParams(modelMeta, gateway)
         : gateway.reasoningParams === false

@@ -266,7 +266,8 @@ check("kc to fc storage migration present", appSrc.includes("migrateStorage") &&
 check("key prompt before send", appSrc.includes("promptForKey") && appSrc.includes("needsKey"));
 check("apiKey threaded to streamChat", appSrc.includes("apiKey: state.keys"));
 check("message buttons target true index, stagger wraps separately", appSrc.includes("messageHtml(m, i)") && appSrc.includes("data-msg=\"${idx}\"") && appSrc.includes("data-edit-msg=\"${idx}\"") && appSrc.includes("const i = idx % 6") && !appSrc.includes("messageHtml(m, i % 6)"));
-check("modeldx cached with TTL, topped up, never overrides", appSrc.includes("fc-modeldx") && appSrc.includes("MODELDX_TTL_MS") && appSrc.includes("topUpCaps") && appSrc.includes("if (!ctx && hit.ctx)") && appSrc.includes("loadCachedIndex"));
+check("modeldx cached with TTL, topped up, never overrides", appSrc.includes("fc-modeldx") && appSrc.includes("MODELDX_TTL_MS") && appSrc.includes("topUpCaps") && appSrc.includes("if (!ctx && hit.ctx)") && appSrc.includes("loadCachedIndex") && appSrc.includes("if (!maxOut && hit.maxOut)"));
+check("chat uses model maxOut when present", readFileSync(join(ROOT, "js/chat.js"), "utf8").includes("(modelMeta && modelMeta.maxOut) || maxTokens"));
 check("modeldx serves stale cache, refresh keeps last good copy", appSrc.includes("indexFresh") && appSrc.includes("Date.now() - saved.at < MODELDX_TTL_MS") && appSrc.includes("else if (!indexFresh)") && appSrc.includes("await refreshIndex()") && !appSrc.includes("refreshIndex().catch"));
 check("image attach blocked on non-vision models with note", appSrc.includes("can't see images") && appSrc.includes('!(meta.caps || []).includes("vision")') && appSrc.includes("Text files still work"));
 check("no silent vision model switch at send", !appSrc.includes("asking ${vision.id} instead"));

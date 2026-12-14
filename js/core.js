@@ -226,6 +226,11 @@ export function ctxLimit(m) {
   );
 }
 
+export function maxOutputTokens(m) {
+  const l = m.limit || {};
+  return l.output || m.max_output_tokens || m.maxCompletionTokens || 0;
+}
+
 // --- models.dev gap-fill index (pure) ---
 // Full models.dev catalog is ~7 MB: far too heavy to refetch per load and
 // too big for localStorage. We keep only the four facts catalogs often
@@ -241,6 +246,7 @@ export function buildModelIndex(catalog) {
       if (!m || !m.id) continue;
       const entry = {
         ctx: (m.limit && m.limit.context) || 0,
+        maxOut: (m.limit && m.limit.output) || 0,
         vision: !!(
           m.attachment ||
           ((m.modalities && m.modalities.input) || []).some((x) => String(x).startsWith("image"))
