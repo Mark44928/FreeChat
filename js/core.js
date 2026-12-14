@@ -22,15 +22,11 @@ export const GATEWAYS = {
     modelsPath: "/models",
     browserOk: true,
     note: "Free models, streamed reasoning",
-    // isFree flag is authoritative (Exa + live probe 2026-12-14): suffix-only
-    // would list the paid ~z-ai/glm-latest:free row (isFree:false, pricing
-    // $1.4/$4.4). Zero pricing backs the flag up; no expiry field is served
-    // on live rows, so flag + pricing decide.
-    isFree: (m) => {
-      if (m.isFree !== true) return false;
-      const p = m.pricing || {};
-      return String(p.prompt) === "0" && String(p.completion) === "0";
-    },
+    // isFree flag alone is authoritative (Exa Kilo docs + live probe
+    // 2026-12-14): base twins carry pricing 0/0 yet isFree:false (paid via
+    // web_search/other legs), and ~z-ai/glm-latest:free also has
+    // isFree:false with real pricing. Suffix or pricing alone both leak.
+    isFree: (m) => m.isFree === true,
     label: (m) => String(m.id || "").replace(/:free$/, ""),
   },
   horde: {
@@ -85,14 +81,25 @@ export const GATEWAYS = {
     keylessCatalog: true, // public /models lists :free rows anonymously; chat still needs a key
     keyUrl: "https://openrouter.ai/keys",
     note: "Free models list keyless · your key sends",
-    // Zero pricing on BOTH legs is the only proof (suffix alone lies: paid
-    // base rows share names with :free rows, and labels strip the suffix so
-    // the paid twin looks free). "-1" dynamic routers bill downstream.
+    // Zero pricing on BOTH legs, no nonzero overrides (Exa OpenRouter
+    // schema: overrides bill above thresholds/time windows), text output
+    // only (zero-priced audio/image rows bill per artifact). Suffix alone
+    // lies: labels strip it, so paid twins look free. "-1" routers bill
+    // downstream and never read "0".
     isFree: (m) => {
       const id = String(m.id || "");
       if (id.startsWith("google/lyria")) return false;
       const p = m.pricing || {};
-      return String(p.prompt) === "0" && String(p.completion) === "0";
+      if (String(p.prompt) !== "0" || String(p.completion) !== "0") return false;
+      const outs = (m.architecture && m.architecture.output_modalities) || [];
+      if (outs.length && !outs.includes("text")) return false;
+      if (Array.isArray(p.overrides)) {
+        for (const o of p.overrides) {
+          if (o.prompt !== undefined && String(o.prompt) !== "0") return false;
+          if (o.completion !== undefined && String(o.completion) !== "0") return false;
+        }
+      }
+      return true;
     },
     label: (m) => String(m.id || "").replace(/:free$/, ""),
   },
@@ -171,6 +178,9 @@ export const GATEWAYS = {
 export const GATEWAY_ORDER = ["kilo", "horde", "google", "groq", "openrouter", "requesty", "hanzo", "agnes"];
 
 // Published free-plan model ids (official pricing/rate-limit pages).
+// Verified against Google's official pricing page via Exa (H2 2026):
+// Hydrogen/3.8/3.6 Flash/Flash-Lite family + Gemma 4 read "Free of charge";
+// Carbon/Neon/Argon read "Not available" (paid-only, excluded).
 export const GOOGLE_FREE_IDS = new Set([
   "gemini-4-hydrogen",
   "gemini-3.8-flash",

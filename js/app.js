@@ -145,7 +145,7 @@ function rollSuggestions(forChat) {
   const picked = [];
   const seenCats = new Set();
   for (const s of pool) {
-    if (picked.length >= 6) break;
+    if (picked.length >= 4) break;
     if (seenCats.has(s.cat)) continue;
     seenCats.add(s.cat);
     picked.push(s);
@@ -1553,6 +1553,10 @@ function wire() {
   // On mobile: Enter = newline, Send button always visible.
   // On desktop: Enter = send, Shift+Enter = newline.
   const isMobile = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
+  // Hint matches behavior: mobile Enter = newline (button sends).
+  $("#input").placeholder = isMobile
+    ? "Message FreeChat… (Enter for newline)"
+    : "Message FreeChat… (Enter to send, Shift+Enter for newline)";
   $("#input").addEventListener("keydown", (e) => {
     const isPlainEnter = e.key === "Enter" && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.isComposing;
     if (isMobile) {
