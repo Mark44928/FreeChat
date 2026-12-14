@@ -136,7 +136,7 @@ function rollSuggestions(forChat) {
   if (!box) return;
   if (forChat && forChat.id === suggestChatId && box.children.length) return;
   suggestChatId = forChat ? forChat.id : null;
-  // Fisher-Yates shuffle, then take 4 from different categories.
+  // Fisher-Yates shuffle, then take 6 from different categories.
   const pool = [...SUGGESTION_POOL];
   for (let i = pool.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
@@ -145,7 +145,7 @@ function rollSuggestions(forChat) {
   const picked = [];
   const seenCats = new Set();
   for (const s of pool) {
-    if (picked.length >= 4) break;
+    if (picked.length >= 6) break;
     if (seenCats.has(s.cat)) continue;
     seenCats.add(s.cat);
     picked.push(s);

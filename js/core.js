@@ -27,7 +27,9 @@ export const GATEWAYS = {
     // web_search/other legs), and ~z-ai/glm-latest:free also has
     // isFree:false with real pricing. Suffix or pricing alone both leak.
     isFree: (m) => m.isFree === true,
-    label: (m) => String(m.id || "").replace(/:free$/, ""),
+    // Keep the proving suffix visible (z-ai/glm-5.3:free): stripping it
+    // makes the free variant indistinguishable from the paid row.
+    label: (m) => String(m.id || ""),
   },
   horde: {
     id: "horde",
@@ -84,8 +86,8 @@ export const GATEWAYS = {
     // Zero pricing on BOTH legs, no nonzero overrides (Exa OpenRouter
     // schema: overrides bill above thresholds/time windows), text output
     // only (zero-priced audio/image rows bill per artifact). Suffix alone
-    // lies: labels strip it, so paid twins look free. "-1" routers bill
-    // downstream and never read "0".
+    // lies: keep the suffix visible so the free variant never reads as its
+    // paid twin. "-1" routers bill downstream and never read "0".
     isFree: (m) => {
       const id = String(m.id || "");
       if (id.startsWith("google/lyria")) return false;
@@ -101,7 +103,7 @@ export const GATEWAYS = {
       }
       return true;
     },
-    label: (m) => String(m.id || "").replace(/:free$/, ""),
+    label: (m) => String(m.id || ""),
   },
   requesty: {
     id: "requesty",
