@@ -97,6 +97,8 @@ check("horde reasoning params suppressed", !("include_reasoning" in core.reasoni
 check("google/groq reasoning params suppressed (400s)", !("include_reasoning" in core.reasoningParams({ caps: ["reasoning"], supportedParams: ["reasoning"] }, core.GATEWAYS.google)) && !("include_reasoning" in core.reasoningParams({ caps: ["reasoning"], supportedParams: ["reasoning"] }, core.GATEWAYS.groq)));
 check("applyEffort default no-op", !("reasoning_effort" in core.applyEffort({ model: "m" }, "")));
 check("applyEffort off no-op", !("reasoning_effort" in core.applyEffort({ model: "m" }, "off")));
+check("Google Gemma 4 has no effort knob", core.effortOptions({ id: "models/gemma-4-31b-it", reasoning_options: [{ type: "effort", values: ["low", "high"] }] }, core.GATEWAYS.google).length === 0 && core.effortOptions({ id: "google/gemma-4-31b-it", reasoning_options: [{ type: "effort", values: ["low", "high"] }] }, core.GATEWAYS.openrouter).length === 2);
+check("Google Gemma 4 effort clamped to minimal/high", core.applyEffort({ model: "gemma-4-31b-it" }, "low", core.GATEWAYS.google).reasoning_effort === "minimal" && core.applyEffort({ model: "gemma-4-31b-it" }, "medium", core.GATEWAYS.google).reasoning_effort === "high" && core.applyEffort({ model: "google/gemma-4-31b-it" }, "low", core.GATEWAYS.openrouter).reasoning_effort === "low");
 
 // ---------- context meter ----------
 check("ctx meter level ok", core.contextState(100, 10000).level === "ok");

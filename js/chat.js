@@ -198,7 +198,7 @@ export async function streamChat(opts) {
         body.tool_config = { include_server_side_tool_invocations: true };
       }
     }
-    core.applyEffort(body, effort);
+    core.applyEffort(body, effort, gateway);
 
     // Timeouts are silence-based (like production chat UIs), never a hard
     // wall-clock kill: the picked model runs until it answers, errors, or

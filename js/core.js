@@ -349,8 +349,18 @@ export function rawReasoningOptions(m) {
 
 export const FALLBACK_EFFORTS = ["none", "minimal", "low", "medium", "high", "xhigh", "max"];
 
+// Google-hosted Gemma 4 accepts only thinkingLevel minimal/high (Exa:
+// LiteLLM + oh-my-pi measured tables); every budget/other level 400s.
+export function isGoogleGemma4(modelOrMeta, gateway) {
+  const id = String((modelOrMeta && (modelOrMeta.id || modelOrMeta.model)) || "");
+  return gateway?.id === "google" && /(^|\/)gemma-4(?:\.|-|$)/i.test(id);
+}
+
 // models.dev reasoning_options -> UI effort list. Falls back to none.
-export function effortOptions(model) {
+// Google Gemma 4 gets no knob: its only valid levels are minimal/high,
+// and a default request already works (Exa measured tables).
+export function effortOptions(model, gateway) {
+  if (isGoogleGemma4(model, gateway)) return [];
   const opts = rawReasoningOptions(model);
   if (!opts || !opts.length) return [];
   const out = [];
@@ -376,8 +386,15 @@ export function reasoningParams(meta, gateway) {
 }
 
 // Map a chosen effort onto an OpenAI-compatible body.
-export function applyEffort(body, effort) {
+export function applyEffort(body, effort, gateway) {
   if (!effort) return body;
+  // Defensive clamp (Exa): Google Gemma 4 accepts only minimal/high and
+  // no budgets. Legacy persisted efforts must never reach those models:
+  // none/minimal/low -> minimal, everything else -> high.
+  if (isGoogleGemma4(body, gateway)) {
+    body.reasoning_effort = ["none", "off", "minimal", "low"].includes(effort) ? "minimal" : "high";
+    return body;
+  }
   if (effort === "off") return body;
   if (effort === "on") {
     body.reasoning_effort = "medium";

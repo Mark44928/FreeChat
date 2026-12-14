@@ -338,7 +338,7 @@ function mapCatalogRows(gw, rows) {
         ctx,
         maxOut,
         caps,
-        reasoningOptions: core.effortOptions(m),
+        reasoningOptions: core.effortOptions(m, gw),
         supportedParams: m.supported_parameters || [],
       };
     });
