@@ -207,14 +207,52 @@ export function needsKey(gw, key) {
 export function ctxLimit(m) {
   const l = m.limit || {};
   const cw = m.context_window;
+  const v = m.virtual_context_window;
   return (
     (typeof cw === "number" ? cw : cw && cw.tokens) ||
+    (typeof v === "number" ? v : v && v.tokens) ||
     m.context_length ||
     l.context ||
     m.max_context_tokens ||
     (m.top_provider && m.top_provider.context_length) ||
     0
   );
+}
+
+// --- models.dev gap-fill index (pure) ---
+// Full models.dev catalog is ~7 MB: far too heavy to refetch per load and
+// too big for localStorage. We keep only the four facts catalogs often
+// omit (context, vision, tools, reasoning), keyed by model id and by
+// canonical_model_id, and fetch it at most once a day (app caches it).
+// Gateway rows always win; this only tops up 0/false gaps.
+export function buildModelIndex(catalog) {
+  const idx = {};
+  if (!catalog || typeof catalog !== "object") return idx;
+  for (const prov of Object.values(catalog)) {
+    const models = (prov && prov.models) || {};
+    for (const m of Object.values(models)) {
+      if (!m || !m.id) continue;
+      const entry = {
+        ctx: (m.limit && m.limit.context) || 0,
+        vision: !!(
+          m.attachment ||
+          ((m.modalities && m.modalities.input) || []).some((x) => String(x).startsWith("image"))
+        ),
+        tools: m.tool_call === true,
+        reasoning: m.reasoning === true,
+      };
+      if (entry.ctx || entry.vision || entry.tools || entry.reasoning) {
+        idx[String(m.id)] = entry;
+        if (m.canonical_model_id) idx["~" + m.canonical_model_id] = entry;
+      }
+    }
+  }
+  return idx;
+}
+
+export function indexLookup(index, id) {
+  if (!index || !id) return null;
+  return index[String(id)] || index["~" + String(id)] || null;
 }
 
 export function modelCapabilities(m) {

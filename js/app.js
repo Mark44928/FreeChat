@@ -16,6 +16,7 @@ const LS = {
   chats: "fc-chats",
   active: "fc-active",
   disabled: "fc-disabled-models",
+  modelIdx: "fc-modeldx",
 };
 
 // One-time move from the KeylessChat keys so returning users keep chats,
@@ -211,21 +212,73 @@ function toast(message, kind = "info", ms = 4200) {
 }
 
 // ---------- models ----------
+// models.dev gap-fill: the full catalog is ~7 MB, so we keep only a slim
+// per-model index (ctx/vision/tools/reasoning, ~0.5 MB) in localStorage
+// and refetch at most once per day. Gateway rows always win; the index
+// only fills 0/false gaps. Stale or missing cache is not an error.
+const MODELDX_TTL_MS = 24 * 60 * 60 * 1000;
+let modelIndex = null;
+
+function loadCachedIndex() {
+  try {
+    const raw = localStorage.getItem(LS.modelIdx);
+    if (!raw) return null;
+    const saved = JSON.parse(raw);
+    if (saved && saved.at && saved.idx && Date.now() - saved.at < MODELDX_TTL_MS) return saved.idx;
+  } catch { /* private mode / corrupt cache: refetch below */ }
+  return null;
+}
+
+async function refreshIndex() {
+  const res = await fetch("https://models.dev/api.json");
+  if (!res.ok) throw new Error("models.dev " + res.status);
+  const catalog = await res.json();
+  const idx = core.buildModelIndex(catalog);
+  modelIndex = idx;
+  try {
+    localStorage.setItem(LS.modelIdx, JSON.stringify({ at: Date.now(), idx }));
+  } catch { /* quota/private mode: keep in memory */ }
+  return true;
+}
+
+function topUpCaps(gw, m) {
+  let ctx = core.ctxLimit(m);
+  const caps = core.modelCapabilities(m);
+  const hit = modelIndex ? core.indexLookup(modelIndex, m.id) : null;
+  if (hit) {
+    if (!ctx && hit.ctx) ctx = hit.ctx;
+    for (const c of ["vision", "tools", "reasoning"]) {
+      if (hit[c] && !caps.includes(c)) caps.push(c);
+    }
+  }
+  return { ctx, caps };
+}
+
 function mapCatalogRows(gw, rows) {
   return rows
     .filter(gw.isFree)
-    .map((m) => ({
-      id: m.id,
-      gate: gw.id,
-      label: gw.label(m),
-      ctx: core.ctxLimit(m),
-      caps: core.modelCapabilities(m),
-      reasoningOptions: core.effortOptions(m),
-      supportedParams: m.supported_parameters || [],
-    }));
+    .map((m) => {
+      const { ctx, caps } = topUpCaps(gw, m);
+      return {
+        id: m.id,
+        gate: gw.id,
+        label: gw.label(m),
+        ctx,
+        caps,
+        reasoningOptions: core.effortOptions(m),
+        supportedParams: m.supported_parameters || [],
+      };
+    });
 }
 
 async function loadModels() {
+  // Index first (cache hit = instant, no network); catalogs map with it.
+  // Cold cache also kicks off the one fetch that fills it for next loads.
+  if (!modelIndex) {
+    const cached = loadCachedIndex();
+    if (cached) modelIndex = cached;
+    else refreshIndex().catch(() => {});
+  }
   const perGate = {};
   const tasks = Object.values(core.GATEWAYS).map(async (gw) => {
     // Keyed catalogs need the user's key; without it the group stays empty

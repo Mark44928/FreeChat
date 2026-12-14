@@ -63,6 +63,9 @@ check("kilo is browser-safe", core.GATEWAYS.kilo.browserOk === true);
 
 // ---------- context limit extraction (catalog shapes differ) ----------
 check("ctx from limit.context", core.ctxLimit({ limit: { context: 131072 } }) === 131072);
+check("ctx from virtual_context_window", core.ctxLimit({ virtual_context_window: 131072 }) === 131072 && core.ctxLimit({ virtual_context_window: { tokens: 65536 } }) === 65536);
+check("modeldx index builds slim entries", (() => { const idx = core.buildModelIndex({ openrouter: { models: { "openai/gpt-5": { id: "openai/gpt-5", limit: { context: 400000 }, tool_call: true, attachment: true, canonical_model_id: "openai/gpt-5" }, bare: { id: "bare" } } } }); return idx["openai/gpt-5"].ctx === 400000 && idx["openai/gpt-5"].tools === true && idx["openai/gpt-5"].vision === true && idx["~openai/gpt-5"] === idx["openai/gpt-5"] && idx.bare === undefined; })());
+check("modeldx lookup by id and canonical", (() => { const idx = { "a/b": { ctx: 1 }, "~a/b": { ctx: 2 } }; return core.indexLookup(idx, "a/b").ctx === 1 && core.indexLookup({ "~x/y": { ctx: 3 } }, "x/y").ctx === 3 && core.indexLookup(null, "x") === null; })());
 check("ctx from context_length", core.ctxLimit({ context_length: 1000000 }) === 1000000);
 check("ctx fallback 0", core.ctxLimit({}) === 0);
 
@@ -261,6 +264,7 @@ check("keyed gate stored per provider", appSrc.includes("memoryKey") && appSrc.i
 check("kc to fc storage migration present", appSrc.includes("migrateStorage") && appSrc.includes("kc-chats"));
 check("key prompt before send", appSrc.includes("promptForKey") && appSrc.includes("needsKey"));
 check("apiKey threaded to streamChat", appSrc.includes("apiKey: state.keys"));
+check("modeldx cached with TTL, topped up, never overrides", appSrc.includes("fc-modeldx") && appSrc.includes("MODELDX_TTL_MS") && appSrc.includes("topUpCaps") && appSrc.includes("if (!ctx && hit.ctx)") && appSrc.includes("loadCachedIndex"));
 check("image attach blocked on non-vision models with note", appSrc.includes("can't see images") && appSrc.includes('!(meta.caps || []).includes("vision")') && appSrc.includes("Text files still work"));
 check("no silent vision model switch at send", !appSrc.includes("asking ${vision.id} instead"));
 check("suggestions container in HTML", html.includes('id="suggestions"') && !html.includes('data-prompt='));
