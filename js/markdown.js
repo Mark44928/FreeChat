@@ -45,6 +45,21 @@ export function renderMarkdown(src) {
   return md.render(String(src || ""));
 }
 
+// Highlight a code/text snippet for attachment previews (same hljs path
+// as fences). Falls back to escaped plain text.
+export function highlightCode(code, lang) {
+  const clean = String(code || "");
+  const escaped = md.utils.escapeHtml(clean);
+  const hljs = globalThis.hljs;
+  if (!hljs) return escaped;
+  try {
+    if (lang && hljs.getLanguage(lang)) return hljs.highlight(clean, { language: lang, ignoreIllegals: true }).value;
+    return hljs.highlightAuto(clean).value;
+  } catch {
+    return escaped;
+  }
+}
+
 // Rendered markdown contains copy buttons; delegate clicks once per container.
 export function wireCopyButtons(root) {
   root.addEventListener("click", async (e) => {
