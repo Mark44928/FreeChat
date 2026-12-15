@@ -406,10 +406,17 @@ export function effortOptions(model, gateway) {
   return [...new Set(out.filter((v) => typeof v === "string" && v && v !== "null"))];
 }
 
+export function isGeminiModelId(id) {
+  return /(^|\/)gemini(-|$|[@:\s])/i.test(String(id || ""));
+}
+
 // Only send reasoning params the model actually accepts. Some gateways
 // 400 with "does not support reasoning" when include_reasoning is set blindly.
 export function reasoningParams(meta, gateway) {
   if (gateway && gateway.reasoningParams === false) return {};
+  // Direct Google: include_reasoning is not an OpenAI-compat field there;
+  // Gemini reasons per reasoning_effort/none instead (Exa-verified).
+  if (gateway && gateway.id === "google") return {};
   if (!meta) return {};
   const p = meta.supportedParams || (meta.capabilities ? [] : []);
   const capable =
@@ -426,6 +433,12 @@ export function applyEffort(body, effort, gateway) {
   // none/off/minimal/low -> minimal, everything else -> high.
   if (isGoogleGemma4(body, gateway)) {
     body.reasoning_effort = ["none", "off", "minimal", "low"].includes(effort) ? "minimal" : "high";
+    return body;
+  }
+  // Flash-Lite defaults are minimal; xhigh is unsupported there (400s).
+  // Clamp any persisted xhigh/max to high, never send beyond model support.
+  if (isGeminiModelId(body.model) && /lite/i.test(body.model || "") && ["xhigh", "max"].includes(effort)) {
+    body.reasoning_effort = "high";
     return body;
   }
   if (effort === "off") return body;

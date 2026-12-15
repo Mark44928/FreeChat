@@ -290,21 +290,20 @@ export async function streamChat(opts) {
   };
   // tool loop: up to 4 tool rounds plus ladder retries (bounded by stages)
   for (let round = 0; round < 8; round++) {
+    const isGem = core.isGeminiModelId ? core.isGeminiModelId(model) : /(^|\/)gemini(-|$|[@:\s])/i.test(String(model || ""));
+    const nativeCap = (modelMeta && modelMeta.maxOut) || 65536;
     const body = {
       model,
       messages: toWire(messages),
-      stream: true, // SSE: live reasoning + tokens as they arrive
-      // Use the model's own max output cap when the catalog provides it
-      // (reasoning models count thinking against this); fall back to the
-      // caller's maxTokens.
-      max_tokens: capOverride || (modelMeta && modelMeta.maxOut) || maxTokens,
-      // Some gateways 400 when reasoning is requested on a non-reasoning
-      // model (or at all, e.g. Google/Groq). Gate on catalog metadata;
-      // gateways that reject the param never get it, even without meta.
-      ...(modelMeta
-        ? core.reasoningParams(modelMeta, gateway)
-        : gateway.reasoningParams === false
-          ? {}
+      stream: true,
+      // Permanent fix (Exa/Google docs): thought tokens share max_tokens.
+      // Gemini gets its full native cap on attempt 1 so minimal thinking
+      // can never starve the answer; other gateways keep catalog/call caps.
+      max_tokens: capOverride || (isGem ? Math.max(nativeCap, 65536) : (modelMeta && modelMeta.maxOut) || maxTokens),
+      ...(gateway.id === "google" || gateway.reasoningParams === false
+        ? {}
+        : modelMeta
+          ? core.reasoningParams(modelMeta, gateway)
           : { include_reasoning: true }),
     };
     if (useTools) {
@@ -318,20 +317,22 @@ export async function streamChat(opts) {
       //   Direct Google OpenAI-compat: rejects every shape (Unknown name),
       //     and this app never sends built-in tools, so send nothing there.
       // Scope to Gemini models on those gateways only.
-      const isGeminiModel = /(^|\/)gemini(-|$|[@:\\s])/i.test(String(model || ""));
-      const isGeminiComboGateway = isGeminiModel && (gateway.id === "openrouter" || gateway.id === "requesty");
+      const isGeminiComboGateway = isGem && (gateway.id === "openrouter" || gateway.id === "requesty");
       // Mixed built-in + function tools require Gemini's VALIDATED mode;
       // AUTO is incompatible once server-side invocations are enabled.
       body.tool_choice = isGeminiComboGateway ? "validated" : "auto";
-      if (isGeminiModel && gateway.id === "openrouter") {
+      if (isGem && gateway.id === "openrouter") {
         body.include_server_side_tool_invocations = true;
       }
-      if (isGeminiModel && gateway.id === "requesty") {
+      if (isGem && gateway.id === "requesty") {
         body.tool_config = { include_server_side_tool_invocations: true };
       }
     }
     if (emptyStage >= 3) { delete body.include_reasoning; delete body.reasoning_effort; }
-    if (emptyStage < 3) core.applyEffort(body, effort, gateway);
+    if (emptyStage < 3) {
+      const liteDefault = isGem && /lite/i.test(String(model || "")) && !effort;
+      core.applyEffort(body, liteDefault ? "minimal" : effort, gateway);
+    }
 
     // Timeouts are silence-based (like production chat UIs), never a hard
     // wall-clock kill: the picked model runs until it answers, errors, or
