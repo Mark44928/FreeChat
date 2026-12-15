@@ -17,6 +17,7 @@ const LS = {
   active: "fc-active",
   disabled: "fc-disabled-models",
   modelIdx: "fc-modeldx3", // v3: provider-scoped entries with cost/text/active facts
+  gateCache: "fc-gatecat", // per-gateway raw catalog rows (TTL 5 min)
   ttsVoice: "fc-tts-voice",
   font: "fc-font",
 };
@@ -290,9 +291,34 @@ function toast(message, kind = "info", ms = 4200) {
 // than a day, and a failed refresh never discards the last good copy.
 // Gateway rows always win; the index only fills 0/false gaps.
 const MODELDX_TTL_MS = 24 * 60 * 60 * 1000;
+const GATE_TTL_MS = 5 * 60 * 1000; // per-gateway catalog cache
+const GATE_TIMEOUT_MS = 8000;
 let modelIndex = null;
 let indexFresh = false;
 let indexRefresh = null;
+let gateCache = {}; // gw.id -> {at, rows} (raw catalog rows, pre-map)
+let modelsLoading = null; // in-flight loadModels dedupe
+
+function loadGateCache() {
+  try {
+    const raw = localStorage.getItem(LS.gateCache);
+    if (!raw) return;
+    const saved = JSON.parse(raw);
+    if (saved && typeof saved === "object") gateCache = saved;
+  } catch { /* private mode / corrupt: start cold */ }
+}
+
+function saveGateCache() {
+  try {
+    localStorage.setItem(LS.gateCache, JSON.stringify(gateCache));
+  } catch { /* quota/private mode: keep in memory */ }
+}
+
+function fetchWithTimeout(url, opts = {}, ms = GATE_TIMEOUT_MS) {
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), ms);
+  return fetch(url, { ...opts, signal: ac.signal }).finally(() => clearTimeout(timer));
+}
 
 function loadCachedIndex() {
   try {
@@ -392,71 +418,12 @@ function mapCatalogRows(gw, rows) {
     });
 }
 
-async function loadModels() {
-  // Index first. Fresh cache = instant. Stale cache serves now and
-  // refreshes in background (its facts are still better than none).
-  // No cache at all: wait for the one fetch so this first map is topped
-  // up too; a failure just means mapping without the index this once.
-  if (!modelIndex) {
-    const cached = loadCachedIndex();
-    if (cached) modelIndex = cached;
-    else await refreshIndex();
-  } else if (!indexFresh) {
-    refreshIndex();
-  }
-  const perGate = {};
-  const tasks = Object.values(core.GATEWAYS).map(async (gw) => {
-    // Keyed catalogs need the user's key; without it the group stays empty
-    // until they set one in Settings (the sheet says so). OpenRouter is the
-    // exception (keylessCatalog): its public catalog lists :free rows
-    // anonymously — only sending needs the key.
-    if (core.needsKey(gw, state.keys[gw.id]) && !gw.keylessCatalog) {
-      perGate[gw.id] = [];
-      return;
-    }
-    try {
-      const res = await fetch(gw.base + gw.modelsPath, {
-        headers: core.gatewayHeaders(gw, state.keys[gw.id]),
-      });
-      if (!res.ok) throw new Error("HTTP " + res.status);
-      const data = await res.json();
-      let rows = Array.isArray(data.data) ? data.data : Array.isArray(data) ? data : [];
-      rows = rows.map((m) => (m && !m.id && m.name ? { ...m, id: m.name } : m));
-      // MegaNova: free-tagged $0 rows include Tier-2-only models (0/day on
-      // Tier 1). When a key is set, the authenticated per-user limits say
-      // which rows this account can actually call free; attach those facts
-      // so isFree can keep Tier-2 rows for upgraded accounts only.
-      if (gw.id === "meganova" && state.keys.meganova) {
-        const limRes = await fetch("https://api.meganova.ai/api/v1/user/model_limits", {
-          headers: core.gatewayHeaders(gw, state.keys.meganova),
-        }).catch(() => null);
-        const limData =
-          limRes && limRes.ok ? await limRes.json().catch(() => null) : null;
-        const limits = (limData && limData.data && limData.data.model_limits) || [];
-        if (limits.length) {
-          const byId = new Map(limits.map((l) => [l.model_name, l.model_rpd]));
-          rows = rows.map((m) =>
-            byId.has(m.id) ? { ...m, _rpdKnown: true, _rpd: byId.get(m.id) } : m
-          );
-        }
-      }
-      perGate[gw.id] = mapCatalogRows(gw, rows);
-    } catch (err) {
-      perGate[gw.id] = [];
-      if (gw.id === state.gateway) {
-        toast(`Could not load ${gw.name} models (${err.message}).`, "error");
-      }
-    }
-  });
-  await Promise.all(tasks);
+function rebuildModels(perGate) {
   state.models = core.GATEWAY_ORDER.flatMap((g) => perGate[g] || []);
-  // A stored pick must match its gateway too (ids can collide across gates).
   const storedOk =
     state.model &&
     state.models.some((m) => m.id === state.model && m.gate === state.gateway);
   if (!storedOk) {
-    // Keep the chosen gateway when possible and pick from its runtime
-    // catalog metadata (tools/reasoning/context) rather than a model name.
     const score = (m) => {
       let s = 0;
       if ((m.caps || []).includes("tools")) s += 4;
@@ -478,6 +445,96 @@ async function loadModels() {
   renderModels();
   renderModelPill();
   renderEffort();
+}
+
+async function loadModels({ force = false } = {}) {
+  if (modelsLoading) return modelsLoading;
+  modelsLoading = (async () => {
+  // Index facts are a top-up, never a gate on first paint: serve cache if
+  // present, otherwise map without it now and refresh in background; when
+  // the index lands, remap from cached raw rows (instant, no refetch).
+  if (!modelIndex) {
+    const cached = loadCachedIndex();
+    if (cached) modelIndex = cached;
+  }
+  if (!indexFresh) {
+    refreshIndex().then((ok) => {
+      if (!ok || !Object.keys(gateCache).length) return;
+      const perGate = {};
+      for (const gw of Object.values(core.GATEWAYS)) {
+        const hit = gateCache[gw.id];
+        if (hit && Array.isArray(hit.rows)) perGate[gw.id] = mapCatalogRows(gw, hit.rows);
+      }
+      rebuildModels(perGate);
+    });
+  }
+  loadGateCache();
+  const perGate = {};
+  const tasks = Object.values(core.GATEWAYS).map(async (gw) => {
+    // Keyed catalogs need the user's key; without it the group stays empty
+    // until they set one in Settings (the sheet says so). OpenRouter is the
+    // exception (keylessCatalog): its public catalog lists :free rows
+    // anonymously — only sending needs the key.
+    if (core.needsKey(gw, state.keys[gw.id]) && !gw.keylessCatalog) {
+      perGate[gw.id] = [];
+      return;
+    }
+    // Fresh cache wins instantly; stale cache maps now, refreshes below.
+    const cachedGate = gateCache[gw.id];
+    const cacheFresh =
+      !force && cachedGate && cachedGate.at && Date.now() - cachedGate.at < GATE_TTL_MS;
+    if (cacheFresh && Array.isArray(cachedGate.rows)) {
+      perGate[gw.id] = mapCatalogRows(gw, cachedGate.rows);
+      return;
+    }
+    if (cachedGate && Array.isArray(cachedGate.rows)) {
+      perGate[gw.id] = mapCatalogRows(gw, cachedGate.rows);
+    }
+    try {
+      const res = await fetchWithTimeout(gw.base + gw.modelsPath, {
+        headers: core.gatewayHeaders(gw, state.keys[gw.id]),
+      });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const data = await res.json();
+      let rows = Array.isArray(data.data) ? data.data : Array.isArray(data) ? data : [];
+      rows = rows.map((m) => (m && !m.id && m.name ? { ...m, id: m.name } : m));
+      gateCache[gw.id] = { at: Date.now(), rows };
+      saveGateCache();
+      // MegaNova: free-tagged $0 rows include Tier-2-only models (0/day on
+      // Tier 1). When a key is set, the authenticated per-user limits say
+      // which rows this account can actually call free; attach those facts
+      // so isFree can keep Tier-2 rows for upgraded accounts only.
+      if (gw.id === "meganova" && state.keys.meganova) {
+        const limRes = await fetch("https://api.meganova.ai/api/v1/user/model_limits", {
+          headers: core.gatewayHeaders(gw, state.keys.meganova),
+        }).catch(() => null);
+        const limData =
+          limRes && limRes.ok ? await limRes.json().catch(() => null) : null;
+        const limits = (limData && limData.data && limData.data.model_limits) || [];
+        if (limits.length) {
+          const byId = new Map(limits.map((l) => [l.model_name, l.model_rpd]));
+          rows = rows.map((m) =>
+            byId.has(m.id) ? { ...m, _rpdKnown: true, _rpd: byId.get(m.id) } : m
+          );
+        }
+      }
+      perGate[gw.id] = mapCatalogRows(gw, rows);
+    } catch (err) {
+      // Stale rows already mapped above stay; cold failure = empty group.
+      if (!perGate[gw.id]) perGate[gw.id] = [];
+      if (gw.id === state.gateway && !(cachedGate && Array.isArray(cachedGate.rows))) {
+        toast(`Could not load ${gw.name} models (${err.message}).`, "error");
+      }
+    }
+  });
+  await Promise.all(tasks);
+  rebuildModels(perGate);
+  })();
+  try {
+    return await modelsLoading;
+  } finally {
+    modelsLoading = null;
+  }
 }
 
 function currentModelMeta() {
@@ -1810,7 +1867,7 @@ function wire() {
   });
   $("#refresh-models").addEventListener("click", async () => {
     toast("Refreshing catalog…", "info", 1200);
-    await loadModels();
+    await loadModels({ force: true });
   });
   $("#effort").addEventListener("change", (e) => {
     state.effort = e.target.value;
