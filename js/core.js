@@ -44,14 +44,19 @@ export const GATEWAYS = {
     reasoningParams: false, // OpenAI-compat layer 400s on include_reasoning
     note: "Your Gemini key · prompts may train",
     // No price flag in /models, and models.dev cost is list price (free
-    // rows carry paid prices there). Free tier = Flash family + Gemma,
-    // minus the paid-only frontier names (Hydrogen is the free 4-series exception).
+    // rows carry paid prices there). Exact chat shapes only: substring
+    // "flash" leaked paid image/TTS/Live/Omni rows. Paid-only frontier
+    // and Pro names never list; Hydrogen is the free 4-series exception.
     isFree: (m) => {
-      const id = String(m.id || "").replace(/^models\//, "");
-      if (/-(carbon|neon|argon)([-@:]|$)/i.test(id) || /-pro([-@:]|$)/i.test(id)) return false;
-      if (/(^|\/)gemini-4-hydrogen/i.test(id)) return true;
-      if (/flash/i.test(id)) return true;
-      return /(^|\/)gemma-/i.test(id);
+      const id = String(m.id || "").replace(/^models\//, "").toLowerCase();
+      if (/-(carbon|neon|argon)([-@:]|$)/.test(id) || /-pro([-@:]|$)/.test(id)) return false;
+      if (id === "gemini-4-hydrogen") return true;
+      if (/(^|\/)gemma-/.test(id)) return true;
+      if (id.includes("omni")) return false;
+      // Text-chat Flash only, optional -lite/-preview/-latest in any order:
+      // flash, flash-lite, flash-preview, flash-latest,
+      // flash-lite-latest, flash-lite-preview.
+      return /(^|\/)gemini-[\w.-]*flash(-lite)?(-preview|-latest)?$/i.test(id) && !/-(image|tts|live|audio|transcribe|embedding)/.test(id);
     },
     label: (m) => String(m.id || "").replace(/^models\//, ""),
   },
