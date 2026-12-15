@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import * as core from "../js/core.js";
-import { toWire, explainError, summariseTool, buildMessages, extractReasoning, parseTextToolCalls, stripTextToolMarkup, looksLikeTextToolCall, looksLikeNarrationOnly, narrationNudge, shouldRetryEmpty, isLengthFinish, EMPTY_RETRY_CAPS } from "../js/chat.js";
+import { toWire, explainError, summariseTool, buildMessages, extractReasoning, parseTextToolCalls, stripTextToolMarkup, looksLikeTextToolCall, looksLikeNarrationOnly, narrationNudge, shouldRetryEmpty, isLengthFinish, EMPTY_RETRY_CAPS, zaiOverloadCode, overloadBackoffMs } from "../js/chat.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 let passed = 0;
@@ -46,7 +46,8 @@ check("nvidia gateway present via proxy (direct is CORS-blocked)", core.GATEWAYS
 check("deepseek gateway absent (no free tier)", core.GATEWAYS.deepseek === undefined);
 check("llmfaucet gateway removed", core.GATEWAYS.llmfaucet === undefined && !core.GATEWAY_ORDER.includes("llmfaucet"));
 check("google/groq/openrouter/requesty keyed", ["google", "groq", "openrouter", "requesty"].every((id) => core.GATEWAYS[id]?.keyed === true));
-check("hanzo/agnes/meganova/nvidia keyed", ["hanzo", "agnes", "meganova", "nvidia"].every((id) => core.GATEWAYS[id]?.keyed === true));
+check("hanzo/agnes/meganova/nvidia/zai keyed", ["hanzo", "agnes", "meganova", "nvidia", "zai"].every((id) => core.GATEWAYS[id]?.keyed === true));
+check("zai free is the $0 Flash set only", core.GATEWAYS.zai.isFree({ id: "glm-4.7-flash" }) && core.GATEWAYS.zai.isFree({ id: "glm-4.5-flash" }) && !core.GATEWAYS.zai.isFree({ id: "glm-5.3-flash" }) && !core.GATEWAYS.zai.isFree({ id: "glm-4.7" }));
 check("routeway gateway removed", core.GATEWAYS.routeway === undefined && !core.GATEWAY_ORDER.includes("routeway"));
 check("meganova free needs free tag + zero prices + text output", core.GATEWAYS.meganova.isFree({ id: "meganova-ai/manta-mini-1.0", tags: ["free"], pricing: { prompt: "0.0000", completion: "0.0000" }, architecture: { output_modalities: ["text"] } }) && !core.GATEWAYS.meganova.isFree({ id: "Qwen/Qwen3-Embedding-8B", tags: ["embeddings", "free"], pricing: { prompt: "0.0000", completion: "0.0000" }, architecture: { output_modalities: ["embedding"] } }) && !core.GATEWAYS.meganova.isFree({ id: "x", tags: ["free"], pricing: { prompt: "0.5", completion: "0.0000" }, architecture: { output_modalities: ["text"] } }) && !core.GATEWAYS.meganova.isFree({ id: "x", tags: ["text_generation"], pricing: { prompt: "0", completion: "0" } }));
 check("meganova tier-gated rows hidden unless quota known nonzero", !core.GATEWAYS.meganova.isFree({ id: "meganova-ai/manta-pro-1.0", tags: ["free"], pricing: { prompt: "0", completion: "0" } }) && !core.GATEWAYS.meganova.isFree({ id: "zai-org/GLM-4.7-Flash", tags: ["free"], pricing: { prompt: "0", completion: "0" } }) && core.GATEWAYS.meganova.isFree({ id: "meganova-ai/manta-pro-1.0", tags: ["free"], pricing: { prompt: "0", completion: "0" }, _rpdKnown: true, _rpd: 50 }) && !core.GATEWAYS.meganova.isFree({ id: "meganova-ai/manta-pro-1.0", tags: ["free"], pricing: { prompt: "0", completion: "0" }, _rpdKnown: true, _rpd: 0 }));
@@ -297,6 +298,7 @@ check("keyed gate stored per provider", appSrc.includes("memoryKey") && appSrc.i
 check("kc to fc storage migration present", appSrc.includes("migrateStorage") && appSrc.includes("kc-chats"));
 check("key prompt before send", appSrc.includes("promptForKey") && appSrc.includes("needsKey"));
 check("apiKey threaded to streamChat", appSrc.includes("apiKey: state.keys"));
+check("zai overload codes detected with backoff", zaiOverloadCode('{"error":{"code":"1305"}}') === "1305" && zaiOverloadCode("Rate limit reached 1302") === "1302" && zaiOverloadCode("plain error") === null && overloadBackoffMs(1, "1305") >= 2500 && overloadBackoffMs(1, "1302") >= 1200 && overloadBackoffMs(3, "1305") <= 20000);
 check("web search results are numbered for citations", appSrc.includes("sourcesForMessage") && readFileSync(join(ROOT, "js/core.js"), "utf8").includes("results: hits.slice(0, n + 2).map") && readFileSync(join(ROOT, "js/core.js"), "utf8").includes("cite the matching number"));
 check("citations linkified and sources row rendered", appSrc.includes("linkifyCitations") && appSrc.includes("sourcesRowHtml") && appSrc.includes("src-card"));
 check("follow-up chips fill composer without sending", appSrc.includes("data-follow") && appSrc.includes("followUpsFrom") && appSrc.includes("inp.value = b.dataset.follow"));
@@ -338,7 +340,7 @@ check("gemini permanent shape: full cap, no google include_reasoning, lite minim
 check("gemini combo uses validated tool_choice", chatSrc.includes('isGeminiComboGateway ? "validated" : "auto"'));
 check("server-side-tool 400 has staged fallback", chatSrc.includes("serverToolStage") && chatSrc.includes('text.includes("include_server_side_tool_invocations")') && chatSrc.includes("delete body.tool_config") && chatSrc.includes("delete body.tools"));
 check("requesty reasoning_signature echoed on assistant tool turn", chatSrc.includes("reasoningSignatureOf") && chatSrc.includes("assistantMsg.reasoning_signature = reasoningSignature") && chatSrc.includes("reasoningSignatureOf(msg)"));
-check("key fields in HTML settings", ["key-google", "key-groq", "key-openrouter", "key-requesty", "key-hanzo", "key-agnes", "key-meganova", "key-nvidia"].every((id) => html.includes(`id="${id}"`)));
+check("key fields in HTML settings", ["key-google", "key-groq", "key-openrouter", "key-requesty", "key-hanzo", "key-agnes", "key-meganova", "key-nvidia", "key-zai"].every((id) => html.includes(`id="${id}"`)));
 check("settings is a dedicated sheet, not sidebar details", html.includes('id="settings-sheet"') && html.includes('id="settings-open"') && !html.includes("side-settings") && appSrc.includes("openSettingsSheet") && appSrc.includes("closeSettingsSheet"));
 
 // ---------- markdown module shape ----------

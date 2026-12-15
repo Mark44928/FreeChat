@@ -203,9 +203,31 @@ export const GATEWAYS = {
     isFree: (m) => NIM_FREE_IDS.has(String(m.id || "")),
     label: (m) => String(m.id || ""),
   },
+  zai: {
+    id: "zai",
+    name: "Z.ai GLM",
+    base: "https://api.z.ai/api/paas/v4",
+    modelsPath: "/models",
+    browserOk: true,
+    keyed: true,
+    keyUrl: "https://z.ai/manage-apikey/apikey-list",
+    note: "Your Z.ai key · GLM Flash free",
+    // Only the three $0 Flash ids list; paid GLM ids (1113 balance error)
+    // never pass. Ordered 4.5 first: 4.7/4.6V shed 1305 more often.
+    isFree: (m) => ZAI_FREE_IDS.has(String(m.id || "")),
+    label: (m) => String(m.id || ""),
+  },
 };
 
-export const GATEWAY_ORDER = ["kilo", "horde", "google", "groq", "openrouter", "requesty", "hanzo", "agnes", "meganova", "nvidia"];
+// Z.ai free Flash ids (Exa-verified pricing page, Dec 2026): $0 forever,
+// no published RPM/RPD (console-only). GLM-4.5-Flash routes to 4.7.
+export const ZAI_FREE_IDS = new Set([
+  "glm-4.7-flash",
+  "glm-4.5-flash",
+  "glm-4.6v-flash",
+]);
+
+export const GATEWAY_ORDER = ["kilo", "horde", "google", "groq", "openrouter", "requesty", "hanzo", "agnes", "meganova", "nvidia", "zai"];
 
 // For Google/Groq/Agnes, free listings come from provider-scoped models.dev
 // index facts attached by app.js. Missing facts fail closed.

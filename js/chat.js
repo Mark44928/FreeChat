@@ -3,6 +3,19 @@ import * as core from "./core.js";
 
 const RETRY = { 408: 1, 429: 2, 500: 1, 502: 1, 503: 2, 504: 1 };
 
+// Z.ai overload codes (Exa/official docs): 1302 = concurrency limit (1 on
+// free Flash), 1305/1312 = platform shedding. Both are transient: retry
+// with jittered backoff, then fail over to a sibling free model.
+export function zaiOverloadCode(text) {
+  const m = String(text || "").match(/\b(1302|1303|1305|1312)\b/);
+  return m ? m[1] : null;
+}
+export function overloadBackoffMs(attempt, code) {
+  const base = code === "1305" || code === "1312" ? 2500 : 1200;
+  const exp = Math.min(15000, base * Math.pow(2, Math.max(0, attempt - 1)));
+  return Math.round(exp + Math.random() * Math.min(1000, exp * 0.25));
+}
+
 function sleep(ms) {
   return new Promise((r) => setTimeout(r, ms));
 }
@@ -276,6 +289,7 @@ export async function streamChat(opts) {
   let narrationNudges = 0; // bounded continuation (max 2/turn)
   let emptyStage = 0; // Gemini empty-reply ladder stage (0=none, 1..3 retries)
   let capOverride = 0; // persistent max_tokens raise across rebuilt round bodies
+  let overloadStage = 0; // Z.ai 1302/1305 backoff+fails stages
   let carried = "";        // text seen in earlier rounds (e.g. a preamble)
   let lastToolResult = ""; // fallback so a silent final round never shows nothing
   let reasoning = "";      // visible thinking trace (streamed or whole)
@@ -412,6 +426,19 @@ export async function streamChat(opts) {
         }
         continue;
       }
+      const oCode = gateway.id === "zai" ? zaiOverloadCode(text) : null;
+      if (oCode && overloadStage < 3) {
+        overloadStage += 1;
+        if (overloadStage === 3) {
+          // Sibling failover: 4.7 -> 4.5 -> 4.6v (4.5 sheds least, Exa).
+          const sibs = ["glm-4.5-flash", "glm-4.6v-flash", "glm-4.7-flash"];
+          const cur = sibs.indexOf(String(body.model || ""));
+          const next = sibs[(cur + 1) % sibs.length] || sibs[0];
+          if (next && next !== body.model) body.model = next;
+        }
+        await sleep(overloadBackoffMs(overloadStage, oCode));
+        continue;
+      }
       const kind = classify(res.status, text);
       const canRetry = ["rate", "server", "http"].includes(kind) || !!RETRY[res.status];
       if (canRetry && attempt < 2) {
@@ -447,6 +474,7 @@ export async function streamChat(opts) {
           lastToolResult = handled;
           narrationNudges = 0;
           emptyStage = 0;
+          overloadStage = 0;
           continue;
         }
       }
@@ -558,6 +586,7 @@ export async function streamChat(opts) {
           lastToolResult = handled;
           narrationNudges = 0;
           emptyStage = 0;
+          overloadStage = 0;
           continue;
         }
       }
@@ -583,6 +612,7 @@ export async function streamChat(opts) {
         lastToolResult = handled;
         narrationNudges = 0;
         emptyStage = 0;
+        overloadStage = 0;
         continue;
       }
     }
