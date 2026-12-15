@@ -200,7 +200,13 @@ export const GATEWAYS = {
     keylessCatalog: true, // /models lists anonymously (via proxy); chat needs a key
     keyUrl: "https://build.nvidia.com/settings",
     note: "Your NVIDIA key · via public proxy (best effort)",
-    isFree: (m) => NIM_FREE_IDS.has(String(m.id || "")),
+    // Derived: models.dev zero-cost + text + chat-endpoint shaped ids
+    // (inference-api filtering drops models/api catalog noise + guards).
+    isFree: (m) => {
+      if (!freeIndexFilter(m)) return false;
+      const id = String(m.id || "");
+      return /(^|\/)inference-api\.nvidia\.com/.test(id) || /^(nvidia|z-ai|minimaxai|poolside|stepfun-ai|thinkingmachines|moonshotai|mistralai)\//.test(id);
+    },
     label: (m) => String(m.id || ""),
   },
   zai: {
@@ -214,18 +220,12 @@ export const GATEWAYS = {
     note: "Your Z.ai key · GLM Flash free",
     // Only the three $0 Flash ids list; paid GLM ids (1113 balance error)
     // never pass. Ordered 4.5 first: 4.7/4.6V shed 1305 more often.
-    isFree: (m) => ZAI_FREE_IDS.has(String(m.id || "")),
+    // Derived from provider-scoped models.dev zero-cost rows (exactly
+    // the three $0 Flash ids); paid GLM never passes.
+    isFree: (m) => freeIndexFilter(m),
     label: (m) => String(m.id || ""),
   },
 };
-
-// Z.ai free Flash ids (Exa-verified pricing page, Dec 2026): $0 forever,
-// no published RPM/RPD (console-only). GLM-4.5-Flash routes to 4.7.
-export const ZAI_FREE_IDS = new Set([
-  "glm-4.7-flash",
-  "glm-4.5-flash",
-  "glm-4.6v-flash",
-]);
 
 export const GATEWAY_ORDER = ["kilo", "horde", "google", "groq", "openrouter", "requesty", "hanzo", "agnes", "meganova", "nvidia", "zai"];
 
@@ -240,20 +240,6 @@ export function freeIndexFilter(m) {
     m._indexActive !== false
   );
 }
-
-// NIM free-endpoint chat ids (Exa-verified against NVIDIA catalog feeds,
-// 2026-12; catalog membership alone does not imply free access).
-export const NIM_FREE_IDS = new Set([
-  "minimaxai/minimax-m3.1-flash",
-  "z-ai/glm-5.3-flash",
-  "nvidia/nemotron-3.5-super-vl-120b-a12b",
-  "nvidia/nemotron-3-ultra-550b-a55b",
-  "nvidia/nemotron-3.5-lightning-30b-a3b",
-  "poolside/laguna-xs-2.1",
-  "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
-  "nvidia/nemotron-3.5-bolt-e4b",
-  "stepfun-ai/step-5-preview",
-]);
 
 export function memoryKey(id) {
   return "fc-key-" + id;

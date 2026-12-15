@@ -430,11 +430,11 @@ export async function streamChat(opts) {
       if (oCode && overloadStage < 3) {
         overloadStage += 1;
         if (overloadStage === 3) {
-          // Sibling failover: 4.7 -> 4.5 -> 4.6v (4.5 sheds least, Exa).
-          const sibs = ["glm-4.5-flash", "glm-4.6v-flash", "glm-4.7-flash"];
-          const cur = sibs.indexOf(String(body.model || ""));
-          const next = sibs[(cur + 1) % sibs.length] || sibs[0];
-          if (next && next !== body.model) body.model = next;
+          // Sibling failover from the live gateway roster (catalog order):
+          // rotate to the next listed free model for THIS gateway, derived
+          // at runtime — no model ids hardcoded here either.
+          const sibs = (gateway._rosterIds || []).filter((x) => x !== body.model);
+          if (sibs.length) body.model = sibs[0];
         }
         await sleep(overloadBackoffMs(overloadStage, oCode));
         continue;

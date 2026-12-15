@@ -386,7 +386,7 @@ function topUpCaps(gw, m) {
 }
 
 function mapCatalogRows(gw, rows) {
-  const derivedGateways = new Set(["agnes"]);
+  const derivedGateways = new Set(["agnes", "zai", "nvidia"]);
   return rows
     .map((m) => {
       // These catalogs do not expose a usable free/price field. Attach the
@@ -424,6 +424,7 @@ function mapCatalogRows(gw, rows) {
 }
 
 function rebuildModels(perGate) {
+  for (const gw of Object.values(core.GATEWAYS)) gw._rosterIds = (perGate[gw.id] || []).map((m) => m.id);
   state.models = core.GATEWAY_ORDER.flatMap((g) => perGate[g] || []);
   const storedOk =
     state.model &&
