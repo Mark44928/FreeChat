@@ -560,6 +560,10 @@ function renderModelPill() {
 
 function renderModels() {
   const list = $("#model-list");
+  if (!state.models.length && modelsLoading) {
+    list.innerHTML = `<div class="empty models-loading" aria-label="Loading models"><span class="skel-row"></span><span class="skel-row"></span><span class="skel-row"></span><span class="skel-row"></span>Loading free models…</div>`;
+    return;
+  }
   const q = state.search.toLowerCase();
   const rows = [];
   let miGlobal = 0;
@@ -876,8 +880,7 @@ function openPreview(a) {
   } else {
     body.innerHTML = `<p class="preview-note">${escapeHtml(a.name || "File")} can be sent to the model but has no inline preview.</p>`;
   }
-  sheet.classList.add("open");
-  sheet.setAttribute("aria-hidden", "false");
+  openSheet(sheet, document.activeElement);
   $("#preview-close")?.focus();
 }
 
@@ -932,8 +935,7 @@ function paintPreviewBody() {
 function closePreview() {
   const sheet = $("#preview-sheet");
   if (!sheet) return;
-  sheet.classList.remove("open");
-  sheet.setAttribute("aria-hidden", "true");
+  closeSheet(sheet);
   const body = $("#preview-body");
   if (body) body.innerHTML = ""; // stop any sandboxed scripts/audio
   previewState = { att: null, mode: "render" };
@@ -1295,6 +1297,22 @@ async function send(text) {
     // again before send on non-vision models, so nothing to switch here.
     const modelId = state.model;
 
+    // rAF-throttled paint: token bursts re-parse markdown at most once per
+    // frame instead of per token (main-thread jank on fast streams).
+    let paintQueued = false;
+    const queuePaint = () => {
+      if (paintQueued) return;
+      paintQueued = true;
+      requestAnimationFrame(() => {
+        paintQueued = false;
+        if (bubble) bubble.innerHTML = renderMarkdown(assistant.content);
+        thinkEl.open = true;
+        thinkLabel.textContent = assistant.reasoning
+          ? `Thinking… ${Math.max(1, Math.round((Date.now() - thinkT0) / 1000))}s`
+          : thinkLabel.textContent;
+        scrollToBottom();
+      });
+    };
     const out = await streamChat({
       gateway,
       model: modelId,
@@ -1319,14 +1337,13 @@ async function send(text) {
       },
       onToken: (tok) => {
         assistant.content += tok;
-        if (bubble) bubble.innerHTML = renderMarkdown(assistant.content);
         if (assistant.reasoning) {
           assistant.reasoningMs = assistant.reasoningMs || Date.now() - thinkT0;
           thinkEl.open = false;
           thinkLabel.textContent = formatThinkMs(assistant.reasoningMs) || "Thought";
         }
         if (liveStatus) liveStatus.textContent = "";
-        scrollToBottom();
+        queuePaint();
       },
       onTool: (name) => {
         thinkLabel.textContent = `Using ${name}…`;
@@ -2003,32 +2020,61 @@ function autoGrow() {
   ta.style.height = Math.min(180, ta.scrollHeight) + "px";
 }
 
+// ---------- sheet focus trap + return-focus ----------
+let lastOpener = null;
+function trapFocus(sheet, e) {
+  if (e.key !== "Tab") return;
+  const els = $$("button, [href], input, select, textarea, [tabindex]:not([tabindex='-1'])", sheet)
+    .filter((el) => !el.hidden && !el.disabled && el.offsetParent !== null);
+  if (!els.length) return;
+  const first = els[0];
+  const last = els[els.length - 1];
+  if (e.shiftKey && document.activeElement === first) {
+    e.preventDefault();
+    last.focus();
+  } else if (!e.shiftKey && document.activeElement === last) {
+    e.preventDefault();
+    first.focus();
+  }
+}
+function openSheet(sheet, opener) {
+  if (!sheet) return;
+  lastOpener = opener || document.activeElement;
+  sheet.classList.add("open");
+  sheet.setAttribute("aria-hidden", "false");
+  sheet.onkeydown = (e) => trapFocus(sheet, e);
+}
+function closeSheet(sheet) {
+  if (!sheet) return;
+  sheet.classList.remove("open");
+  sheet.setAttribute("aria-hidden", "true");
+  sheet.onkeydown = null;
+  if (lastOpener && typeof lastOpener.focus === "function") {
+    try { lastOpener.focus({ preventScroll: true }); } catch { /* detached */ }
+  }
+  lastOpener = null;
+}
+
 // ---------- settings sheet (dedicated panel; sidebar holds a launcher) ----------
 function openSettingsSheet(focusId) {
   const sheet = $("#settings-sheet");
   if (!sheet) return;
-  sheet.classList.add("open");
-  sheet.setAttribute("aria-hidden", "false");
+  openSheet(sheet, document.activeElement);
   renderKeyFields();
   const target = (focusId && keyField(focusId)) || $("#custom-instr");
   setTimeout(() => target?.focus(), 60);
 }
 function closeSettingsSheet() {
-  const sheet = $("#settings-sheet");
-  if (!sheet) return;
-  sheet.classList.remove("open");
-  sheet.setAttribute("aria-hidden", "true");
+  closeSheet($("#settings-sheet"));
 }
 
 // ---------- model sheet ----------
 function openModelSheet() {
-  $("#model-sheet").classList.add("open");
-  $("#model-sheet").setAttribute("aria-hidden", "false");
+  openSheet($("#model-sheet"), document.activeElement);
   $("#model-search").focus();
 }
 function closeModelSheet() {
-  $("#model-sheet").classList.remove("open");
-  $("#model-sheet").setAttribute("aria-hidden", "true");
+  closeSheet($("#model-sheet"));
 }
 
 // ---------- boot ----------
@@ -2163,6 +2209,14 @@ function wire() {
       try { recog.start(); } catch { micBtn.classList.remove("listening"); recog = null; }
     });
   }
+  // Paste images/files straight into the composer (screenshot flow).
+  $("#input").addEventListener("paste", (e) => {
+    const files = [...(e.clipboardData?.files || [])];
+    if (files.length) {
+      e.preventDefault();
+      addFiles(files);
+    }
+  });
   $("#attach").addEventListener("click", () => $("#file-input").click());
   $("#file-input").addEventListener("change", (e) => {
     // Snapshot first: resetting .value clears the live FileList mid-read.

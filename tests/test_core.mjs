@@ -284,6 +284,10 @@ check("keyed gate stored per provider", appSrc.includes("memoryKey") && appSrc.i
 check("kc to fc storage migration present", appSrc.includes("migrateStorage") && appSrc.includes("kc-chats"));
 check("key prompt before send", appSrc.includes("promptForKey") && appSrc.includes("needsKey"));
 check("apiKey threaded to streamChat", appSrc.includes("apiKey: state.keys"));
+check("sheets trap focus and return it", appSrc.includes("trapFocus") && appSrc.includes("lastOpener") && appSrc.includes("openSheet(") && appSrc.includes("closeSheet("));
+check("paste attaches files to composer", appSrc.includes('"paste"') && appSrc.includes("e.clipboardData"));
+check("stream paint rAF-throttled", appSrc.includes("queuePaint") && appSrc.includes("requestAnimationFrame"));
+check("model picker loading skeleton", appSrc.includes("models-loading") && appSrc.includes("skel-row"));
 check("attachment previews use hardened sandbox + sanitized svg", appSrc.includes('setAttribute("sandbox", "allow-scripts allow-forms allow-modals")') && !appSrc.includes('sandbox", "allow-scripts allow-same-origin') && !appSrc.includes("allow-scripts allow-same-origin") && appSrc.includes("svgMarkup") && appSrc.includes("DOMParser") && appSrc.includes("openPreview") && html.includes('id="preview-sheet"'));
 check("preview kinds cover html/svg/md/code/pdf", appSrc.includes('return "svg"') && appSrc.includes('return "html"') && appSrc.includes('return "md"') && appSrc.includes("preview-frame") && appSrc.includes("application/pdf"));
 check("long thinking stream scrolls and follows", readFileSync(join(ROOT, "css/styles.css"), "utf8").includes("max-height: 480px") && readFileSync(join(ROOT, "css/styles.css"), "utf8").includes("overscroll-behavior: contain") && appSrc.includes("thinkBody.scrollTop = thinkBody.scrollHeight"));
