@@ -521,7 +521,21 @@ export async function streamChat(opts) {
       });
     }
 
-    const reader = res.body.getReader();
+    if (!res.body || typeof res.body.getReader !== "function") {
+      // Body-less responses (204/proxied empty): treat as plain JSON text.
+      const data = await res.json().catch(() => ({}));
+      const msg = data.choices?.[0]?.message;
+      if (msg?.content) {
+        noteReasoning(extractReasoning(msg));
+        text = msg.content;
+      }
+      if (msg?.tool_calls?.length) {
+        for (const tc of msg.tool_calls) {
+          toolCalls.set(tc.id || String(toolCalls.size), { id: tc.id, name: tc.function?.name || "", args: tc.function?.arguments || "", sig: thoughtSignatureOf(tc) });
+        }
+      }
+    }
+    const reader = res.body && typeof res.body.getReader === "function" ? res.body.getReader() : null;
     const dec = new TextDecoder();
     let buf = "";
     let text = "";
@@ -531,6 +545,7 @@ export async function streamChat(opts) {
     let finishReason = "";
 
     for (;;) {
+      if (!reader) break;
       const { done, value } = await reader.read();
       if (done) break;
       buf += dec.decode(value, { stream: true });

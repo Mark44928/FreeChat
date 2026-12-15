@@ -24,6 +24,12 @@ const LS = {
 
 // One-time move from the KeylessChat keys so returning users keep chats,
 // theme and picks across the rename. Old keys are left in place (harmless).
+const store = {
+  get(k) { try { return store.get(k); } catch { return null; } },
+  set(k, v) { try { store.set(k, v); } catch { /* private mode */ } },
+  remove(k) { try { localStorage.removeItem(k); } catch { /* private mode */ } },
+};
+
 function migrateStorage() {
   const pairs = [
     ["theme", "kc-theme"], ["gate", "kc-gateway"], ["model", "kc-model"],
@@ -31,23 +37,23 @@ function migrateStorage() {
     ["chats", "kc-chats"], ["active", "kc-active"], ["disabled", "kc-disabled-models"],
   ];
   for (const [mine, old] of pairs) {
-    if (localStorage.getItem(LS[mine]) === null) {
-      const v = localStorage.getItem(old);
-      if (v !== null) localStorage.setItem(LS[mine], v);
+    if (store.get(LS[mine]) === null) {
+      const v = store.get(old);
+      if (v !== null) store.set(LS[mine], v);
     }
   }
 }
 migrateStorage();
 
 const state = {
-  gateway: localStorage.getItem(LS.gate) || "kilo",
-  model: localStorage.getItem(LS.model) || "",
-  effort: localStorage.getItem(LS.effort) || "",
-  custom: localStorage.getItem(LS.custom) || "",
-  disabled: new Set(JSON.parse(localStorage.getItem(LS.disabled) || "[]")),
+  gateway: store.get(LS.gate) || "kilo",
+  model: store.get(LS.model) || "",
+  effort: store.get(LS.effort) || "",
+  custom: store.get(LS.custom) || "",
+  disabled: new Set(JSON.parse(store.get(LS.disabled) || "[]")),
   models: [],
-  chats: JSON.parse(localStorage.getItem(LS.chats) || "[]"),
-  activeId: localStorage.getItem(LS.active) || null,
+  chats: JSON.parse(store.get(LS.chats) || "[]"),
+  activeId: store.get(LS.active) || null,
   streaming: false,
   abort: null,
   files: [],
