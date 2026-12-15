@@ -311,6 +311,11 @@
   --font-ui: "Archivo", system-ui, sans-serif;
   --font-mono: "Archivo", system-ui, sans-serif;
 }
+[data-font="silly"] {
+  --font-display: "Comic Sans MS", "Comic Neue", cursive;
+  --font-ui: "Comic Sans MS", "Comic Neue", cursive;
+  --font-mono: "Comic Sans MS", "Comic Neue", cursive;
+}
 
 * { box-sizing: border-box; }
 html, body { height: 100%; }
