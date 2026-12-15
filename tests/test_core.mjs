@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import * as core from "../js/core.js";
-import { toWire, explainError, summariseTool, buildMessages, extractReasoning } from "../js/chat.js";
+import { toWire, explainError, summariseTool, buildMessages, extractReasoning, parseTextToolCalls, stripTextToolMarkup, looksLikeTextToolCall } from "../js/chat.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 let passed = 0;
@@ -177,6 +177,13 @@ check("toWire keeps tool_calls", Array.isArray(wireOut[0].tool_calls) && wireOut
 check("toWire keeps thought_signature (Gemini 3 echo)", wireOut[0].tool_calls[0].extra_content?.google?.thought_signature === "SIG_A");
 check("toWire keeps tool_call_id", wireOut[1].tool_call_id === "c1");
 check("toWire copies (no shared object)", wireOut[0] !== wireIn[0]);
+// Textual DSML tool calls (Nemotron leak regression): parse, coerce, strip.
+const dsmlSample = "Let me search now.\n<｜DSML｜tool_calls>\n<｜DSML｜invoke name=\u201cweb_search\u201d>\n<｜DSML｜parameter name=\u201cquery\u201d string=\u201ctrue\u201d>global news today</｜DSML｜parameter>\n<｜DSML｜parameter name=\u201cmax_results\u201d number=\u201ctrue\u201d>8</｜DSML｜parameter>\n</｜DSML｜invoke>\n</｜DSML｜tool_calls>";
+check("DSML text call detected", looksLikeTextToolCall(dsmlSample));
+check("DSML text call parsed with coerced args", (() => { const c = parseTextToolCalls(dsmlSample, core.TOOLS.map((t) => t.function.name)); return c.length === 1 && c[0].name === "web_search" && c[0].args.query === "global news today" && c[0].args.max_results === 8; })());
+check("DSML markup stripped from visible text", stripTextToolMarkup(dsmlSample) === "Let me search now." && !stripTextToolMarkup(dsmlSample).includes("DSML"));
+check("JSON tool_call form parsed", parseTextToolCalls('<tool_call>{"name":"get_weather","arguments":{"city":"Manila"}}</tool_call>', core.TOOLS.map((t) => t.function.name))?.[0]?.name === "get_weather");
+check("plain text untouched by strip", stripTextToolMarkup("Hello world today") === "Hello world today");
 
 const wx = summariseTool("get_weather", { city: "Manila" }, {
   place: "Manila, Philippines", temperature_c: 27, feels_like_c: 31,

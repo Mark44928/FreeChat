@@ -124,6 +124,97 @@ function reasoningMs(startedAt, endedAt) {
   return startedAt && endedAt ? endedAt - startedAt : 0;
 }
 
+// --- Textual tool-call fallback ---
+// Some models (Nemotron via Kilo, others) emit calls as DSML-ish text in
+// content instead of structured tool_calls. Without this, the raw markup
+// leaks into the bubble and the promised tool never runs. Parse it,
+// execute via handleTools, and strip any residue from visible text.
+const TOOL_CALL_MARKERS = ["<｜DSML｜", "<tool_call>", "<function=", "<invoke", '{"tool_call"'];
+
+export function looksLikeTextToolCall(text) {
+  const t = String(text || "");
+  return TOOL_CALL_MARKERS.some((m) => t.includes(m));
+}
+
+function coerceArg(raw, type) {
+  const v = String(raw ?? "").trim();
+  if (type === "number" || type === "integer") {
+    const n = Number(v.replace(/,/g, ""));
+    return Number.isFinite(n) ? (type === "integer" ? Math.round(n) : n) : v;
+  }
+  if (type === "boolean") return /^(true|1|yes)$/i.test(v);
+  // Quoted JSON-ish strings arrive with surrounding quotes in DSML.
+  if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) {
+    try { return JSON.parse(v.replace(/^'/, '"').replace(/'$/, '"')); } catch { return v.slice(1, -1); }
+  }
+  try { return JSON.parse(v); } catch { return v; }
+}
+
+export function parseTextToolCalls(text, knownNames) {
+  const src = String(text || "");
+  const names = new Set((knownNames || []).map((n) => String(n).toLowerCase()));
+  const calls = [];
+  const paramRe = /<[^>]*parameter[^>]*>([\s\S]*?)<\/[^>]*parameter\s*>/gi;
+  const invokeRe = /<[^>]*invoke[^>]*name\s*=\s*["“”]?([\w.-]+)["“”]?[^>]*>([\s\S]*?)<\/[^>]*invoke\s*>/gi;
+  let m;
+  while ((m = invokeRe.exec(src)) !== null) {
+    const name = m[1].trim();
+    if (names.size && !names.has(name.toLowerCase())) continue;
+    const inner = m[2] || "";
+    const args = {};
+    let pm;
+    paramRe.lastIndex = 0;
+    while ((pm = paramRe.exec(inner)) !== null) {
+      const tag = pm[0];
+      const nameAttr = tag.match(/name\s*=\s*["“”]?([\w.-]+)["“”]?/i)?.[1];
+      if (!nameAttr) continue;
+      const type = tag.match(/type\s*=\s*["“”]?([\w.-]+)["“”]?/i)?.[1];
+      args[nameAttr] = coerceArg(pm[1], type);
+    }
+    calls.push({ name, args });
+  }
+  if (calls.length) return calls;
+  // <tool_call>{"name":...,"arguments":{...}}</tool_call> JSON form.
+  const jsonRe = /<tool_call>\s*(\{[\s\S]*?\})\s*<\/tool_call>/gi;
+  while ((m = jsonRe.exec(src)) !== null) {
+    try {
+      const obj = JSON.parse(m[1]);
+      const name = obj.name || obj.tool || obj.function;
+      if (!name) continue;
+      if (names.size && !names.has(String(name).toLowerCase())) continue;
+      let args = obj.arguments ?? obj.args ?? obj.parameters ?? {};
+      if (typeof args === "string") { try { args = JSON.parse(args); } catch { args = {}; } }
+      calls.push({ name: String(name), args: args && typeof args === "object" ? args : {} });
+    } catch { /* skip malformed */ }
+  }
+  return calls;
+}
+
+// Remove any textual tool markup (and the open tail of an unterminated
+// block) so it can never render, even when parsing/execution fails.
+export 
+function textCallsToStructured(parsed) {
+  return parsed.map((c, i) => ({
+    id: "textcall_" + i + "_" + Math.random().toString(36).slice(2, 8),
+    type: "function",
+    function: { name: c.name, arguments: JSON.stringify(c.args || {}) },
+  }));
+}
+
+export function stripTextToolMarkup(text) {
+  let t = String(text || "");
+  t = t.replace(/<[^>]*tool_calls[\s\S]*?<\/[^>]*tool_calls\s*>/gi, " ");
+  t = t.replace(/<tool_call>[\s\S]*?<\/tool_call>/gi, " ");
+  t = t.replace(/<[^>]*invoke[\s\S]*?<\/[^>]*invoke\s*>/gi, " ");
+  t = t.replace(/<function=[\s\S]*?<\/function\s*>/gi, " ");
+  const cut = TOOL_CALL_MARKERS.reduce((acc, mk) => {
+    const i = t.indexOf(mk);
+    return i >= 0 ? Math.min(acc, i) : acc;
+  }, t.length);
+  if (cut < t.length) t = t.slice(0, cut);
+  return t.replace(/[ \t]{2,}/g, " ").replace(/\n{3,}/g, "\n\n").trim();
+}
+
 export async function streamChat(opts) {
   const {
     gateway,
@@ -312,8 +403,22 @@ export async function streamChat(opts) {
         }
       }
       noteReasoning(extractReasoning(msg));
-      const text = msg.content || "";
-      if (text) onToken(text);
+      let text = msg.content || "";
+      if (useTools && looksLikeTextToolCall(text)) {
+        const parsed = parseTextToolCalls(text, (tools || []).map((t) => t.function?.name));
+        const visible = stripTextToolMarkup(text);
+        if (visible) onToken(visible);
+        if (parsed.length) {
+          const handled = await handleTools(textCallsToStructured(parsed), messages, onTool, reasoningSignatureOf(msg));
+          if (handled) {
+            lastToolResult = handled;
+            continue;
+          }
+        }
+        text = visible;
+      } else if (text) {
+        onToken(text);
+      }
       const merged = [carried, text].filter(Boolean).join("\n\n");
       const finalText = merged || lastToolResult;
       if (finalText && finalText.trim()) {
@@ -359,7 +464,9 @@ export async function streamChat(opts) {
         armSilence(SILENCE_MS);
         if (delta.content) {
           text += delta.content;
-          onToken(delta.content);
+          // Hold back once textual tool markup starts; it is parsed and
+          // executed below instead of streaming raw to the bubble.
+          if (!(useTools && looksLikeTextToolCall(text))) onToken(delta.content);
         }
         if (delta.tool_calls) {
           for (const tc of delta.tool_calls) {
@@ -376,6 +483,20 @@ export async function streamChat(opts) {
       }
     }
 
+    if (useTools && !toolCalls.size && looksLikeTextToolCall(text)) {
+      const parsed = parseTextToolCalls(text, (tools || []).map((t) => t.function?.name));
+      const visible = stripTextToolMarkup(text);
+      if (parsed.length) {
+        const handled = await handleTools(textCallsToStructured(parsed), messages, onTool, reasoningSignature);
+        if (handled) {
+          lastToolResult = handled;
+          continue;
+        }
+      }
+      text = visible;
+    } else if (useTools && !toolCalls.size && text) {
+      text = stripTextToolMarkup(text);
+    }
     if (toolCalls.size) {
       const calls = [...toolCalls.values()].map((c) => {
         const call = {
@@ -399,7 +520,7 @@ export async function streamChat(opts) {
     const preambleOnly =
       lastToolResult && text && text.trim().length < 60 &&
       /\b(I'll|I will|let me|searching|checking|looking up|fetching)\b/i.test(text);
-    const finalText = preambleOnly ? lastToolResult : text || carried || lastToolResult;
+    const finalText = preambleOnly ? lastToolResult : stripTextToolMarkup(text || carried || lastToolResult);
     if (finalText && finalText.trim()) {
       return { text: finalText, model: answeredModel, reasoning, reasoningMs: reasoningMs(reasoningStartedAt, reasoningEndedAt) };
     }
