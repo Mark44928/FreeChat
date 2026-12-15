@@ -222,6 +222,24 @@
   --font-mono: "Inter", system-ui, sans-serif;
 }
 [data-font="handwritten"] body { font-size: 20px; line-height: 1.5; }
+/* Caveat's x-height is small: scale UI chrome up so small labels stay legible */
+[data-font="handwritten"] .side-note,
+[data-font="handwritten"] .settings-head-note,
+[data-font="handwritten"] .set-group h2 small,
+[data-font="handwritten"] .key-link,
+[data-font="handwritten"] .kicker,
+[data-font="handwritten"] .suggest .s-num,
+[data-font="handwritten"] #ctx-label,
+[data-font="handwritten"] .tool-head,
+[data-font="handwritten"] .code-head { font-size: 15px; }
+[data-font="handwritten"] .mini,
+[data-font="handwritten"] .undo-btn,
+[data-font="handwritten"] .att-file { font-size: 16px; }
+[data-font="handwritten"] .set-hint,
+[data-font="handwritten"] .c-title { font-size: 17px; }
+[data-font="handwritten"] .set-row,
+[data-font="handwritten"] .key-row label,
+[data-font="handwritten"] .chat-tab { font-size: 18px; }
 [data-font="slab"] {
   --font-display: "Zilla Slab", Georgia, serif;
   --font-ui: "Zilla Slab", Georgia, serif;
