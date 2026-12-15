@@ -281,6 +281,8 @@ check("kc to fc storage migration present", appSrc.includes("migrateStorage") &&
 check("key prompt before send", appSrc.includes("promptForKey") && appSrc.includes("needsKey"));
 check("apiKey threaded to streamChat", appSrc.includes("apiKey: state.keys"));
 check("sticky scroll with jump-to-latest", appSrc.includes("scrollPinned") && appSrc.includes("jump-latest") && appSrc.includes("paintJump") && readFileSync(join(ROOT, "css/styles.css"), "utf8").includes(".jump-latest"));
+check("jump pill entrance keeps centering transform", readFileSync(join(ROOT, "css/styles.css"), "utf8").includes("@keyframes merit-in") && readFileSync(join(ROOT, "css/styles.css"), "utf8").includes("translateX(-50%) translateY"));
+check("current model resolves gate+id exactly (no cross-gate fallback)", appSrc.includes("(m) => m.id === state.model && m.gate === state.gateway") && !appSrc.includes("state.models.find((m) => m.id === state.model) ||")); 
 check("copy button shows check feedback", appSrc.includes("Copied ✓") && appSrc.includes("is-copied"));
 check("keyboard: Esc stops, Shift+Esc focuses, Mod+O new chat", appSrc.includes('e.shiftKey') && appSrc.includes("state.abort.abort()") && appSrc.includes('"o"') && appSrc.includes("startChat(false)"));
 check("screen-reader completion announcement, no per-token chatter", appSrc.includes("sr-status") && appSrc.includes("aria-busy") && appSrc.includes("Reply complete."));

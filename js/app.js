@@ -460,12 +460,10 @@ async function loadModels() {
 }
 
 function currentModelMeta() {
-  return (
-    state.models.find((m) => m.id === state.model && m.gate === state.gateway) ||
-    state.models.find((m) => m.id === state.model) ||
-    state.models[0] ||
-    null
-  );
+  // Exact gate+id match only: ids collide across gateways (a paid router
+  // id can equal a free row elsewhere), and a cross-gate fallback silently
+  // sends to the wrong provider. No match means no listed model yet.
+  return state.models.find((m) => m.id === state.model && m.gate === state.gateway) || null;
 }
 
 function renderModelPill() {
