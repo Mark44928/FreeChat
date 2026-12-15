@@ -35,7 +35,7 @@
     0 8px 20px -12px rgba(38, 34, 26, 0.16);
   /* matte glass for floating surfaces (composer, sheets) */
   --glass-bg: color-mix(in srgb, var(--surface) 88%, transparent);
-  --glass-blur: blur(20px) saturate(1.15);
+  --glass-blur: blur(14px) saturate(1.08);
   --glass-border: color-mix(in srgb, var(--line-strong) 65%, transparent);
   --font-display: "Fraunces", Georgia, "Times New Roman", serif;
   --font-ui: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
@@ -158,6 +158,22 @@
   --shadow-ring: 0 0 0 1px rgba(255,255,255,0.12);
 }
 [data-theme="oled"] .hljs-built_in, [data-theme="oled"] .hljs-type { color: #67e8f9; }
+/* Flat — solid surfaces, hard borders, zero shadow/blur (fast on low-end) */
+[data-theme="flat"] {
+  --paper: #ffffff; --paper-2: #f2f2f2; --surface: #ffffff; --surface-2: #e8e8e8;
+  --line: #d9d9d9; --line-strong: #b3b3b3; --ink: #111111; --ink-soft: #333333; --muted: #6b6b6b;
+  --accent: #2563eb; --accent-ink: #ffffff; --accent-tint: #dbeafe; --user-card: #eef2ff;
+  --glass-bg: #ffffff;
+  --glass-blur: none;
+  --glass-border: #b3b3b3;
+  --shadow-ring: none;
+}
+[data-theme="flat"] * { box-shadow: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; text-shadow: none !important; }
+[data-theme="flat"] .btn-new, [data-theme="flat"] .send, [data-theme="flat"] .stop { background: var(--accent); border-color: var(--accent); }
+[data-theme="flat"] .msg-user .bubble { background: var(--user-card); }
+[data-theme="flat"] .suggest { background: var(--surface); }
+[data-theme="flat"] .sidebar { background: var(--paper-2); }
+[data-theme="flat"] .composer-wrap { background: var(--paper); }
 /* Old Computer — phosphor-green CRT terminal */
 [data-theme="old-computer"] {
   --paper: #0a0e0a; --paper-2: #050805; --surface: #101710; --surface-2: #162116;
@@ -402,16 +418,14 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .topbar {
   display: flex; align-items: center; gap: 10px; padding: 10px 14px;
   border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--paper) 92%, transparent);
-  backdrop-filter: blur(12px) saturate(1.1);
-  -webkit-backdrop-filter: blur(12px) saturate(1.1);
+  backdrop-filter: blur(10px) saturate(1.05);
+  -webkit-backdrop-filter: blur(10px) saturate(1.05);
   position: sticky; top: 0; z-index: 5;
 }
 .icon-btn {
   flex: 0 0 auto;
-  background: color-mix(in srgb, var(--surface) 72%, transparent); border: 1px solid var(--line); color: var(--ink);
+  background: var(--surface); border: 1px solid var(--line); color: var(--ink);
   width: 38px; height: 38px; border-radius: 8px; display: grid; place-items: center; cursor: pointer;
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
   transition: background-color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-spring), border-color var(--dur-fast) var(--ease-out);
 }
 .icon-btn:hover { background: var(--surface-2); border-color: var(--line-strong); }
@@ -573,10 +587,8 @@ html.temp-mode .composer { border-style: dashed; }
 .mini.is-speaking { color: var(--accent-ink); background: var(--accent); border-color: var(--accent); font-weight: 600; }
 .mini.is-copied { color: var(--ok); border-color: var(--ok); font-weight: 600; }
 .msg-tool {
-  background: color-mix(in srgb, var(--surface) 92%, transparent); border: 1px dashed var(--line-strong); border-radius: 8px;
+  background: var(--surface); border: 1px dashed var(--line-strong); border-radius: 8px;
   padding: 11px 13px; flex-direction: column; gap: 4px;
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
 }
 .tool-head { font-family: var(--font-mono); font-size: 10px; text-transform: uppercase; letter-spacing: 0.14em; color: var(--muted); }
 .msg-time {
