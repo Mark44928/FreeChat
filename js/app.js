@@ -19,6 +19,7 @@ const LS = {
   modelIdx: "fc-modeldx3", // v3: provider-scoped entries with cost/text/active facts
   here: "fc-here", // cached place NAME only (never coordinates)
   ttsVoice: "fc-tts-voice",
+  font: "fc-font",
 };
 
 // One-time move from the KeylessChat keys so returning users keep chats,
@@ -1606,11 +1607,20 @@ const THEMES = [
   "default", "midnight", "solar", "nord", "dracula", "gruvbox", "mono", "light",
   "catppuccin-mocha", "catppuccin-latte", "rose-pine", "rose-pine-dawn",
   "tokyo-night", "ayu-dark", "ayu-light", "night-owl", "palenight", "one-dark", "oled",
+  "old-computer",
 ];
 function applyTheme(t) {
   document.documentElement.setAttribute("data-theme", t);
   localStorage.setItem(LS.theme, t);
   $("#theme").value = t;
+}
+
+const FONTS = ["default", "typewriter", "pixel", "terminal"];
+function applyFont(f) {
+  document.documentElement.setAttribute("data-font", f);
+  localStorage.setItem(LS.font, f);
+  const sel = $("#fontstyle");
+  if (sel) sel.value = f;
 }
 
 // ---------- sidebar ----------
@@ -1848,6 +1858,7 @@ function wire() {
     localStorage.setItem(LS.effort, state.effort);
   });
   $("#theme").addEventListener("change", (e) => applyTheme(e.target.value));
+  $("#fontstyle")?.addEventListener("change", (e) => applyFont(e.target.value));
   $("#composer").addEventListener("submit", (e) => {
     e.preventDefault();
     send();
@@ -2052,6 +2063,7 @@ function wire() {
 
 async function boot() {
   applyTheme(localStorage.getItem(LS.theme) || "default");
+  applyFont(localStorage.getItem(LS.font) || "default");
   // Phones always start with the drawer closed; a stored "open" is a desktop
   // preference and would cover the whole screen on a phone.
   const storedSidebar = localStorage.getItem(LS.sidebar);

@@ -150,7 +150,8 @@ for (const cls of ["model-row", "chat-row", "copy-btn"]) {
 // ---------- themes declared in all three places ----------
 const cssThemes = new Set([...readFileSync(join(ROOT, "css/styles.css"), "utf8").matchAll(/\[data-theme="([\w-]+)"\]/g)].map((m) => m[1]));
 cssThemes.add("default");
-const selectThemes = new Set([...html.matchAll(/<option value="([\w-]+)">/g)].map((m) => m[1]));
+const themeSelectBlock = (html.match(/<select id="theme">([\s\S]*?)<\/select>/) || [])[1] || "";
+const selectThemes = new Set([...themeSelectBlock.matchAll(/<option value="([\w-]+)">/g)].map((m) => m[1]));
 const appThemes = new Set(
   (appSrc.match(/const THEMES = \[([^\]]+)\]/) || [, ""])[1]
     .split(",")
@@ -285,6 +286,7 @@ check("keyed gate stored per provider", appSrc.includes("memoryKey") && appSrc.i
 check("kc to fc storage migration present", appSrc.includes("migrateStorage") && appSrc.includes("kc-chats"));
 check("key prompt before send", appSrc.includes("promptForKey") && appSrc.includes("needsKey"));
 check("apiKey threaded to streamChat", appSrc.includes("apiKey: state.keys"));
+check("old-computer theme + font styles wired", appSrc.includes('"old-computer"') && appSrc.includes("applyFont") && appSrc.includes('id="fontstyle"') && readFileSync(join(ROOT, "css/styles.css"), "utf8").includes('[data-theme="old-computer"]') && readFileSync(join(ROOT, "css/styles.css"), "utf8").includes('[data-font="pixel"]'));
 check("sticky scroll with jump-to-latest", appSrc.includes("scrollPinned") && appSrc.includes("jump-latest") && appSrc.includes("paintJump") && readFileSync(join(ROOT, "css/styles.css"), "utf8").includes(".jump-latest"));
 check("jump pill entrance keeps centering transform", readFileSync(join(ROOT, "css/styles.css"), "utf8").includes("@keyframes merit-in") && readFileSync(join(ROOT, "css/styles.css"), "utf8").includes("translateX(-50%) translateY"));
 check("current model resolves gate+id exactly (no cross-gate fallback)", appSrc.includes("(m) => m.id === state.model && m.gate === state.gateway") && !appSrc.includes("state.models.find((m) => m.id === state.model) ||")); 
