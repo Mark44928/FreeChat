@@ -45,15 +45,15 @@
 
   <main class="main">
     <header class="topbar">
-      <button class="icon-btn" id="sidebar-toggle" aria-label="Toggle sidebar" aria-controls="sidebar">☰</button>
-      <button class="model-pill" id="model-pill" aria-haspopup="dialog"><span class="dot"></span> Loading models…</button>
+      <button class="icon-btn" id="sidebar-toggle" aria-label="Toggle sidebar" aria-controls="sidebar" aria-expanded="false">☰</button>
+      <button class="model-pill" id="model-pill" aria-haspopup="dialog" aria-expanded="false"><span class="dot"></span> Loading models…</button>
       <div class="ctx" title="Estimated context usage for the current model">
-        <div class="ctx-track"><div class="ctx-fill" id="ctx-bar"></div></div>
+        <div class="ctx-track" role="progressbar" aria-label="Context usage" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="ctx-fill" id="ctx-bar"></div></div>
         <span id="ctx-label">~0 tokens</span>
       </div>
       <span class="grow"></span>
       <label id="effort-wrap" hidden title="Reasoning effort (from models.dev)">
-        <select id="effort" class="effort-select"></select>
+        <select id="effort" class="effort-select" aria-label="Reasoning effort"></select>
       </label>
       <button class="icon-btn ghost-btn" id="temp-toggle" aria-label="Temporary chat" aria-pressed="false" title="Temporary chat — not saved">👻</button>
       <button class="icon-btn" id="clear-chat" aria-label="Clear chat" title="Clear chat">⟲</button>
@@ -63,8 +63,9 @@
       <span>Temporary chat — nothing is saved. This conversation disappears when you leave it.</span>
       <button class="mini" id="temp-exit">Exit ×</button>
     </div>
+    <div id="offline-banner" class="ctx-warn offline-banner" hidden>You&rsquo;re offline — free models need a network. Reconnect to send.</div>
     <div id="ctx-warn" class="ctx-warn" hidden></div>
-    <div class="chat-scroll" id="chat-scroll" role="log" aria-label="Conversation" aria-live="polite" aria-relevant="additions">
+    <div class="chat-scroll" id="chat-scroll" role="log" aria-label="Conversation" aria-live="off" aria-relevant="additions">
       <section class="welcome" id="welcome">
         <p class="kicker">Free · No login · Keyless models + your free keys</p>
         <h1>Ask anything. <em>No login.</em></h1>

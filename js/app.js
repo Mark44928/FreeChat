@@ -539,6 +539,14 @@ async function loadModels({ force = false } = {}) {
   }
 }
 
+
+function maybeRefocusComposer() {
+  const a = document.activeElement;
+  if (!a || a === document.body || a === $("#input")) {
+    $("#input")?.focus({ preventScroll: true });
+  }
+}
+
 function currentModelMeta() {
   // Exact gate+id match only: ids collide across gateways (a paid router
   // id can equal a free row elsewhere), and a cross-gate fallback silently
@@ -760,10 +768,16 @@ function messageHtml(m, idx) {
   }
   const listen = "speechSynthesis" in window ? `<button class="mini" data-listen="${idx}">Listen</button>` : "";
   const whenA = m.ts ? `<time class="msg-time" datetime="${new Date(m.ts).toISOString()}">${formatTime(m.ts)}</time>` : "";
+  const flag = m.stopped
+    ? `<span class="turn-flag">Stopped</span>`
+    : m.interrupted
+      ? `<span class="turn-flag turn-flag-err">Interrupted</span>`
+      : "";
   return `<div class="msg msg-assistant" style="--i:${i}">${thinkBlockHtml(m.reasoning, m.reasoningMs, false)}<div class="bubble md">${renderMarkdown(m.content)}</div>
     <div class="msg-tools">
+      ${flag}
       <button class="mini" data-copy-msg="${idx}">Copy</button>
-      <button class="mini" data-regen="${idx}">Regenerate</button>
+      <button class="mini" data-regen="${idx}">${m.stopped || m.interrupted ? "Retry" : "Regenerate"}</button>
       ${listen}
     </div>${whenA}</div>`;
 }
@@ -1157,7 +1171,7 @@ function renderContext() {
 }
 
 // ---------- sending ----------
-async function send(text) {
+async function send(text, presetFiles) {
   if (state.streaming) return;
   // let in-flight file reads land before capturing attachments
   for (let i = 0; i < 40 && state.staging > 0; i++) {
@@ -1217,7 +1231,7 @@ async function send(text) {
     current.title = content.slice(0, 48) || "Attachment";
     renderChatList();
   }
-  const files = state.files.slice();
+  const files = presetFiles ? presetFiles.slice() : state.files.slice();
   // Attachments live on the message so they render in the conversation and
   // survive reloads. Text bodies ride along for the wire format only.
   current.messages.push({
@@ -1361,7 +1375,7 @@ async function send(text) {
     saveChats();
     renderChat();
     announceDone("Reply complete.");
-    $("#input")?.focus({ preventScroll: true });
+    maybeRefocusComposer();
   } catch (err) {
     bubble?.classList.remove("is-streaming");
     liveStatus?.remove();
@@ -1377,7 +1391,7 @@ async function send(text) {
         renderChat();
       }
       announceDone("Reply stopped.");
-      $("#input")?.focus({ preventScroll: true });
+      maybeRefocusComposer();
       toast("Stopped.", "info", 1600);
     } else {
       const msg =
@@ -1423,7 +1437,8 @@ function regenerate(index) {
     current.messages.pop();
     saveChats();
     renderChat();
-    send(lastUser.content);
+    // Preserve attachments (images/text) from the original turn.
+    send(lastUser.content, lastUser.attachments || []);
   } else {
     current.messages.push(...cut);
     toast("Nothing to regenerate from.", "info");
@@ -1436,9 +1451,15 @@ function renderChatList() {
   // Secret chats are session-only and never listed (like ChatGPT temporary
   // chats): they stay switchable while open, but the sidebar only shows
   // saved chats. An active secret chat simply has no row highlighted.
-  const visible = state.chats.filter((c) => !c.secret);
+  const q = (state.chatQuery || "").trim().toLowerCase();
+  const visible = state.chats
+    .filter((c) => !c.secret)
+    .filter((c) => !q || (c.title || "").toLowerCase().includes(q))
+    .sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || (b.updated || 0) - (a.updated || 0));
   if (!visible.length) {
-    list.innerHTML = `<div class="empty">No chats yet</div>`;
+    list.innerHTML = q
+      ? `<div class="empty">No chats match “${escapeHtml(q)}”</div>`
+      : `<div class="empty">No chats yet</div>`;
     return;
   }
   list.innerHTML = visible
@@ -1884,6 +1905,13 @@ function setSidebar(open) {
   // not hide the rail later on a wide screen.
   if (!mobile) localStorage.setItem(LS.sidebar, open ? "open" : "closed");
   $("#scrim")?.classList.toggle("show", !!open && mobile);
+  const toggle = $("#sidebar-toggle");
+  if (toggle) toggle.setAttribute("aria-expanded", String(!!open));
+  const sb = $("#sidebar");
+  if (sb) {
+    if (open) sb.removeAttribute("inert");
+    else sb.setAttribute("inert", "");
+  }
 }
 function toggleSidebar() {
   const open = document.documentElement.getAttribute("data-sidebar") !== "open";
@@ -2038,17 +2066,21 @@ function trapFocus(sheet, e) {
   }
 }
 function openSheet(sheet, opener) {
-  if (!sheet) return;
+  if (!sheet || sheet.classList.contains("open")) return;
   lastOpener = opener || document.activeElement;
   sheet.classList.add("open");
   sheet.setAttribute("aria-hidden", "false");
   sheet.onkeydown = (e) => trapFocus(sheet, e);
+  document.querySelector(".app")?.setAttribute("inert", "");
+  document.body.style.overflow = "hidden";
 }
 function closeSheet(sheet) {
-  if (!sheet) return;
+  if (!sheet || !sheet.classList.contains("open")) return;
   sheet.classList.remove("open");
   sheet.setAttribute("aria-hidden", "true");
   sheet.onkeydown = null;
+  document.querySelector(".app")?.removeAttribute("inert");
+  document.body.style.overflow = "";
   if (lastOpener && typeof lastOpener.focus === "function") {
     try { lastOpener.focus({ preventScroll: true }); } catch { /* detached */ }
   }
@@ -2225,19 +2257,27 @@ function wire() {
     addFiles(picked);
   });
   const drop = $("#chat-scroll");
+  // Window-level guard: dropping anywhere must never navigate the page.
+  let dragDepth = 0;
+  window.addEventListener("dragover", (e) => e.preventDefault());
+  window.addEventListener("drop", (e) => e.preventDefault());
   ["dragover", "dragenter"].forEach((ev) =>
     drop.addEventListener(ev, (e) => {
       e.preventDefault();
+      dragDepth += 1;
       drop.classList.add("dragging");
     })
   );
   ["dragleave", "drop"].forEach((ev) =>
     drop.addEventListener(ev, (e) => {
       e.preventDefault();
-      drop.classList.remove("dragging");
+      dragDepth = Math.max(0, dragDepth - 1);
+      if (!dragDepth) drop.classList.remove("dragging");
     })
   );
   drop.addEventListener("drop", (e) => {
+    dragDepth = 0;
+    drop.classList.remove("dragging");
     if (e.dataTransfer?.files?.length) addFiles(e.dataTransfer.files);
   });
   $("#custom-instr").addEventListener("input", () => persistCustom());
@@ -2261,7 +2301,7 @@ function wire() {
       loadModels().catch(() => {});
     });
   }
-  $("#clear-chat").addEventListener("click", () => {
+  const clearCurrent = () => {
     if (!current) return;
     current.messages = [];
     current.title = "New chat";
@@ -2269,6 +2309,12 @@ function wire() {
     renderChatList();
     renderChat();
     toast("Chat cleared.", "ok", 1500);
+  };
+  $("#clear-chat").addEventListener("click", clearCurrent);
+  $("#clear-chat-2")?.addEventListener("click", () => {
+    const box = $("#error-actions");
+    if (box) box.hidden = true;
+    clearCurrent();
   });
   // Suggestion clicks are wired in rollSuggestions (buttons are re-rolled).
   document.addEventListener("click", (e) => {
@@ -2283,15 +2329,17 @@ function wire() {
       return;
     }
     if (e.key === "Escape") {
-      // Priority: stop a live stream first, then close chrome.
-      if (state.streaming && state.abort) {
-        state.abort.abort();
-        return;
-      }
+      // Priority: close topmost chrome first, then stop a live stream.
+      const anyOpen = document.querySelector(".sheet.open") || document.querySelector(".chat-menu:not([hidden])");
       closePreview();
       closeChatMenus();
       closeModelSheet();
       closeSettingsSheet();
+      if (anyOpen) return;
+      if (state.streaming && state.abort) {
+        state.abort.abort();
+        return;
+      }
       if (window.matchMedia("(max-width: 839px)").matches) setSidebar(false);
       return;
     }
@@ -2339,7 +2387,16 @@ async function boot() {
   current = activeChat();
   renderChat();
   renderKeyFields();
-  if (!navigator.onLine) toast("You're offline — free models need a network.", "error", 6000);
+  const paintOnline = () => {
+    const off = !navigator.onLine;
+    const banner = $("#offline-banner");
+    if (banner) banner.hidden = !off;
+    const sendBtn = $("#send");
+    if (sendBtn && !state.streaming) sendBtn.disabled = off;
+  };
+  paintOnline();
+  window.addEventListener("online", paintOnline);
+  window.addEventListener("offline", paintOnline);
 
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
     navigator.serviceWorker.register("./sw.js").catch(() => {
