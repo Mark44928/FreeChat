@@ -613,6 +613,7 @@ html.temp-mode .composer { border-style: dashed; }
 .msg-user .bubble .u-text { white-space: pre-wrap; }
 .msg-assistant { align-items: stretch; }
 .msg-assistant .bubble.md { overflow-wrap: anywhere; max-width: 72ch; padding-left: 4px; line-height: 1.68; }
+.stream-tail { white-space: pre-wrap; overflow-wrap: anywhere; }
 .msg-assistant .bubble.md.is-streaming::after {
   content: ""; display: inline-block; width: 2.5px; height: 1em; margin-left: 3px;
   vertical-align: -0.12em; background: var(--accent); border-radius: 2px;

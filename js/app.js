@@ -550,6 +550,45 @@ function maybeRefocusComposer() {
   }
 }
 
+// Block-aware streaming paint (Exa pattern): closed blocks render once
+// and are cached; only the still-open tail re-renders per frame, as a
+// text node. Final full render happens in renderChat() at completion.
+function splitStreamBlocks(text) {
+  const src = String(text || "");
+  const lines = src.split("\n");
+  let inFence = false;
+  let lastBreak = -1;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (line.trimStart().startsWith("```")) inFence = !inFence;
+    else if (!inFence && line.trim() === "") lastBreak = i;
+  }
+  if (lastBreak === -1) return { stable: "", tail: src };
+  return {
+    stable: lines.slice(0, lastBreak).join("\n"),
+    tail: lines.slice(lastBreak + 1).join("\n"),
+  };
+}
+
+function paintStreamBubble(el, text, state) {
+  if (!el) return;
+  const { stable, tail } = splitStreamBlocks(text);
+  if (stable !== state.stable) {
+    state.stable = stable;
+    state.html = stable ? renderMarkdown(stable) : "";
+  }
+  if (el._smStable !== state.stable) {
+    el._smStable = state.stable;
+    let tailNode = el.querySelector(".stream-tail");
+    el.innerHTML = state.html;
+    tailNode = document.createElement("span");
+    tailNode.className = "stream-tail";
+    el.appendChild(tailNode);
+  }
+  const tailNode = el.querySelector(".stream-tail");
+  if (tailNode) tailNode.textContent = tail ? (state.html ? "\n" + tail : tail) : "";
+}
+
 function currentModelMeta() {
   // Exact gate+id match only: ids collide across gateways (a paid router
   // id can equal a free row elsewhere), and a cross-gate fallback silently
@@ -1316,15 +1355,17 @@ async function send(text, presetFiles) {
     // again before send on non-vision models, so nothing to switch here.
     const modelId = state.model;
 
-    // rAF-throttled paint: token bursts re-parse markdown at most once per
-    // frame instead of per token (main-thread jank on fast streams).
+    // rAF-throttled, block-aware paint: closed markdown blocks render
+    // once; the open tail is a cheap text node (no O(n^2) reparse).
     let paintQueued = false;
+    const streamPaintState = { stable: null, html: "" };
+    const thinkPaintState = { stable: null, html: "" };
     const queuePaint = () => {
       if (paintQueued) return;
       paintQueued = true;
       requestAnimationFrame(() => {
         paintQueued = false;
-        if (bubble) bubble.innerHTML = renderMarkdown(assistant.content);
+        if (bubble) paintStreamBubble(bubble, assistant.content, streamPaintState);
         thinkEl.open = true;
         thinkLabel.textContent = assistant.reasoning
           ? `Thinking… ${Math.max(1, Math.round((Date.now() - thinkT0) / 1000))}s`
@@ -1344,15 +1385,16 @@ async function send(text, presetFiles) {
       onReasoning: (chunk) => {
         assistant.reasoning += chunk;
         if (!assistant.reasoningMs) assistant.reasoningMs = Date.now() - thinkT0;
-        // Follow the live stream inside the box unless the user scrolled up.
+        // Block-aware paint (see paintStreamBubble); follow unless the
+        // reader scrolled up inside the thinking box.
         const stick =
           thinkBody.scrollHeight - thinkBody.scrollTop - thinkBody.clientHeight < 40;
-        thinkBody.innerHTML = renderMarkdown(assistant.reasoning);
+        paintStreamBubble(thinkBody, assistant.reasoning, thinkPaintState);
         if (stick) thinkBody.scrollTop = thinkBody.scrollHeight;
         thinkEl.open = true;
         thinkLabel.textContent = `Thinking… ${Math.max(1, Math.round((Date.now() - thinkT0) / 1000))}s`;
         if (liveStatus) liveStatus.textContent = "";
-        scrollToBottom();
+        queuePaint();
       },
       onToken: (tok) => {
         assistant.content += tok;
