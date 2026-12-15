@@ -234,6 +234,25 @@ export function stripTextToolMarkup(text) {
   return t.replace(/[ \t]{2,}/g, " ").replace(/\n{3,}/g, "\n\n").trim();
 }
 
+// Gemini empty-reply ladder (Exa/Google docs): thought tokens count
+// against max_tokens; hitting the cap mid-thinking returns empty with
+// finish_reason MAX_TOKENS/length. Probe: a stream that produces no
+// content despite reasoning, or an explicit length finish with no text.
+export function isLengthFinish(finish) {
+  return finish === "MAX_TOKENS" || finish === "length";
+}
+export function shouldRetryEmpty({ finish, text, calls, reasoning, stage }) {
+  if (stage >= 3) return false;
+  if (calls) return false;
+  const t = String(text || "");
+  if (t.trim()) return false;
+  if (isLengthFinish(finish)) return true;
+  // No finish signal (some proxies omit it): reasoning-only empty stream
+  // is the same failure shape on Gemini gateways.
+  return !!String(reasoning || "").trim();
+}
+export const EMPTY_RETRY_CAPS = [16384, 32768, 65536];
+
 export async function streamChat(opts) {
   const {
     gateway,
@@ -255,6 +274,8 @@ export async function streamChat(opts) {
   // shortcut: server-side-tool fallback stages run once per call, not per round; upgrade to per-round if a later round 400s again.
   let serverToolStage = 0;
   let narrationNudges = 0; // bounded continuation (max 2/turn)
+  let emptyStage = 0; // Gemini empty-reply ladder stage (0=none, 1..3 retries)
+  let capOverride = 0; // persistent max_tokens raise across rebuilt round bodies
   let carried = "";        // text seen in earlier rounds (e.g. a preamble)
   let lastToolResult = ""; // fallback so a silent final round never shows nothing
   let reasoning = "";      // visible thinking trace (streamed or whole)
@@ -267,8 +288,8 @@ export async function streamChat(opts) {
     reasoning += chunk;
     if (onReasoning) onReasoning(chunk);
   };
-  // tool loop: model may answer, or request tool calls, up to 4 rounds
-  for (let round = 0; round < 4; round++) {
+  // tool loop: up to 4 tool rounds plus ladder retries (bounded by stages)
+  for (let round = 0; round < 8; round++) {
     const body = {
       model,
       messages: toWire(messages),
@@ -276,7 +297,7 @@ export async function streamChat(opts) {
       // Use the model's own max output cap when the catalog provides it
       // (reasoning models count thinking against this); fall back to the
       // caller's maxTokens.
-      max_tokens: (modelMeta && modelMeta.maxOut) || maxTokens,
+      max_tokens: capOverride || (modelMeta && modelMeta.maxOut) || maxTokens,
       // Some gateways 400 when reasoning is requested on a non-reasoning
       // model (or at all, e.g. Google/Groq). Gate on catalog metadata;
       // gateways that reject the param never get it, even without meta.
@@ -309,7 +330,8 @@ export async function streamChat(opts) {
         body.tool_config = { include_server_side_tool_invocations: true };
       }
     }
-    core.applyEffort(body, effort, gateway);
+    if (emptyStage >= 3) { delete body.include_reasoning; delete body.reasoning_effort; }
+    if (emptyStage < 3) core.applyEffort(body, effort, gateway);
 
     // Timeouts are silence-based (like production chat UIs), never a hard
     // wall-clock kill: the picked model runs until it answers, errors, or
@@ -420,9 +442,11 @@ export async function streamChat(opts) {
         if (handled) {
           lastToolResult = handled;
           narrationNudges = 0;
+          emptyStage = 0;
           continue;
         }
       }
+      const plainFinish = data.choices?.[0]?.finish_reason || "";
       noteReasoning(extractReasoning(msg));
       let text = msg.content || "";
       if (useTools && looksLikeTextToolCall(text)) {
@@ -454,6 +478,12 @@ export async function streamChat(opts) {
       if (finalText && finalText.trim()) {
         return { text: finalText, model: data.model || model, reasoning, reasoningMs: reasoningMs(reasoningStartedAt, reasoningEndedAt) };
       }
+      if (shouldRetryEmpty({ finish: plainFinish, text, calls: false, reasoning, stage: emptyStage })) {
+        emptyStage += 1;
+        capOverride = EMPTY_RETRY_CAPS[emptyStage - 1];
+        if (emptyStage === 3) useTools = false;
+        continue;
+      }
       throw new ChatError("This model returned an empty reply. Tap Retry, or pick another model.", {
         kind: "empty",
       });
@@ -466,6 +496,7 @@ export async function streamChat(opts) {
     let reasoningSignature = "";
     const toolCalls = new Map();
     let answeredModel = model;
+    let finishReason = "";
 
     for (;;) {
       const { done, value } = await reader.read();
@@ -485,6 +516,7 @@ export async function streamChat(opts) {
           continue;
         }
         if (chunk.model) answeredModel = chunk.model;
+        if (chunk.choices?.[0]?.finish_reason) finishReason = chunk.choices[0].finish_reason;
         const ch = chunk.choices && chunk.choices[0];
         if (!ch) continue;
         const delta = ch.delta || {};
@@ -521,6 +553,7 @@ export async function streamChat(opts) {
         if (handled) {
           lastToolResult = handled;
           narrationNudges = 0;
+          emptyStage = 0;
           continue;
         }
       }
@@ -545,6 +578,7 @@ export async function streamChat(opts) {
       if (handled) {
         lastToolResult = handled;
         narrationNudges = 0;
+        emptyStage = 0;
         continue;
       }
     }
@@ -565,10 +599,22 @@ export async function streamChat(opts) {
     if (finalText && finalText.trim()) {
       return { text: finalText, model: answeredModel, reasoning, reasoningMs: reasoningMs(reasoningStartedAt, reasoningEndedAt) };
     }
-    // Reasoning-only replies (common on router models) land here with no
-    // content and no tool calls: thinking tokens count against max_tokens.
-    // Since we start at 8192, an empty reply here is a real failure, so
-    // surface the error instead of retrying.
+    // Empty ladder: thinking may have consumed the whole cap (MAX_TOKENS)
+    // or the stream ended reasoning-only. Retry with a bigger cap; last
+    // stage drops tools/effort flags (Lite models sometimes answer text
+    // fine but stall on function mode). Errors only after the ladder.
+    if (shouldRetryEmpty({ finish: finishReason, text, calls: toolCalls.size > 0, reasoning, stage: emptyStage })) {
+      emptyStage += 1;
+      capOverride = EMPTY_RETRY_CAPS[emptyStage - 1];
+      if (emptyStage === 3) {
+        delete body.tools;
+        delete body.tool_choice;
+        delete body.include_reasoning;
+        delete body.reasoning_effort;
+        useTools = false;
+      }
+      continue;
+    }
     throw new ChatError(
       "This model returned an empty reply (it spent the thinking budget without answering). Tap Retry, or pick another model.",
       { kind: "empty" }
@@ -577,7 +623,7 @@ export async function streamChat(opts) {
       clearSilence();
     }
   }
-  throw new ChatError("Tool loop exceeded 4 rounds. Try a more specific question.", { kind: "tools" });
+  throw new ChatError("Tool loop exceeded its rounds. Try a more specific question, or tap Retry.", { kind: "tools" });
 }
 
 async function handleTools(calls, messages, onTool, reasoningSignature = "") {

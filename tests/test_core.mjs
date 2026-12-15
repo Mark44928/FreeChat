@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import * as core from "../js/core.js";
-import { toWire, explainError, summariseTool, buildMessages, extractReasoning, parseTextToolCalls, stripTextToolMarkup, looksLikeTextToolCall, looksLikeNarrationOnly, narrationNudge } from "../js/chat.js";
+import { toWire, explainError, summariseTool, buildMessages, extractReasoning, parseTextToolCalls, stripTextToolMarkup, looksLikeTextToolCall, looksLikeNarrationOnly, narrationNudge, shouldRetryEmpty, isLengthFinish, EMPTY_RETRY_CAPS } from "../js/chat.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 let passed = 0;
@@ -188,6 +188,8 @@ check("plain text untouched by strip", stripTextToolMarkup("Hello world today") 
 check("narration-only stall detected", looksLikeNarrationOnly("Let me fetch the AP News briefing for details.") && looksLikeNarrationOnly("Let me pull a couple of them for fuller details before summarizing."));
 check("genuine answers not flagged as narration", !looksLikeNarrationOnly("Here are today's top stories: 1. G20 Summit...") && !looksLikeNarrationOnly("Let me explain how gravity works.") && !looksLikeNarrationOnly("Let me know if you want more detail.") && !looksLikeNarrationOnly("Would you like me to fetch that?"));
 check("narration nudge names tools", narrationNudge(["web_search"]).includes("web_search") && narrationNudge([]).includes("Continue now."));
+check("gemini empty ladder retries on MAX_TOKENS/reasoning-only", shouldRetryEmpty({ finish: "MAX_TOKENS", text: "", calls: false, reasoning: "thought", stage: 0 }) && shouldRetryEmpty({ finish: "", text: "", calls: false, reasoning: "thought", stage: 2 }) && isLengthFinish("length"));
+check("gemini ladder gives up correctly (text/calls/exhausted)", !shouldRetryEmpty({ finish: "stop", text: "", calls: false, reasoning: "", stage: 0 }) && !shouldRetryEmpty({ finish: "MAX_TOKENS", text: "answer", calls: false, reasoning: "", stage: 0 }) && !shouldRetryEmpty({ finish: "MAX_TOKENS", text: "", calls: true, reasoning: "x", stage: 0 }) && !shouldRetryEmpty({ finish: "MAX_TOKENS", text: "", calls: false, reasoning: "x", stage: 3 }) && EMPTY_RETRY_CAPS[0] === 16384 && EMPTY_RETRY_CAPS[2] === 65536);
 
 const wx = summariseTool("get_weather", { city: "Manila" }, {
   place: "Manila, Philippines", temperature_c: 27, feels_like_c: 31,
