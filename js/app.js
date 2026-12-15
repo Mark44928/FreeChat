@@ -1881,7 +1881,7 @@ const THEMES = [
   "default", "midnight", "solar", "nord", "dracula", "gruvbox", "mono", "light",
   "catppuccin-mocha", "catppuccin-latte", "rose-pine", "rose-pine-dawn",
   "tokyo-night", "ayu-dark", "ayu-light", "night-owl", "palenight", "one-dark", "oled",
-  "old-computer", "flat",
+  "old-computer", "flat", "flat-dark",
 ];
 function applyTheme(t) {
   document.documentElement.setAttribute("data-theme", t);
@@ -1889,7 +1889,7 @@ function applyTheme(t) {
   $("#theme").value = t;
 }
 
-const FONTS = ["default", "typewriter", "pixel", "terminal", "book", "rounded", "condensed", "handwritten", "slab", "mono-pro"];
+const FONTS = ["default", "typewriter", "pixel", "terminal", "book", "rounded", "condensed", "handwritten", "slab", "mono-pro", "grotesk", "humanist", "elegant", "novel", "workspace", "display"];
 const FONT_ALIASES = { "microsoft-mono": "default" };
 function applyFont(f) {
   f = FONT_ALIASES[f] || f;

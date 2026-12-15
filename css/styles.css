@@ -174,6 +174,19 @@
 [data-theme="flat"] .suggest { background: var(--surface); }
 [data-theme="flat"] .sidebar { background: var(--paper-2); }
 [data-theme="flat"] .composer-wrap { background: var(--paper); }
+/* Flat Dark — solid near-black, hairline borders, soft blue accent */
+[data-theme="flat-dark"] {
+  --paper: #000000; --paper-2: #0a0a0a; --surface: #111111; --surface-2: #1c1c1c;
+  --line: #262626; --line-strong: #333333; --ink: #ededed; --ink-soft: #d4d4d4; --muted: #9a9a9a;
+  --accent: #5b8cff; --accent-ink: #000000; --accent-tint: #111827; --user-card: #141414;
+  --glass-bg: #111111;
+  --glass-blur: none;
+  --glass-border: #333333;
+  --shadow-ring: none;
+}
+[data-theme="flat-dark"] * { box-shadow: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; text-shadow: none !important; }
+[data-theme="flat-dark"] .btn-new, [data-theme="flat-dark"] .send, [data-theme="flat-dark"] .stop { background: var(--accent); border-color: var(--accent); }
+[data-theme="flat-dark"] .hljs-built_in, [data-theme="flat-dark"] .hljs-type { color: #93c5fd; }
 /* Old Computer — phosphor-green CRT terminal */
 [data-theme="old-computer"] {
   --paper: #0a0e0a; --paper-2: #050805; --surface: #101710; --surface-2: #162116;
@@ -266,6 +279,37 @@
   --font-display: "Fira Sans", system-ui, sans-serif;
   --font-ui: "Fira Sans", system-ui, sans-serif;
   --font-mono: "Fira Sans", system-ui, sans-serif;
+}
+[data-font="grotesk"] {
+  --font-display: "Space Grotesk", system-ui, sans-serif;
+  --font-ui: "Space Grotesk", system-ui, sans-serif;
+  --font-mono: "Space Grotesk", system-ui, sans-serif;
+}
+[data-font="humanist"] {
+  --font-display: "Manrope", system-ui, sans-serif;
+  --font-ui: "Manrope", system-ui, sans-serif;
+  --font-mono: "Manrope", system-ui, sans-serif;
+}
+[data-font="elegant"] {
+  --font-display: "Cormorant Garamond", Georgia, serif;
+  --font-ui: "Cormorant Garamond", Georgia, serif;
+  --font-mono: "Inter", system-ui, sans-serif;
+}
+[data-font="elegant"] body { font-size: 17px; }
+[data-font="novel"] {
+  --font-display: "Lora", Georgia, serif;
+  --font-ui: "Lora", Georgia, serif;
+  --font-mono: "Inter", system-ui, sans-serif;
+}
+[data-font="workspace"] {
+  --font-display: "Work Sans", system-ui, sans-serif;
+  --font-ui: "Work Sans", system-ui, sans-serif;
+  --font-mono: "Work Sans", system-ui, sans-serif;
+}
+[data-font="display"] {
+  --font-display: "Archivo", system-ui, sans-serif;
+  --font-ui: "Archivo", system-ui, sans-serif;
+  --font-mono: "Archivo", system-ui, sans-serif;
 }
 
 * { box-sizing: border-box; }
