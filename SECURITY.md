@@ -5,7 +5,7 @@ FreeChat is a static browser app. There is no server of ours and no account; pro
 ## What we protect
 
 - **Your chats** stay in `localStorage` on your device. We never upload them anywhere except to the model you explicitly send to.
-- **Optional API keys.** If you paste a free-tier key (Google AI Studio, Groq, OpenRouter, Requesty, Hanzo, Agnes, Routeway, MegaNova), it is stored only in this browser's `localStorage`, sent only to that provider, and never written into share links, exports, or logs. Use a free-tier, revocable key — never a billing key with spend attached. Clearing site data removes it.
+- **Optional API keys.** If you paste a free-tier key (Google AI Studio, Groq, OpenRouter, Requesty, Hanzo, Agnes, MegaNova), it is stored only in this browser's `localStorage`, sent only to that provider, and never written into share links, exports, or logs. Use a free-tier, revocable key — never a billing key with spend attached. Clearing site data removes it.
 - **XSS.** Markdown is rendered with `html: false`, so model output and any pasted text is escaped, never executed. Links are `rel="noopener noreferrer"`.
 
 ## Risks you should know

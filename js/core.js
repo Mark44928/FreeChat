@@ -161,30 +161,6 @@ export const GATEWAYS = {
     isFree: (m) => freeIndexFilter(m),
     label: (m) => String(m.id || ""),
   },
-  routeway: {
-    id: "routeway",
-    name: "Routeway",
-    base: "https://api.routeway.ai/v1",
-    modelsPath: "/models",
-    browserOk: true,
-    keyed: true,
-    keylessCatalog: true, // /models lists anonymously; chat still needs a key
-    keyUrl: "https://routeway.ai/dashboard",
-    note: "Free models list keyless · your key sends",
-    // :free rows are $0 on input/output/caching (docs + live catalog);
-    // suffix alone is not proof, so require the zero prices too.
-    isFree: (m) => {
-      const id = String(m.id || "");
-      if (!id.endsWith(":free")) return false;
-      const p = m.pricing || {};
-      const zero = (leg) => {
-        const v = leg && (leg.price_per_million_t ?? leg.price ?? leg);
-        return Number(v) === 0;
-      };
-      return zero(p.input) && zero(p.output);
-    },
-    label: (m) => String(m.id || ""),
-  },
   meganova: {
     id: "meganova",
     name: "MegaNova",
@@ -212,7 +188,7 @@ export const GATEWAYS = {
   },
 };
 
-export const GATEWAY_ORDER = ["kilo", "horde", "google", "groq", "openrouter", "requesty", "hanzo", "agnes", "routeway", "meganova"];
+export const GATEWAY_ORDER = ["kilo", "horde", "google", "groq", "openrouter", "requesty", "hanzo", "agnes", "meganova"];
 
 // For Google/Groq/Agnes, free listings come from provider-scoped models.dev
 // index facts attached by app.js. Missing facts fail closed.
