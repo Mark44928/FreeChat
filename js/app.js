@@ -17,6 +17,8 @@ const LS = {
   active: "fc-active",
   disabled: "fc-disabled-models",
   modelIdx: "fc-modeldx3", // v3: provider-scoped entries with cost/text/active facts
+  here: "fc-here", // cached place NAME only (never coordinates)
+  ttsVoice: "fc-tts-voice",
 };
 
 // One-time move from the KeylessChat keys so returning users keep chats,
@@ -52,6 +54,8 @@ const state = {
   search: "",
   filterFree: true,
   keys: {},
+  here: null, // {name, lat, lon, at} in memory only; place name cached below
+  hereName: localStorage.getItem(LS.here) || "",
 };
 
 try {
@@ -704,21 +708,172 @@ function editMessage(index) {
   });
 }
 
+// ---------- location (user gesture only; coordinates stay in memory) ----------
+// Ask-on-tap per web.dev guidance: never prompt on load. Geolocation is
+// coarse (no high accuracy) and timed out; we reverse-geocode to a place
+// NAME via Open-Meteo and cache only that name. Raw coords live in memory
+// for this session's tool calls and are never shown to the model.
+async function reversePlace(lat, lon) {
+  const res = await fetch(
+    `https://geocoding-api.open-meteo.com/v1/search?count=1&language=en&format=json&latitude=${lat}&longitude=${lon}`
+  ).catch(() => null);
+  const d = res && res.ok ? await res.json().catch(() => null) : null;
+  const p = d?.results?.[0];
+  if (p) return [p.name, p.admin1, p.country].filter(Boolean).join(", ");
+  return `${lat.toFixed(2)}, ${lon.toFixed(2)}`;
+}
+
+async function locateMe({ force = false } = {}) {
+  const now = Date.now();
+  if (!force && state.here && now - state.here.at < 10 * 60 * 1000) return state.here;
+  if (!("geolocation" in navigator)) throw new Error("Location is not available in this browser.");
+  const pos = await new Promise((resolve, reject) =>
+    navigator.geolocation.getCurrentPosition(resolve, reject, {
+      timeout: 12000,
+      maximumAge: 60000,
+      enableHighAccuracy: false,
+    })
+  );
+  const lat = pos.coords.latitude;
+  const lon = pos.coords.longitude;
+  const name = await reversePlace(lat, lon);
+  state.here = { name, latitude: lat, longitude: lon, at: now };
+  state.hereName = name;
+  try { localStorage.setItem(LS.here, name); } catch { /* private mode */ }
+  return state.here;
+}
+
+core.setHereResolver(async () => {
+  const here = await locateMe();
+  return { name: here.name, latitude: here.latitude, longitude: here.longitude };
+});
+
+// ---------- read-aloud (TTS) ----------
+// One active playback at a time, keyed by message index. Markdown is
+// cleaned to speakable prose (code blocks skipped when prose exists),
+// chunked at sentence boundaries (Chromium truncates very long
+// utterances), and spoken with the preferred device voice.
+let ttsState = { index: null, chunks: [], pos: 0, timer: null };
+
+function speechText(md) {
+  let s = String(md || "");
+  const hasProse = s.replace(/```[\s\S]*?```/g, "").trim().length > 40;
+  if (hasProse) s = s.replace(/```[\s\S]*?```/g, " ");
+  s = s
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/https?:\/\/\S+/g, " ")
+    .replace(/[#>*_`~|]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return s.slice(0, 12000);
+}
+
+function speechChunks(text) {
+  const sentences = text.match(/[^.!?]+[.!?]+["')\]]*\s*|[^.!?]+$/g) || [text];
+  const out = [];
+  let cur = "";
+  for (const sent of sentences) {
+    if ((cur + " " + sent).trim().length > 220 && cur.trim()) {
+      out.push(cur.trim());
+      cur = sent;
+    } else {
+      cur += " " + sent;
+    }
+  }
+  if (cur.trim()) out.push(cur.trim());
+  return out.length ? out : [text];
+}
+
+function pickVoice() {
+  const voices = window.speechSynthesis?.getVoices?.() || [];
+  if (!voices.length) return null;
+  const saved = localStorage.getItem(LS.ttsVoice);
+  if (saved) {
+    const v = voices.find((x) => x.voiceURI === saved || x.name === saved);
+    if (v) return v;
+  }
+  const lang = (navigator.language || "en").slice(0, 2).toLowerCase();
+  return (
+    voices.find((v) => v.lang?.toLowerCase().startsWith(lang) && v.localService) ||
+    voices.find((v) => v.lang?.toLowerCase().startsWith(lang)) ||
+    voices.find((v) => v.default) ||
+    voices[0]
+  );
+}
+
+function stopTts(announce = true) {
+  if (ttsState.timer) clearTimeout(ttsState.timer);
+  ttsState = { index: null, chunks: [], pos: 0, timer: null };
+  try { window.speechSynthesis?.cancel(); } catch { /* no-op */ }
+  $$("[data-listen]").forEach((b) => {
+    b.textContent = "Listen";
+    b.classList.remove("is-speaking");
+  });
+  if (announce) toast("Stopped reading.", "info", 1200);
+}
+
+function speakNext() {
+  if (ttsState.index == null) return;
+  const text = ttsState.chunks[ttsState.pos];
+  if (!text) {
+    const idx = ttsState.index;
+    stopTts(false);
+    const btn = document.querySelector(`[data-listen="${idx}"]`);
+    if (btn) btn.textContent = "Listen";
+    return;
+  }
+  const u = new SpeechSynthesisUtterance(text);
+  const voice = pickVoice();
+  if (voice) u.voice = voice;
+  u.lang = voice?.lang || navigator.language || "en-US";
+  u.rate = 1;
+  u.onend = () => {
+    if (ttsState.index == null) return;
+    ttsState.pos += 1;
+    // Chromium sometimes stalls long queues; restart chunk-by-chunk.
+    ttsState.timer = setTimeout(speakNext, 30);
+  };
+  u.onerror = () => stopTts(false);
+  try { window.speechSynthesis.speak(u); } catch { stopTts(false); }
+}
+
 function listenTo(index) {
   const m = current && current.messages[index];
   if (!m || !("speechSynthesis" in window)) return;
-  if (window.speechSynthesis.speaking) {
-    window.speechSynthesis.cancel();
-    toast("Stopped reading.", "info", 1200);
+  if (window.speechSynthesis.getVoices().length === 0) {
+    // Voices load async on Chromium; retry once after voiceschanged.
+    const once = () => {
+      window.speechSynthesis.removeEventListener("voiceschanged", once);
+      listenTo(index);
+    };
+    window.speechSynthesis.addEventListener("voiceschanged", once);
+    setTimeout(() => window.speechSynthesis.removeEventListener("voiceschanged", once), 1200);
+    toast("Loading voices…", "info", 1200);
     return;
   }
-  const plain = (m.content || "").replace(/[#>*_`\[\]()]/g, " ").replace(/\s+/g, " ").trim().slice(0, 4000);
+  if (ttsState.index === index) {
+    stopTts();
+    return;
+  }
+  stopTts(false);
+  const plain = speechText(m.content || "");
   if (!plain) return;
-  const u = new SpeechSynthesisUtterance(plain);
-  u.rate = 1;
-  window.speechSynthesis.speak(u);
-  toast("Reading aloud… tap Listen again to stop.", "info", 2000);
+  ttsState = { index, chunks: speechChunks(plain), pos: 0, timer: null };
+  $$("[data-listen]").forEach((b) => {
+    const on = Number(b.dataset.listen) === index;
+    b.textContent = on ? "Stop" : "Listen";
+    b.classList.toggle("is-speaking", on);
+  });
+  speakNext();
+  toast("Reading aloud… tap Stop to end.", "info", 1800);
 }
+
+// Stop speech when the page is hidden/unloaded (no orphan audio).
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden && ttsState.index != null) stopTts(false);
+});
+window.addEventListener("pagehide", () => stopTts(false));
 
 function renderContext() {
   const meta = currentModelMeta();
@@ -1614,6 +1769,43 @@ function wire() {
     }
   });
   $("#input").addEventListener("input", autoGrow);
+
+  // Location button: user gesture only, coarse fix, place name cached.
+  const locateBtn = $("#locate");
+  const hereHint = $("#here-hint");
+  function paintHere() {
+    const name = state.here?.name || state.hereName || "";
+    if (locateBtn) locateBtn.classList.toggle("located", !!name);
+    if (hereHint) {
+      hereHint.hidden = !name;
+      hereHint.textContent = name ? `· 📍 ${name}` : "";
+    }
+  }
+  paintHere();
+  if (locateBtn) {
+    if (!("geolocation" in navigator)) locateBtn.hidden = true;
+    else {
+      locateBtn.addEventListener("click", async () => {
+        locateBtn.disabled = true;
+        try {
+          const here = await locateMe({ force: true });
+          paintHere();
+          toast(`Location: ${here.name}. Ask about weather or air quality here.`, "info", 3000);
+        } catch (err) {
+          const denied = err && err.code === 1;
+          toast(
+            denied
+              ? "Location denied — allow it in browser settings, or name a city instead."
+              : "Couldn't get your location (timeout or unavailable). Name a city instead.",
+            "error",
+            4500
+          );
+        } finally {
+          locateBtn.disabled = false;
+        }
+      });
+    }
+  }
 
   // Voice input (Web Speech recognition; Chrome/Android + Safari).
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
