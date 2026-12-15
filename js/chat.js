@@ -361,7 +361,10 @@ export async function streamChat(opts) {
         ? (typeof AbortSignal !== "undefined" && AbortSignal.any ? AbortSignal.any([signal, ctrl.signal]) : ctrl.signal)
         : ctrl.signal;
       try {
-        res = await fetch(gateway.base + "/chat/completions", {
+        const chatUrl = gateway.proxyPost
+          ? gateway.proxyPost + encodeURIComponent(gateway.base + "/chat/completions")
+          : gateway.base + "/chat/completions";
+        res = await fetch(chatUrl, {
           method: "POST",
           headers: { "Content-Type": "application/json", ...(core.gatewayHeaders ? core.gatewayHeaders(gateway, apiKey) : {}) },
           body: JSON.stringify(body),

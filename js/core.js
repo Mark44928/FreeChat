@@ -186,9 +186,26 @@ export const GATEWAYS = {
     },
     label: (m) => String(m.id || ""),
   },
+  nvidia: {
+    id: "nvidia",
+    name: "NVIDIA NIM",
+    // Direct NIM sends zero Access-Control-Allow-* headers (browser-blocked).
+    // Catalog rides cors.dev GET; chat rides AllOrigins raw (body-forwarding).
+    base: "https://integrate.api.nvidia.com/v1",
+    proxyGet: "https://proxy.cors.dev/",
+    proxyPost: "https://api.allorigins.win/raw?url=",
+    modelsPath: "/models",
+    browserOk: true,
+    keyed: true,
+    keylessCatalog: true, // /models lists anonymously (via proxy); chat needs a key
+    keyUrl: "https://build.nvidia.com/settings",
+    note: "Your NVIDIA key · via public proxy (best effort)",
+    isFree: (m) => NIM_FREE_IDS.has(String(m.id || "")),
+    label: (m) => String(m.id || ""),
+  },
 };
 
-export const GATEWAY_ORDER = ["kilo", "horde", "google", "groq", "openrouter", "requesty", "hanzo", "agnes", "meganova"];
+export const GATEWAY_ORDER = ["kilo", "horde", "google", "groq", "openrouter", "requesty", "hanzo", "agnes", "meganova", "nvidia"];
 
 // For Google/Groq/Agnes, free listings come from provider-scoped models.dev
 // index facts attached by app.js. Missing facts fail closed.
@@ -201,6 +218,20 @@ export function freeIndexFilter(m) {
     m._indexActive !== false
   );
 }
+
+// NIM free-endpoint chat ids (Exa-verified against NVIDIA catalog feeds,
+// 2026-12; catalog membership alone does not imply free access).
+export const NIM_FREE_IDS = new Set([
+  "minimaxai/minimax-m3.1-flash",
+  "z-ai/glm-5.3-flash",
+  "nvidia/nemotron-3.5-super-vl-120b-a12b",
+  "nvidia/nemotron-3-ultra-550b-a55b",
+  "nvidia/nemotron-3.5-lightning-30b-a3b",
+  "poolside/laguna-xs-2.1",
+  "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+  "nvidia/nemotron-3.5-bolt-e4b",
+  "stepfun-ai/step-5-preview",
+]);
 
 export function memoryKey(id) {
   return "fc-key-" + id;

@@ -496,7 +496,8 @@ async function loadModels({ force = false } = {}) {
       perGate[gw.id] = mapCatalogRows(gw, cachedGate.rows);
     }
     try {
-      const res = await fetchWithTimeout(gw.base + gw.modelsPath, {
+      const catalogUrl = gw.proxyGet ? gw.proxyGet + gw.base + gw.modelsPath : gw.base + gw.modelsPath;
+      const res = await fetchWithTimeout(catalogUrl, {
         headers: core.gatewayHeaders(gw, state.keys[gw.id]),
       });
       if (!res.ok) throw new Error("HTTP " + res.status);
