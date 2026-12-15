@@ -1,7 +1,7 @@
 // FreeChat service worker.
 // Code (JS/CSS/HTML) is network-first so deployments take effect immediately;
 // the cache is the offline fallback. Media/icons stay cache-first.
-const VERSION = "freechat-v10";
+const VERSION = "freechat-v11";
 const MODELS_DEV_CACHE = "freechat-modelsdev-v1";
 const SHELL = [
   "./",
@@ -19,10 +19,18 @@ const SHELL = [
 
 self.addEventListener("install", (e) => {
   e.waitUntil(
-    caches
-      .open(VERSION)
-      .then((c) => c.addAll(SHELL))
-      .then(() => self.skipWaiting())
+    (async () => {
+      const cache = await caches.open(VERSION);
+      // no-store bypass: a poisoned HTTP cache must not refill the shell
+      // with a stale (possibly crashing) module during install.
+      await Promise.all(
+        SHELL.map(async (url) => {
+          const res = await fetch(url, { cache: "no-store" });
+          if (res && res.ok) await cache.put(url, res);
+        })
+      );
+      await self.skipWaiting();
+    })()
   );
 });
 
