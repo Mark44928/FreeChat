@@ -1,7 +1,8 @@
 // FreeChat service worker.
 // Code (JS/CSS/HTML) is network-first so deployments take effect immediately;
 // the cache is the offline fallback. Media/icons stay cache-first.
-const VERSION = "freechat-v7";
+const VERSION = "freechat-v8";
+const MODELS_DEV_CACHE = "freechat-modelsdev-v1";
 const SHELL = [
   "./",
   "./index.html",
@@ -29,7 +30,13 @@ self.addEventListener("activate", (e) => {
   e.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k))))
+      .then((keys) =>
+        Promise.all(
+          keys
+            .filter((k) => k !== VERSION && k !== MODELS_DEV_CACHE)
+            .map((k) => caches.delete(k))
+        )
+      )
       .then(() => self.clients.claim())
   );
 });
@@ -39,8 +46,31 @@ self.addEventListener("fetch", (e) => {
   if (req.method !== "GET") return;
   const url = new URL(req.url);
 
-  // Never cache model/gateway/tool traffic. Same-origin only gets the
-  // offline shell; every other host (gateways, CDNs) passes through.
+  // models.dev catalog (cross-origin, ~7 MB): serve cached copy first,
+  // refresh in background. App also caches a slim index; this avoids
+  // refetching the full payload on every cold load.
+  if (url.hostname === "models.dev" && url.pathname.includes("api.json")) {
+    e.respondWith(
+      (async () => {
+        const cache = await caches.open(MODELS_DEV_CACHE);
+        const hit = await cache.match(req);
+        const network = fetch(req)
+          .then((res) => {
+            if (res && res.ok) cache.put(req, res.clone()).catch(() => {});
+            return res;
+          })
+          .catch(() => null);
+        if (hit) return hit; // stale-while-revalidate: refresh already queued
+        const res = await network;
+        if (res) return res;
+        throw new Error("models.dev offline and not cached");
+      })()
+    );
+    return;
+  }
+
+  // Never cache gateway/tool traffic. Same-origin only gets the offline
+  // shell; every other host (gateways, CDNs) passes through.
   if (url.origin !== location.origin) {
     return;
   }
