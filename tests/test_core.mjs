@@ -278,6 +278,10 @@ check("keyed gate stored per provider", appSrc.includes("memoryKey") && appSrc.i
 check("kc to fc storage migration present", appSrc.includes("migrateStorage") && appSrc.includes("kc-chats"));
 check("key prompt before send", appSrc.includes("promptForKey") && appSrc.includes("needsKey"));
 check("apiKey threaded to streamChat", appSrc.includes("apiKey: state.keys"));
+check("sticky scroll with jump-to-latest", appSrc.includes("scrollPinned") && appSrc.includes("jump-latest") && appSrc.includes("paintJump") && readFileSync(join(ROOT, "css/styles.css"), "utf8").includes(".jump-latest"));
+check("copy button shows check feedback", appSrc.includes("Copied ✓") && appSrc.includes("is-copied"));
+check("keyboard: Esc stops, Shift+Esc focuses, Mod+O new chat", appSrc.includes('e.shiftKey') && appSrc.includes("state.abort.abort()") && appSrc.includes('"o"') && appSrc.includes("startChat(false)"));
+check("screen-reader completion announcement, no per-token chatter", appSrc.includes("sr-status") && appSrc.includes("aria-busy") && appSrc.includes("Reply complete."));
 check("tts chunked playback with stop state", appSrc.includes("speechChunks") && appSrc.includes("is-speaking") && appSrc.includes("voiceschanged") && appSrc.includes("speechText"));
 check("location is gesture-only, coarse, name-only cache", appSrc.includes("getCurrentPosition") && appSrc.includes("enableHighAccuracy: false") && appSrc.includes("fc-here") && !appSrc.includes("localStorage.setItem(LS.here, JSON.stringify(state.here))"));
 check("message buttons target true index, stagger wraps separately", appSrc.includes("messageHtml(m, i)") && appSrc.includes("data-msg=\"${idx}\"") && appSrc.includes("data-edit-msg=\"${idx}\"") && appSrc.includes("const i = idx % 6") && !appSrc.includes("messageHtml(m, i % 6)"));

@@ -622,7 +622,8 @@ function renderChat() {
   wireMessageExtras();
   syncTempUI();
   syncCustomBox();
-  scrollToBottom();
+  scrollPinned = true;
+  scrollToBottom({ force: true });
   renderContext();
 }
 
@@ -663,8 +664,15 @@ function wireMessageExtras() {
   $$("[data-copy-msg]").forEach((b) =>
     b.addEventListener("click", async () => {
       const m = current.messages[Number(b.dataset.copyMsg)];
+      const prev = b.textContent;
       try {
         await navigator.clipboard.writeText(m.content || "");
+        b.textContent = "Copied ✓";
+        b.classList.add("is-copied");
+        setTimeout(() => {
+          b.textContent = prev;
+          b.classList.remove("is-copied");
+        }, 1500);
         toast("Copied", "ok", 1400);
       } catch {
         toast("Clipboard blocked by the browser.", "error");
@@ -983,7 +991,22 @@ async function send(text) {
 
   const assistant = { role: "assistant", content: "", reasoning: "", reasoningMs: 0, ts: Date.now() };
   current.messages.push(assistant);
+  scrollPinned = true;
   renderChat();
+  // Screen-reader contract: busy while streaming, one completion
+  // announcement at the end (never per-token). Focus stays in composer.
+  const sr = $("#sr-status");
+  if (sr) sr.textContent = "";
+  const liveWrap = $("#messages").lastElementChild;
+  if (liveWrap) liveWrap.setAttribute("aria-busy", "true");
+  const announceDone = (text) => {
+    if (liveWrap) liveWrap.removeAttribute("aria-busy");
+    if (sr) {
+      sr.textContent = "";
+      // Defer so the live region registers the change.
+      setTimeout(() => { if (sr) sr.textContent = text; }, 60);
+    }
+  };
   // Live thinking block: open while reasoning streams, collapses on answer.
   // One live block per assistant turn, guaranteed: drop any leftover
   // live block first (a previous render may have detached its node).
@@ -1069,6 +1092,8 @@ async function send(text) {
     thinkEl.remove();
     saveChats();
     renderChat();
+    announceDone("Reply complete.");
+    $("#input")?.focus({ preventScroll: true });
   } catch (err) {
     bubble?.classList.remove("is-streaming");
     liveStatus?.remove();
@@ -1083,6 +1108,8 @@ async function send(text) {
         current.messages.pop();
         renderChat();
       }
+      announceDone("Reply stopped.");
+      $("#input")?.focus({ preventScroll: true });
       toast("Stopped.", "info", 1600);
     } else {
       const msg =
@@ -1096,6 +1123,7 @@ async function send(text) {
         current.messages.pop();
         renderChat();
       }
+      announceDone("Reply failed. " + msg);
       showError(msg, err.kind);
     }
   } finally {
@@ -1640,9 +1668,61 @@ function thinkBlockHtml(reasoning, ms, open) {
   </details>`;
 }
 
-function scrollToBottom() {
+// Sticky scroll: follow the stream only while the reader is at the
+// bottom; once they scroll up, keep their place and show a
+// Jump-to-latest pill. Sending your own message re-pins instantly.
+let scrollPinned = true;
+let jumpBtn = null;
+
+function paintJump() {
+  if (!jumpBtn) return;
   const area = $("#chat-scroll");
+  const away = !scrollPinned && area.scrollHeight - area.scrollTop - area.clientHeight > 64;
+  jumpBtn.hidden = !away;
+}
+
+function ensureJumpBtn() {
+  if (jumpBtn || !$("#chat-scroll")) return;
+  jumpBtn = document.createElement("button");
+  jumpBtn.type = "button";
+  jumpBtn.className = "jump-latest";
+  jumpBtn.textContent = "↓ Jump to latest";
+  jumpBtn.setAttribute("aria-label", "Jump to latest message");
+  jumpBtn.hidden = true;
+  jumpBtn.addEventListener("click", () => {
+    scrollPinned = true;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    $("#chat-scroll").scrollTo({
+      top: $("#chat-scroll").scrollHeight,
+      behavior: reduced ? "auto" : "smooth",
+    });
+    paintJump();
+  });
+  // Anchor in .main (position: relative) so it floats above the scrollport
+  // without scrolling away with the content.
+  (document.querySelector(".main") || document.querySelector(".app"))?.appendChild(jumpBtn);
+  $("#chat-scroll").addEventListener(
+    "scroll",
+    () => {
+      const area = $("#chat-scroll");
+      const gap = area.scrollHeight - area.scrollTop - area.clientHeight;
+      scrollPinned = gap < 80;
+      paintJump();
+    },
+    { passive: true }
+  );
+}
+
+function scrollToBottom({ force = false } = {}) {
+  const area = $("#chat-scroll");
+  ensureJumpBtn();
+  if (force) scrollPinned = true;
+  if (!scrollPinned) {
+    paintJump();
+    return;
+  }
   area.scrollTop = area.scrollHeight;
+  paintJump();
 }
 function autoGrow() {
   const ta = $("#input");
@@ -1900,15 +1980,32 @@ function wire() {
     if (!e.target.closest(".chat-wrap")) closeChatMenus();
   });
   document.addEventListener("keydown", (e) => {
+    const mod = e.ctrlKey || e.metaKey;
+    // Focus composer (everywhere standard): Shift+Esc.
+    if (e.key === "Escape" && e.shiftKey) {
+      e.preventDefault();
+      $("#input")?.focus();
+      return;
+    }
     if (e.key === "Escape") {
+      // Priority: stop a live stream first, then close chrome.
+      if (state.streaming && state.abort) {
+        state.abort.abort();
+        return;
+      }
       closeChatMenus();
       closeModelSheet();
       closeSettingsSheet();
       if (window.matchMedia("(max-width: 839px)").matches) setSidebar(false);
+      return;
     }
-    if ((e.ctrlKey || e.metaKey) && e.key === "k") {
+    if (mod && e.key.toLowerCase() === "k") {
       e.preventDefault();
       openModelSheet();
+    }
+    if (mod && e.key.toLowerCase() === "o") {
+      e.preventDefault();
+      startChat(false);
     }
   });
   window.addEventListener("resize", () => {

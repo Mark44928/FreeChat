@@ -64,7 +64,7 @@
       <button class="mini" id="temp-exit">Exit ×</button>
     </div>
     <div id="ctx-warn" class="ctx-warn" hidden></div>
-    <div class="chat-scroll" id="chat-scroll">
+    <div class="chat-scroll" id="chat-scroll" role="log" aria-label="Conversation" aria-live="polite" aria-relevant="additions">
       <section class="welcome" id="welcome">
         <p class="kicker">Free · No login · Keyless models + your free keys</p>
         <h1>Ask anything. <em>No login.</em></h1>
@@ -186,6 +186,7 @@
   </div>
 </div>
 
+<div class="sr-status" id="sr-status" role="status" aria-live="polite"></div>
 <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
 
 <script src="https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.12.0/build/highlight.min.js" defer></script>
