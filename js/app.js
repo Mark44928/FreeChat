@@ -854,6 +854,7 @@ function openPreview(a) {
   title.textContent = a.name || "Preview";
   body.innerHTML = "";
   toggle.hidden = true;
+  openSheet(sheet, document.activeElement);
 
   if (a.kind === "image") {
     const src = a.dataUrl || a.thumbDataUrl || "";
@@ -890,11 +891,12 @@ function openPreview(a) {
         paintPreviewBody();
       };
     }
-    paintPreviewBody();
+    // Defer one frame: sheet just flipped display:none -> flex; painting
+    // the iframe synchronously can leave it blank in some engines.
+    requestAnimationFrame(() => paintPreviewBody());
   } else {
     body.innerHTML = `<p class="preview-note">${escapeHtml(a.name || "File")} can be sent to the model but has no inline preview.</p>`;
   }
-  openSheet(sheet, document.activeElement);
   $("#preview-close")?.focus();
 }
 
@@ -924,8 +926,8 @@ function paintPreviewBody() {
     frame.title = a.name || "HTML preview";
     frame.setAttribute("sandbox", "allow-scripts allow-forms allow-modals");
     frame.setAttribute("referrerpolicy", "no-referrer");
-    frame.srcdoc = String(a.text || "");
     body.appendChild(frame);
+    frame.srcdoc = String(a.text || "");
     const note = document.createElement("p");
     note.className = "preview-note";
     note.textContent = "Sandboxed preview — scripts run isolated; nothing leaves this frame.";
@@ -2079,8 +2081,10 @@ function closeSheet(sheet) {
   sheet.classList.remove("open");
   sheet.setAttribute("aria-hidden", "true");
   sheet.onkeydown = null;
-  document.querySelector(".app")?.removeAttribute("inert");
-  document.body.style.overflow = "";
+  if (!document.querySelector(".sheet.open")) {
+    document.querySelector(".app")?.removeAttribute("inert");
+    document.body.style.overflow = "";
+  }
   if (lastOpener && typeof lastOpener.focus === "function") {
     try { lastOpener.focus({ preventScroll: true }); } catch { /* detached */ }
   }
