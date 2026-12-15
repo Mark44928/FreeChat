@@ -185,9 +185,31 @@ export const GATEWAYS = {
     },
     label: (m) => String(m.id || ""),
   },
+  meganova: {
+    id: "meganova",
+    name: "MegaNova",
+    base: "https://api.meganova.ai/v1",
+    modelsPath: "/models",
+    browserOk: true,
+    keyed: true,
+    keylessCatalog: true, // /models lists anonymously; chat still needs a key
+    keyUrl: "https://console.meganova.ai/",
+    note: "Free models list keyless · your key sends",
+    // Free rows carry the "free" tag AND zero prices across all legs
+    // (docs: Tier-1 daily quota). Text output only — embedding/rerank
+    // rows are free-tagged too but are not chat models.
+    isFree: (m) => {
+      if (!(m.tags || []).includes("free")) return false;
+      const outs = (m.architecture && m.architecture.output_modalities) || [];
+      if (outs.length && !outs.includes("text")) return false;
+      const p = m.pricing || {};
+      return Number(p.prompt) === 0 && Number(p.completion) === 0;
+    },
+    label: (m) => String(m.id || ""),
+  },
 };
 
-export const GATEWAY_ORDER = ["kilo", "horde", "google", "groq", "openrouter", "requesty", "hanzo", "agnes", "routeway"];
+export const GATEWAY_ORDER = ["kilo", "horde", "google", "groq", "openrouter", "requesty", "hanzo", "agnes", "routeway", "meganova"];
 
 // For Google/Groq/Agnes, free listings come from provider-scoped models.dev
 // index facts attached by app.js. Missing facts fail closed.
