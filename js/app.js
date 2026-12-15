@@ -197,10 +197,10 @@ function rollSuggestions(forChat) {
 }
 
 // ---------- persistence ----------
-// Persistence copy: image payloads and long text bodies are the quota
-// killers (a 3 MB photo's base64 alone can exceed localStorage). Strip
-// dataUrls on save (thumbnails still show via display copies in memory),
-// and truncate stored text. The in-memory chat stays complete.
+// Persistence copy: full image payloads are the quota killers, so only
+// the thumbnail is stored and it must round-trip under BOTH fields:
+// render reads thumbDataUrl first, and the next save must find it there
+// (writing it only into dataUrl wiped images on the second reload).
 function storableChats() {
   // Secret chats are never written to storage (session-only). Filtering here
   // means EVERY save path (quota fallback included) respects that.
@@ -215,7 +215,12 @@ function storableChats() {
         ...m,
         attachments: m.attachments.map((a) =>
           a.kind === "image"
-            ? { name: a.name, kind: "image", dataUrl: a.thumbDataUrl || "" }
+            ? {
+                name: a.name,
+                kind: "image",
+                dataUrl: a.thumbDataUrl || a.dataUrl || "",
+                thumbDataUrl: a.thumbDataUrl || a.dataUrl || "",
+              }
             : { name: a.name, kind: "text", text: (a.text || "").slice(0, 8000) }
         ),
       };
@@ -656,11 +661,17 @@ function messageHtml(m, idx) {
   }
   if (m.role === "user") {
     const atts = (m.attachments || [])
-      .map((a) =>
-        a.kind === "image"
-          ? `<img class="att-img" src="${escapeAttr(a.thumbDataUrl || a.dataUrl || "")}" alt="${escapeAttr(a.name || "image")}">`
-          : `<span class="att-file"><span class="ficon">txt</span>${escapeHtml(a.name || "file")}</span>`
-      )
+      .map((a) => {
+        if (a.kind === "image") {
+          const src = a.thumbDataUrl || a.dataUrl || "";
+          // No payload (legacy wiped rows): show a labeled placeholder
+          // instead of a broken-image icon with an empty src.
+          return src
+            ? `<img class="att-img" src="${escapeAttr(src)}" alt="${escapeAttr(a.name || "image")}">`
+            : `<span class="att-file att-missing"><span class="ficon">img</span>${escapeHtml(a.name || "image")} (not saved)</span>`;
+        }
+        return `<span class="att-file"><span class="ficon">txt</span>${escapeHtml(a.name || "file")}</span>`;
+      })
       .join("");
     const body = m.content ? `<div class="u-text">${escapeHtml(m.content)}</div>` : "";
     const when = m.ts ? `<time class="msg-time" datetime="${new Date(m.ts).toISOString()}">${formatTime(m.ts)}</time>` : "";

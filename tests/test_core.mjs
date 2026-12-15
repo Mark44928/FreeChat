@@ -216,6 +216,10 @@ const thumbMsgs = buildMessages(
 );
 check("thumb-only attachments expanded to wire parts",
   Array.isArray(thumbMsgs[0].content) && thumbMsgs[0].content.some((p) => p.type === "image_url"));
+check("image thumbnail round-trips on save (no second-reload wipe)",
+  appSrc.includes("thumbDataUrl: a.thumbDataUrl || a.dataUrl") && appSrc.includes("dataUrl: a.thumbDataUrl || a.dataUrl"));
+check("wiped legacy images render placeholder, not broken img",
+  appSrc.includes("att-missing") && appSrc.includes("(not saved)"));
 
 check("extract delta.reasoning", extractReasoning({ reasoning: "abc" }) === "abc");
 check("extract reasoning_content", extractReasoning({ reasoning_content: "xyz" }) === "xyz");
