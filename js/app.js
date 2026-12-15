@@ -1102,7 +1102,11 @@ async function send(text) {
       onReasoning: (chunk) => {
         assistant.reasoning += chunk;
         if (!assistant.reasoningMs) assistant.reasoningMs = Date.now() - thinkT0;
+        // Follow the live stream inside the box unless the user scrolled up.
+        const stick =
+          thinkBody.scrollHeight - thinkBody.scrollTop - thinkBody.clientHeight < 40;
         thinkBody.innerHTML = renderMarkdown(assistant.reasoning);
+        if (stick) thinkBody.scrollTop = thinkBody.scrollHeight;
         thinkEl.open = true;
         thinkLabel.textContent = `Thinking… ${Math.max(1, Math.round((Date.now() - thinkT0) / 1000))}s`;
         if (liveStatus) liveStatus.textContent = "";
