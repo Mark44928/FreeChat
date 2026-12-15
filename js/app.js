@@ -759,16 +759,72 @@ function renderChat() {
   renderContext();
 }
 
+// Sources + citations (Perplexity pattern): web_search/tool results carry
+// numbered sources; answers cite [n] inline (linkified below) and a
+// Sources row lists them under the bubble. Follow-ups parse "Follow-ups:" lines.
+function sourcesForMessage(idx) {
+  if (!current) return [];
+  const out = [];
+  for (let i = idx - 1; i >= 0; i--) {
+    const m = current.messages[i];
+    if (m.role === "user") break;
+    if (m.role === "tool") {
+      try {
+        const d = JSON.parse(m.content || "{}");
+        if (Array.isArray(d.results) && d.results.length) out.unshift(...d.results);
+      } catch { /* ignore */ }
+    }
+  }
+  return out;
+}
+
+function linkifyCitations(html, sources) {
+  if (!sources.length) return html;
+  return String(html || "").replace(/\[(\d+)\]/g, (match, nStr) => {
+    const src = sources[Number(nStr) - 1];
+    if (!src || !src.url) return match;
+    const label = escapeHtml(src.title || src.url);
+    return `<a class="cite" href="${escapeAttr(src.url)}" target="_blank" rel="noopener noreferrer" title="${escapeAttr(src.title || src.url)}" aria-label="Source ${escapeHtml(nStr)}: ${label}">[${escapeHtml(nStr)}]</a>`;
+  });
+}
+
+function sourcesRowHtml(sources) {
+  if (!sources.length) return "";
+  const domainOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
+  const items = sources.slice(0, 8).map((src, i) => {
+    const n = src.n || i + 1;
+    const dom = domainOf(src.url || "");
+    const fav = dom ? `https://www.google.com/s2/favicons?domain=${encodeURIComponent(dom)}&sz=16` : "";
+    return `<a class="src-card" href="${escapeAttr(src.url || "#")}" target="_blank" rel="noopener noreferrer" title="${escapeAttr(src.title || src.url || "")}"><span class="src-n">${n}</span>${fav ? `<img class="src-fav" src="${escapeAttr(fav)}" alt="" loading="lazy">` : ""}<span class="src-t">${escapeHtml(src.title || dom || src.url || "Source")}</span><span class="src-d">${escapeHtml(dom)}</span></a>`;
+  }).join("");
+  return `<div class="sources-row" aria-label="Sources"><span class="sources-label">Sources</span>${items}</div>`;
+}
+
+function followUpsFrom(text) {
+  const m = String(text || "").match(/Follow-ups?:\s*\n([\s\S]*)$/i);
+  if (!m) return { body: text || "", followUps: [] };
+  const items = m[1].split("\n").map((l) => l.replace(/^\s*(?:[-*\d.)]+)\s*/, "").trim()).filter(Boolean).slice(0, 3);
+  return { body: String(text).slice(0, m.index).trimEnd(), followUps: items };
+}
+
+function toolSummaryHtml(m) {
+  let d = null;
+  try { d = JSON.parse(m.content || "{}"); } catch { /* keep raw */ }
+  if (d && Array.isArray(d.results) && d.results.length) {
+    const src = d.source || "web";
+    return `<details class="tool-block"><summary>🔎 Searched web · ${d.results.length} sources (${escapeHtml(String(src))})</summary><pre>${escapeHtml(m.content)}</pre></details>`;
+  }
+  const head = (d && (d.place || d.query || d.from)) ? String(d.place || d.query || (d.from + "→" + (d.to || ""))) : "";
+  const label = head ? `Tool result · ${head}` : "Tool result";
+  return `<details class="tool-block"><summary>${escapeHtml(label)}</summary><pre>${escapeHtml(m.content)}</pre></details>`;
+}
+
 function messageHtml(m, idx) {
   // idx is the true message index (Edit/Copy/Regen target it). The stagger
   // delay uses it mod 6 inline so indices never wrap back to old messages.
   const i = idx % 6;
   if (m.role === "tool") {
-    let pretty = m.content;
-    try {
-      pretty = JSON.stringify(JSON.parse(m.content), null, 2);
-    } catch {}
-    return `<div class="msg msg-tool" style="--i:${i}"><div class="tool-head">tool result</div><pre>${escapeHtml(pretty)}</pre></div>`;
+    return `<div class="msg msg-tool" style="--i:${i}">${toolSummaryHtml(m)}</div>`;
   }
   if (m.role === "user") {
     const atts = (m.attachments || [])
@@ -815,7 +871,13 @@ function messageHtml(m, idx) {
     : m.interrupted
       ? `<span class="turn-flag turn-flag-err">Interrupted</span>`
       : "";
-  return `<div class="msg msg-assistant" style="--i:${i}">${thinkBlockHtml(m.reasoning, m.reasoningMs, false)}<div class="bubble md">${renderMarkdown(m.content)}</div>
+  const sources = sourcesForMessage(idx);
+  const { body: cleanBody, followUps } = followUpsFrom(m.content || "");
+  const isLast = idx === current.messages.length - 1;
+  const followHtml = isLast && followUps.length
+    ? `<div class="follow-ups">${followUps.map((f) => `<button type="button" class="follow-chip" data-follow="${escapeAttr(f)}">${escapeHtml(f)}</button>`).join("")}</div>`
+    : "";
+  return `<div class="msg msg-assistant" style="--i:${i}">${thinkBlockHtml(m.reasoning, m.reasoningMs, false)}<div class="bubble md">${linkifyCitations(renderMarkdown(cleanBody), sources)}</div>${sourcesRowHtml(sources)}${followHtml}
     <div class="msg-tools">
       ${flag}
       <button class="mini" data-copy-msg="${idx}">Copy</button>
@@ -1000,6 +1062,16 @@ function closePreview() {
 }
 
 function wireMessageExtras() {
+  $$("[data-follow]").forEach((b) =>
+    b.addEventListener("click", () => {
+      const inp = $("#input");
+      if (!inp) return;
+      inp.value = b.dataset.follow || "";
+      inp.dispatchEvent(new Event("input", { bubbles: true }));
+      autoGrow();
+      inp.focus();
+    })
+  );
   $$("[data-preview]").forEach((el) =>
     el.addEventListener("click", (e) => {
       e.stopPropagation();

@@ -912,7 +912,11 @@ export async function webSearchTool(query, maxResults = 5) {
     try {
       const hits = await source();
       if (hits && hits.length) {
-        return { query, source: source.name === "exaSearch" ? "exa" : "tavily", results: hits.slice(0, n + 2) };
+        return {
+          query,
+          source: source.name === "exaSearch" ? "exa" : "tavily",
+          results: hits.slice(0, n + 2).map((r, i) => ({ n: i + 1, ...r })),
+        };
       }
     } catch {
       /* try the next source */
@@ -935,7 +939,8 @@ export async function webSearchTool(query, maxResults = 5) {
   if (!results.length) {
     return { error: `No results for "${query}". Try different keywords.` };
   }
-  return { query, source: "wikipedia+ddg", results: results.slice(0, n + 2) };
+  const sliced = results.slice(0, n + 2);
+  return { query, source: "wikipedia+ddg", results: sliced.map((r, i) => ({ n: i + 1, ...r })) };
 }
 
 export const TOOLS = [WEATHER_TOOL, WEB_SEARCH_TOOL, FETCH_TOOL, AIR_TOOL, CURRENCY_TOOL, TIME_TOOL];
@@ -1003,7 +1008,8 @@ export const SYSTEM_PROMPT = [
   "You are FreeChat, a friendly, precise assistant. Use Markdown when it helps (code fences with language tags, tables, lists).",
   "Tools: when a request needs current or external data, MUST issue it as a structured function/tool call through the API tools channel (native tool_calls), never as text markup in your reply. Do not write XML/DSML/JSON tool-call blocks in the message content, and do not narrate a call you are not making — either call the tool properly or answer in plain text.",
   "Available functions: get_weather(city) for weather anywhere; web_search(query) for current news/facts (call it whenever the user asks about today/latest/news, instead of promising to search); fetch_url(url) to read a specific page in full; get_air_quality(city) for pollution/AQI; convert_currency(from, to, amount) for money conversion (never estimate FX rates); get_time(zone or city) for the current time in a place. Never invent URLs, temperatures, exchange rates, times, or search results those tools would provide.",
-  "After a tool returns, answer from the tool result and say briefly where it came from. Never invent weather or search results, and never claim you searched or fetched something you did not actually call a tool for.",
+  "End answers to research/news questions with a \"Follow-ups:\" section listing up to 3 short next questions, one per line\u2014say \"Follow-ups:\" then the lines, nothing after. Skip it for creative or casual chat.",
+  "After a tool returns, answer from the tool result and say briefly where it came from. For web_search results (numbered [1], [2], …), cite the matching number inline after each claim you use, e.g. [1][3]; never invent citation numbers. Never invent weather or search results, and never claim you searched or fetched something you did not actually call a tool for.",
   "If a request needs data you cannot access, say so plainly instead of guessing.",
 ].join(" ");
 

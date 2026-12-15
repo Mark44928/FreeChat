@@ -636,6 +636,24 @@ html.temp-mode .composer { border-style: dashed; }
 .mini:active { transform: scale(0.95); }
 .mini.is-speaking { color: var(--accent-ink); background: var(--accent); border-color: var(--accent); font-weight: 600; }
 .mini.is-copied { color: var(--ok); border-color: var(--ok); font-weight: 600; }
+.sources-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 2px; max-width: 72ch; }
+.sources-label { font-family: var(--font-mono); font-size: 10px; text-transform: uppercase; letter-spacing: 0.12em; color: var(--muted); margin-right: 2px; }
+.src-card { display: inline-flex; align-items: center; gap: 6px; max-width: 280px; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 4px 11px 4px 7px; font-size: 12px; color: var(--ink-soft); text-decoration: none; }
+.src-card:hover { border-color: var(--line-strong); color: var(--ink); }
+.src-n { font-family: var(--font-mono); font-size: 10px; font-weight: 700; color: var(--accent); }
+.src-fav { width: 14px; height: 14px; border-radius: 3px; flex: 0 0 auto; }
+.src-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 550; }
+.src-d { color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+a.cite { color: var(--accent); font-weight: 700; text-decoration: none; font-size: 0.92em; }
+a.cite:hover { text-decoration: underline; }
+.tool-block summary { cursor: pointer; font-size: 12.5px; font-weight: 600; color: var(--ink-soft); padding: 2px 0; }
+.tool-block summary:hover { color: var(--ink); }
+.tool-block pre { margin: 8px 0 0; font-size: 11.5px; max-height: 260px; overflow: auto; }
+.follow-ups { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; max-width: 72ch; }
+.follow-chip { background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 6px 13px; font-size: 12.5px; color: var(--ink-soft); cursor: pointer; max-width: 100%; overflow-wrap: anywhere; text-align: left; }
+.follow-chip:hover { border-color: var(--accent); color: var(--accent); }
+.follow-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
 .msg-tool {
   background: var(--surface); border: 1px dashed var(--line-strong); border-radius: 8px;
   padding: 11px 13px; flex-direction: column; gap: 4px;

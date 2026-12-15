@@ -297,6 +297,10 @@ check("keyed gate stored per provider", appSrc.includes("memoryKey") && appSrc.i
 check("kc to fc storage migration present", appSrc.includes("migrateStorage") && appSrc.includes("kc-chats"));
 check("key prompt before send", appSrc.includes("promptForKey") && appSrc.includes("needsKey"));
 check("apiKey threaded to streamChat", appSrc.includes("apiKey: state.keys"));
+check("web search results are numbered for citations", appSrc.includes("sourcesForMessage") && readFileSync(join(ROOT, "js/core.js"), "utf8").includes("results: hits.slice(0, n + 2).map") && readFileSync(join(ROOT, "js/core.js"), "utf8").includes("cite the matching number"));
+check("citations linkified and sources row rendered", appSrc.includes("linkifyCitations") && appSrc.includes("sourcesRowHtml") && appSrc.includes("src-card"));
+check("follow-up chips fill composer without sending", appSrc.includes("data-follow") && appSrc.includes("followUpsFrom") && appSrc.includes("inp.value = b.dataset.follow"));
+check("tool results collapsed with summary", appSrc.includes("toolSummaryHtml") && appSrc.includes("tool-block"));
 check("preview opens sheet before painting iframe", appSrc.includes("requestAnimationFrame(() => paintPreviewBody())") && appSrc.indexOf("body.appendChild(frame);") < appSrc.indexOf("frame.srcdoc"));
 check("flat theme strips blur and shadows", cssText.includes('[data-theme="flat"]') && cssText.includes("backdrop-filter: none !important") && cssText.includes("box-shadow: none !important") && appSrc.includes('"flat"'));
 check("glass scoped to chrome only", !cssText.includes(".msg-tool {\n  background: color-mix") && !/icon-btn \{[^}]*backdrop-filter/.test(cssText));
