@@ -149,6 +149,15 @@
   --accent: #61afef; --accent-ink: #282c34; --accent-tint: #2d323c; --user-card: #2d323c;
   --shadow-ring: 0 0 0 1px rgba(255,255,255,0.08);
 }
+/* OLED — true black for AMOLED power saving, cyan accent */
+[data-theme="oled"] {
+  --paper: #000000; --paper-2: #000000; --surface: #0a0a0a; --surface-2: #141414;
+  --line: #1f1f1f; --line-strong: #2e2e2e; --ink: #ffffff; --ink-soft: #d4d4d4; --muted: #8a8a8a;
+  --accent: #22d3ee; --accent-ink: #000000; --accent-tint: #0a0a0a; --user-card: #111111;
+  --glass-bg: rgba(10, 10, 10, 0.82);
+  --shadow-ring: 0 0 0 1px rgba(255,255,255,0.12);
+}
+[data-theme="oled"] .hljs-built_in, [data-theme="oled"] .hljs-type { color: #67e8f9; }
 
 * { box-sizing: border-box; }
 html, body { height: 100%; }

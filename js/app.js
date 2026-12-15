@@ -127,6 +127,31 @@ const SUGGESTION_POOL = [
   { label: "Solve: 15% tip on $84?", prompt: "What's a 15% tip on an $84 bill, and the total? Show the math.", cat: "math" },
   { label: "Percent change helper", prompt: "I'll give you two numbers next. Calculate the percent change between them.", cat: "math" },
   { label: "Quick mental math trick", prompt: "Teach me a fast mental trick to multiply any two-digit number by 11.", cat: "math" },
+  // health & habits
+  { label: "Stretch routine for desk workers", prompt: "Give me a 5-minute stretch routine for someone who sits at a desk all day.", cat: "health" },
+  { label: "Sleep tips that actually work", prompt: "Give me 5 evidence-based tips to fall asleep faster. No supplements or gadgets.", cat: "health" },
+  { label: "Parkinson's law of productivity", prompt: "Explain Parkinson's law and how it secretly eats my workday, with one fix.", cat: "health" },
+  // humor & social
+  { label: "One clean joke", prompt: "Tell me one clean, clever joke (not a pun).", cat: "humor" },
+  { label: "Roast my to-do list style", prompt: "I'll paste three to-do items next. Roast my procrastination style, gently.", cat: "humor" },
+  { label: "Birthday message for my mom", prompt: "Write a warm 3-sentence birthday message for my mom. Not cheesy.", cat: "social" },
+  { label: "Apology text (short)", prompt: "I'll tell you what happened next. Draft a short, sincere apology text under 40 words.", cat: "social" },
+  // travel & local
+  { label: "2 days in Cebu: must-sees", prompt: "I'm visiting Cebu for 2 days. List the must-sees and one hidden gem.", cat: "travel" },
+  { label: "Packing list: beach weekend", prompt: "Make a packing checklist for a 2-day beach weekend. Just the essentials.", cat: "travel" },
+  { label: "Cheapest sari-sari staples", prompt: "List 10 sari-sari store staples that are cheapest in bulk, roughly sized.", cat: "travel" },
+  // learning by doing
+  { label: "Quiz me: world capitals", prompt: "Quiz me on world capitals. Ask one, wait for my answer, then the next.", cat: "learn" },
+  { label: "Teach Spanish greetings", prompt: "Teach me 8 everyday Spanish greetings with pronunciation hints.", cat: "learn" },
+  { label: "Explain like a pirate", prompt: "Explain how GPS works, but like a pirate captain telling his crew.", cat: "learn" },
+  // decisions & advice
+  { label: "Pros/cons: work from home?", prompt: "Give me the honest pros and cons of working from home for an introvert.", cat: "advice" },
+  { label: "Should I learn Rust or Go?", prompt: "Compare learning Rust vs Go in 2026 for a backend dev. Recommend one with reasons.", cat: "advice" },
+  { label: "Gift under ₱500?", prompt: "Suggest 5 practical gifts under ₱500 for a coworker. No mugs or socks.", cat: "advice" },
+  // quick facts (search-backed)
+  { label: "Latest iPhone news?", prompt: "What's the latest news on the newest iPhone? Search the web.", cat: "news" },
+  { label: "Weather in Baguio tomorrow?", prompt: "What's the weather forecast for Baguio tomorrow? Use the tool.", cat: "weather" },
+  { label: "EUR to PHP today?", prompt: "How much is 1 EUR in PHP right now? Use the tool.", cat: "money" },
 ];
 
 let suggestChatId = null; // chat the current set was rolled for
@@ -1370,7 +1395,7 @@ function promptForKey(gw) {
 const THEMES = [
   "default", "midnight", "solar", "nord", "dracula", "gruvbox", "mono", "light",
   "catppuccin-mocha", "catppuccin-latte", "rose-pine", "rose-pine-dawn",
-  "tokyo-night", "ayu-dark", "ayu-light", "night-owl", "palenight", "one-dark",
+  "tokyo-night", "ayu-dark", "ayu-light", "night-owl", "palenight", "one-dark", "oled",
 ];
 function applyTheme(t) {
   document.documentElement.setAttribute("data-theme", t);
