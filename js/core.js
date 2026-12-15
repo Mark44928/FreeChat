@@ -820,7 +820,7 @@ async function wikipediaSearch(query, maxResults) {
     let lastEdited = null;
     if (rev) {
       const d = new Date(rev);
-      const days = Math.floor((today - d) / 864e5);
+      const days = Math.floor((Date.now() - d) / 864e5);
       lastEdited = days <= 0 ? "edited today" : days === 1 ? "edited yesterday" : `edited ${days}d ago (${rev.slice(0, 10)})`;
     }
     return { title, url: urls[i] || page.fullurl || "", snippet, lastEdited: lastEdited ?? undefined };
