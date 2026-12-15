@@ -201,6 +201,25 @@ function textCallsToStructured(parsed) {
   }));
 }
 
+// Narration-only stall detector (Hermes/ironclaw pattern): the model
+// promises tool work in prose, emits no tool_calls, and ends the turn.
+// Exclusions keep genuine answers ("let me explain…") terminal.
+const NARRATION_TAIL_RE = /\b(let me|i'll|i will|now i|i am now|i'm now|going to)\b[^.\n]{0,80}\b(search|fetch|pull|get|look up|check|browse|open|read|collect|find|use|call)\b/i;
+export function looksLikeNarrationOnly(text) {
+  const t = String(text || "").trim();
+  if (!t || t.length > 600) return false;
+  if (/\b(let me explain|let me know|let me tell you|let me walk|i'll explain|i'll walk)\b/i.test(t)) return false;
+  if (t.endsWith("?")) return false;
+  const tail = t.slice(-400);
+  return NARRATION_TAIL_RE.test(tail);
+}
+export const NARRATION_NUDGE =
+  "[Continue now. Your last reply only announced what you were about to do and made no tool call. Either issue the structured tool call(s) now via the API tools channel, or give the final answer directly. Do not narrate intent again.]";
+export function narrationNudge(toolNames) {
+  const names = (toolNames || []).filter(Boolean).join(", ");
+  return names ? `${NARRATION_NUDGE} Tools available: ${names}.` : NARRATION_NUDGE;
+}
+
 export function stripTextToolMarkup(text) {
   let t = String(text || "");
   t = t.replace(/<[^>]*tool_calls[\s\S]*?<\/[^>]*tool_calls\s*>/gi, " ");
@@ -235,6 +254,7 @@ export async function streamChat(opts) {
   let attempt = 0;
   // shortcut: server-side-tool fallback stages run once per call, not per round; upgrade to per-round if a later round 400s again.
   let serverToolStage = 0;
+  let narrationNudges = 0; // bounded continuation (max 2/turn)
   let carried = "";        // text seen in earlier rounds (e.g. a preamble)
   let lastToolResult = ""; // fallback so a silent final round never shows nothing
   let reasoning = "";      // visible thinking trace (streamed or whole)
@@ -399,6 +419,7 @@ export async function streamChat(opts) {
         const handled = await handleTools(msg.tool_calls, messages, onTool, reasoningSignatureOf(msg));
         if (handled) {
           lastToolResult = handled;
+          narrationNudges = 0;
           continue;
         }
       }
@@ -418,6 +439,15 @@ export async function streamChat(opts) {
         text = visible;
       } else if (text) {
         onToken(text);
+      }
+      if (useTools && narrationNudges < 2 && looksLikeNarrationOnly(text)) {
+        narrationNudges += 1;
+        messages.push({ role: "assistant", content: text || null });
+        messages.push({
+          role: "user",
+          content: narrationNudge((tools || []).map((t) => t.function?.name)),
+        });
+        continue;
       }
       const merged = [carried, text].filter(Boolean).join("\n\n");
       const finalText = merged || lastToolResult;
@@ -490,6 +520,7 @@ export async function streamChat(opts) {
         const handled = await handleTools(textCallsToStructured(parsed), messages, onTool, reasoningSignature);
         if (handled) {
           lastToolResult = handled;
+          narrationNudges = 0;
           continue;
         }
       }
@@ -513,8 +544,18 @@ export async function streamChat(opts) {
       const handled = await handleTools(calls, messages, onTool, reasoningSignature);
       if (handled) {
         lastToolResult = handled;
+        narrationNudges = 0;
         continue;
       }
+    }
+    if (useTools && narrationNudges < 2 && looksLikeNarrationOnly(text)) {
+      narrationNudges += 1;
+      messages.push({ role: "assistant", content: text || null });
+      messages.push({
+        role: "user",
+        content: narrationNudge((tools || []).map((t) => t.function?.name)),
+      });
+      continue;
     }
     if (text) carried = carried ? carried + "\n\n" + text : text;
     const preambleOnly =

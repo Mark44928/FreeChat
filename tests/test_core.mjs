@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import * as core from "../js/core.js";
-import { toWire, explainError, summariseTool, buildMessages, extractReasoning, parseTextToolCalls, stripTextToolMarkup, looksLikeTextToolCall } from "../js/chat.js";
+import { toWire, explainError, summariseTool, buildMessages, extractReasoning, parseTextToolCalls, stripTextToolMarkup, looksLikeTextToolCall, looksLikeNarrationOnly, narrationNudge } from "../js/chat.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 let passed = 0;
@@ -185,6 +185,9 @@ check("DSML text call parsed with coerced args", (() => { const c = parseTextToo
 check("DSML markup stripped from visible text", stripTextToolMarkup(dsmlSample) === "Let me search now." && !stripTextToolMarkup(dsmlSample).includes("DSML"));
 check("JSON tool_call form parsed", parseTextToolCalls('<tool_call>{"name":"get_weather","arguments":{"city":"Manila"}}</tool_call>', core.TOOLS.map((t) => t.function.name))?.[0]?.name === "get_weather");
 check("plain text untouched by strip", stripTextToolMarkup("Hello world today") === "Hello world today");
+check("narration-only stall detected", looksLikeNarrationOnly("Let me fetch the AP News briefing for details.") && looksLikeNarrationOnly("Let me pull a couple of them for fuller details before summarizing."));
+check("genuine answers not flagged as narration", !looksLikeNarrationOnly("Here are today's top stories: 1. G20 Summit...") && !looksLikeNarrationOnly("Let me explain how gravity works.") && !looksLikeNarrationOnly("Let me know if you want more detail.") && !looksLikeNarrationOnly("Would you like me to fetch that?"));
+check("narration nudge names tools", narrationNudge(["web_search"]).includes("web_search") && narrationNudge([]).includes("Continue now."));
 
 const wx = summariseTool("get_weather", { city: "Manila" }, {
   place: "Manila, Philippines", temperature_c: 27, feels_like_c: 31,
