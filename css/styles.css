@@ -201,6 +201,37 @@
   --font-ui: "Share Tech Mono", monospace;
   --font-mono: "Share Tech Mono", monospace;
 }
+[data-font="book"] {
+  --font-display: "Merriweather", Georgia, serif;
+  --font-ui: "Merriweather", Georgia, serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+[data-font="rounded"] {
+  --font-display: "Quicksand", system-ui, sans-serif;
+  --font-ui: "Quicksand", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+[data-font="condensed"] {
+  --font-display: "Oswald", sans-serif;
+  --font-ui: "Oswald", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+[data-font="handwritten"] {
+  --font-display: "Caveat", cursive;
+  --font-ui: "Caveat", cursive;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+[data-font="handwritten"] body { font-size: 20px; line-height: 1.5; }
+[data-font="slab"] {
+  --font-display: "Zilla Slab", Georgia, serif;
+  --font-ui: "Zilla Slab", Georgia, serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+[data-font="mono-pro"] {
+  --font-display: "Fira Code", ui-monospace, monospace;
+  --font-ui: "Fira Code", ui-monospace, monospace;
+  --font-mono: "Fira Code", ui-monospace, monospace;
+}
 
 * { box-sizing: border-box; }
 html, body { height: 100%; }
