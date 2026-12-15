@@ -419,6 +419,24 @@ async function loadModels() {
       const data = await res.json();
       let rows = Array.isArray(data.data) ? data.data : Array.isArray(data) ? data : [];
       rows = rows.map((m) => (m && !m.id && m.name ? { ...m, id: m.name } : m));
+      // MegaNova: free-tagged $0 rows include Tier-2-only models (0/day on
+      // Tier 1). When a key is set, the authenticated per-user limits say
+      // which rows this account can actually call free; attach those facts
+      // so isFree can keep Tier-2 rows for upgraded accounts only.
+      if (gw.id === "meganova" && state.keys.meganova) {
+        const limRes = await fetch("https://api.meganova.ai/api/v1/user/model_limits", {
+          headers: core.gatewayHeaders(gw, state.keys.meganova),
+        }).catch(() => null);
+        const limData =
+          limRes && limRes.ok ? await limRes.json().catch(() => null) : null;
+        const limits = (limData && limData.data && limData.data.model_limits) || [];
+        if (limits.length) {
+          const byId = new Map(limits.map((l) => [l.model_name, l.model_rpd]));
+          rows = rows.map((m) =>
+            byId.has(m.id) ? { ...m, _rpdKnown: true, _rpd: byId.get(m.id) } : m
+          );
+        }
+      }
       perGate[gw.id] = mapCatalogRows(gw, rows);
     } catch (err) {
       perGate[gw.id] = [];

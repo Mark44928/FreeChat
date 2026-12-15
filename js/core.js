@@ -195,15 +195,18 @@ export const GATEWAYS = {
     keylessCatalog: true, // /models lists anonymously; chat still needs a key
     keyUrl: "https://console.meganova.ai/",
     note: "Free models list keyless · your key sends",
-    // Free rows carry the "free" tag AND zero prices across all legs
-    // (docs: Tier-1 daily quota). Text output only — embedding/rerank
-    // rows are free-tagged too but are not chat models.
+    // Free rows carry the "free" tag AND zero prices across all legs.
+    // Tier-gated rows (manta-pro, GLM-4.7-Flash: 0/day on Tier 1) stay out
+    // unless /user/model_limits says this key's quota is nonzero.
+    // Text output only — embedding/rerank rows are not chat models.
     isFree: (m) => {
       if (!(m.tags || []).includes("free")) return false;
       const outs = (m.architecture && m.architecture.output_modalities) || [];
       if (outs.length && !outs.includes("text")) return false;
       const p = m.pricing || {};
-      return Number(p.prompt) === 0 && Number(p.completion) === 0;
+      if (!(Number(p.prompt) === 0 && Number(p.completion) === 0)) return false;
+      if (m._rpdKnown === true) return m._rpd > 0;
+      return !/manta-pro|GLM-4\.7-Flash/i.test(m.id || "");
     },
     label: (m) => String(m.id || ""),
   },
