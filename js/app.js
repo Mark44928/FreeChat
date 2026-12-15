@@ -25,8 +25,8 @@ const LS = {
 // One-time move from the KeylessChat keys so returning users keep chats,
 // theme and picks across the rename. Old keys are left in place (harmless).
 const store = {
-  get(k) { try { return store.get(k); } catch { return null; } },
-  set(k, v) { try { store.set(k, v); } catch { /* private mode */ } },
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch { /* private mode */ } },
   remove(k) { try { localStorage.removeItem(k); } catch { /* private mode */ } },
 };
 
