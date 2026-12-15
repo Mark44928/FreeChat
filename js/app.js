@@ -1303,6 +1303,37 @@ function renderContext() {
 }
 
 // ---------- sending ----------
+// Cross-provider failover (Exa consensus pattern): when the picked
+// provider hard-fails (auth/quota/outage/timeout), retry the same turn on
+// the next listed free model that can serve it — same model id on another
+// gateway first (Kilo/OpenRouter twins), then best scored in-gateway,
+// then best scored overall. Vision-required turns only move to vision
+// models. Keyless gateways always eligible; keyed only with a saved key.
+const FAILOVER_KINDS = new Set(["auth", "rate", "server", "timeout", "network", "empty", "tools"]);
+function failoverCandidates(filesWanted) {
+  const wantVision = (filesWanted || []).some((f) => f.kind === "image");
+  const eligible = (m) => {
+    if (wantVision && !(m.caps || []).includes("vision")) return false;
+    const gw = core.GATEWAYS[m.gate];
+    if (!gw) return false;
+    if (gw.keyed && core.needsKey(gw, state.keys[gw.id])) return false;
+    return true;
+  };
+  const score = (m) => {
+    let sc = 0;
+    if ((m.caps || []).includes("tools")) sc += 4;
+    if ((m.caps || []).includes("reasoning")) sc += 1;
+    if (m.ctx >= 262144) sc += 2;
+    else if (m.ctx >= 131072) sc += 1;
+    if (/(^|\/)auto|router/.test(m.id || "")) sc -= 3;
+    return sc;
+  };
+  const pool = state.models.filter((m) => !(m.gate === state.gateway && m.id === state.model) && eligible(m));
+  const sameId = pool.filter((m) => m.id === state.model || m.id.replace(/:free$/, "") === state.model.replace(/:free$/, ""));
+  const rest = pool.filter((m) => !sameId.includes(m)).sort((a, b) => score(b) - score(a) || (b.ctx || 0) - (a.ctx || 0));
+  return [...sameId, ...rest].slice(0, 3);
+}
+
 async function send(text, presetFiles) {
   if (state.streaming) return;
   // let in-flight file reads land before capturing attachments
@@ -1430,7 +1461,7 @@ async function send(text, presetFiles) {
   state.abort = new AbortController();
 
   const gateway = core.GATEWAYS[state.gateway];
-  const reqMessages = [
+  let reqMessages = [
     { role: "system", content: core.composeSystem([state.custom, current.custom || ""]) },
     ...buildMessages(
       current.messages.filter((m) => m !== assistant),
@@ -1439,9 +1470,13 @@ async function send(text, presetFiles) {
   ];
 
   try {
-    // Picked model stays picked: images are blocked at attach time and
-    // again before send on non-vision models, so nothing to switch here.
-    const modelId = state.model;
+    // Attempt ladder: picked model first; on hard provider failure,
+    // fail over silently to the next eligible free model (notified).
+    let modelId = state.model;
+    let attemptGw = gateway;
+    let attemptMeta = state.models.find((m) => m.id === modelId && m.gate === state.gateway) || null;
+    let failoverTried = 0;
+    for (;;) {
 
     // rAF-throttled, block-aware paint: closed markdown blocks render
     // once; the open tail is a cheap text node (no O(n^2) reparse).
@@ -1461,12 +1496,20 @@ async function send(text, presetFiles) {
         scrollToBottom();
       });
     };
-    const out = await streamChat({
-      gateway,
+    reqMessages = [
+      { role: "system", content: core.composeSystem([state.custom, current.custom || ""]) },
+      ...buildMessages(
+        current.messages.filter((m) => m !== assistant),
+        files
+      ),
+    ];
+    let out;
+    try {
+    out = await streamChat({
+      gateway: attemptGw,
       model: modelId,
-      modelMeta:
-        state.models.find((m) => m.id === modelId && m.gate === state.gateway) || null,
-      apiKey: state.keys[state.gateway] || "",
+      modelMeta: attemptMeta,
+      apiKey: state.keys[attemptGw.id] || "",
       messages: reqMessages,
       effort: state.effort,
       signal: state.abort.signal,
@@ -1499,10 +1542,34 @@ async function send(text, presetFiles) {
       },
     });
 
+    break; // success: exit attempt loop
+    } catch (err) {
+      const kind = err && err.kind;
+      const canFailover =
+        !(err && err.name === "AbortError") &&
+        FAILOVER_KINDS.has(kind) &&
+        state.abort &&
+        !state.abort.signal.aborted &&
+        failoverTried < 2;
+      if (!canFailover) throw err;
+      const cands = failoverCandidates(files);
+      const next = cands[failoverTried];
+      failoverTried += 1;
+      if (!next) throw err;
+      attemptGw = core.GATEWAYS[next.gate];
+      modelId = next.id;
+      attemptMeta = next;
+      assistant.content = "";
+      assistant.reasoning = "";
+      toast(`⚠ ${gateway.name} failed (${kind || "error"}) — retrying on ${next.gate}/${next.id}`, "info", 3500);
+      continue;
+    }
+    }
     assistant.content = out.text || assistant.content;
     if (out.reasoning) assistant.reasoning = out.reasoning;
     if (out.reasoningMs) assistant.reasoningMs = out.reasoningMs;
-    if (out.model && out.model !== modelId) current.servedBy = out.model;
+    if (out.model && attemptGw.id === state.gateway && out.model !== modelId) current.servedBy = out.model;
+    else if (attemptGw.id !== state.gateway) current.servedBy = attemptGw.id + "/" + modelId;
     delete assistant._thinkT0;
     bubble?.classList.remove("is-streaming");
     liveStatus.remove();
