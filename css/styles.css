@@ -207,10 +207,11 @@
   --font-mono: "Inter", system-ui, sans-serif;
 }
 [data-font="rounded"] {
-  --font-display: "Quicksand", system-ui, sans-serif;
-  --font-ui: "Quicksand", system-ui, sans-serif;
+  --font-display: "Nunito", system-ui, sans-serif;
+  --font-ui: "Nunito", system-ui, sans-serif;
   --font-mono: "Inter", system-ui, sans-serif;
 }
+[data-font="rounded"] body { font-weight: 600; }
 [data-font="condensed"] {
   --font-display: "Oswald", sans-serif;
   --font-ui: "Oswald", sans-serif;
