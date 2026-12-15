@@ -312,9 +312,9 @@
   --font-mono: "Archivo", system-ui, sans-serif;
 }
 [data-font="silly"] {
-  --font-display: "Comic Sans MS", "Comic Neue", cursive;
-  --font-ui: "Comic Sans MS", "Comic Neue", cursive;
-  --font-mono: "Comic Sans MS", "Comic Neue", cursive;
+  --font-display: "Comic Neue", "Comic Sans MS", cursive;
+  --font-ui: "Comic Neue", "Comic Sans MS", cursive;
+  --font-mono: "Comic Neue", "Comic Sans MS", cursive;
 }
 
 * { box-sizing: border-box; }
