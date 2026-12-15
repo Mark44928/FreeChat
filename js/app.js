@@ -1615,7 +1615,7 @@ function applyTheme(t) {
   $("#theme").value = t;
 }
 
-const FONTS = ["default", "typewriter", "pixel", "terminal", "book", "rounded", "condensed", "handwritten", "slab", "mono-pro"];
+const FONTS = ["default", "typewriter", "pixel", "terminal", "book", "rounded", "condensed", "handwritten", "slab", "mono-pro", "microsoft-mono"];
 function applyFont(f) {
   document.documentElement.setAttribute("data-font", f);
   localStorage.setItem(LS.font, f);

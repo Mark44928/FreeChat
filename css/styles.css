@@ -232,6 +232,11 @@
   --font-ui: "Fira Code", ui-monospace, monospace;
   --font-mono: "Fira Code", ui-monospace, monospace;
 }
+[data-font="microsoft-mono"] {
+  --font-display: "Cascadia Code", "Cascadia Mono", ui-monospace, monospace;
+  --font-ui: "Cascadia Code", "Cascadia Mono", ui-monospace, monospace;
+  --font-mono: "Cascadia Code", "Cascadia Mono", ui-monospace, monospace;
+}
 
 * { box-sizing: border-box; }
 html, body { height: 100%; }
