@@ -1,6 +1,6 @@
 // App shell: sidebar, chat list, composer, model picker, settings, themes.
 import * as core from "./core.js";
-import { renderMarkdown, wireCopyButtons } from "./markdown.js";
+import { renderMarkdown, wireCopyButtons, highlightCode } from "./markdown.js";
 import { streamChat, ChatError, buildMessages } from "./chat.js";
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -220,7 +220,9 @@ function storableChats() {
                 dataUrl: a.thumbDataUrl || a.dataUrl || "",
                 thumbDataUrl: a.thumbDataUrl || a.dataUrl || "",
               }
-            : { name: a.name, kind: "text", text: (a.text || "").slice(0, 8000) }
+            : a.kind === "pdf"
+              ? { name: a.name, kind: "pdf" }
+              : { name: a.name, kind: "text", text: (a.text || "").slice(0, 8000) }
         ),
       };
     }),
@@ -716,16 +718,36 @@ function messageHtml(m, idx) {
   }
   if (m.role === "user") {
     const atts = (m.attachments || [])
-      .map((a) => {
+      .map((a, ai) => {
         if (a.kind === "image") {
           const src = a.thumbDataUrl || a.dataUrl || "";
           // No payload (legacy wiped rows): show a labeled placeholder
           // instead of a broken-image icon with an empty src.
           return src
-            ? `<img class="att-img" src="${escapeAttr(src)}" alt="${escapeAttr(a.name || "image")}">`
+            ? `<button type="button" class="att-imgbtn" data-preview="${ai}" data-preview-msg="${idx}" aria-label="Preview ${escapeAttr(a.name || "image")}"><img class="att-img" src="${escapeAttr(src)}" alt="${escapeAttr(a.name || "image")}"></button>`
             : `<span class="att-file att-missing"><span class="ficon">img</span>${escapeHtml(a.name || "image")} (not saved)</span>`;
         }
-        return `<span class="att-file"><span class="ficon">txt</span>${escapeHtml(a.name || "file")}</span>`;
+        if (a.kind === "pdf") {
+          return `<button type="button" class="att-card" data-preview="${ai}" data-preview-msg="${idx}" aria-label="Preview ${escapeAttr(a.name || "PDF")}"><span class="ficon ficon-pdf">PDF</span><span class="att-name">${escapeHtml(a.name || "doc.pdf")}</span><span class="att-kind">PDF preview</span></button>`;
+        }
+        if (a.kind === "text") {
+          const t = a.text || "";
+          const kind = attKind(a.name, t);
+          if (kind === "svg") {
+            return `<button type="button" class="att-card att-svg" data-preview="${ai}" data-preview-msg="${idx}" aria-label="Preview ${escapeAttr(a.name || "SVG")}"><span class="att-svgbox">${svgMarkup(t)}</span><span class="att-name">${escapeHtml(a.name || "image.svg")}</span></button>`;
+          }
+          if (kind === "html") {
+            return `<button type="button" class="att-card" data-preview="${ai}" data-preview-msg="${idx}" aria-label="Preview ${escapeAttr(a.name || "HTML")}"><span class="ficon ficon-html">&lt;/&gt;</span><span class="att-name">${escapeHtml(a.name || "page.html")}</span><span class="att-kind">HTML preview</span></button>`;
+          }
+          if (kind === "md") {
+            return `<button type="button" class="att-card att-md" data-preview="${ai}" data-preview-msg="${idx}" aria-label="Preview ${escapeAttr(a.name || "Markdown")}"><span class="att-mdbox md">${renderMarkdown(t.slice(0, 3000))}</span><span class="att-name">${escapeHtml(a.name || "doc.md")}</span></button>`;
+          }
+          if (kind === "code" || kind === "data") {
+            return `<button type="button" class="att-card" data-preview="${ai}" data-preview-msg="${idx}" aria-label="Preview ${escapeAttr(a.name || "file")}"><span class="ficon">${escapeHtml(attIcon(a))}</span><span class="att-name">${escapeHtml(a.name || "file")}</span><span class="att-kind">${escapeHtml(attLang(a.name).toUpperCase())} · tap to view</span></button>`;
+          }
+          return `<button type="button" class="att-file" data-preview="${ai}" data-preview-msg="${idx}" aria-label="Preview ${escapeAttr(a.name || "file")}"><span class="ficon">txt</span>${escapeHtml(a.name || "file")}</button>`;
+        }
+        return `<span class="att-file"><span class="ficon">file</span>${escapeHtml(a.name || "file")}</span>`;
       })
       .join("");
     const body = m.content ? `<div class="u-text">${escapeHtml(m.content)}</div>` : "";
@@ -742,7 +764,190 @@ function messageHtml(m, idx) {
     </div>${whenA}</div>`;
 }
 
+// ---------- attachment previews ----------
+// Popular pattern (Sandpack/LibreChat/Lobe): HTML runs only inside a
+// hardened sandboxed iframe (allow-scripts, NO allow-same-origin), SVG is
+// sanitized via DOMParser before inline render, code uses highlight.js.
+const ATT_LANG = { ".js": "javascript", ".mjs": "javascript", ".ts": "typescript", ".py": "python", ".c": "c", ".cpp": "cpp", ".h": "c", ".css": "css", ".html": "xml", ".htm": "xml", ".json": "json", ".yml": "yaml", ".yaml": "yaml", ".sh": "bash", ".toml": "ini", ".ini": "ini", ".csv": "plaintext", ".md": "markdown", ".svg": "xml" };
+
+function attExt(name) {
+  const m = String(name || "").toLowerCase().match(/(\.[a-z0-9]+)$/);
+  return m ? m[1] : "";
+}
+function attLang(name) {
+  return ATT_LANG[attExt(name)] || "plaintext";
+}
+function attIcon(a) {
+  const e = attExt(a?.name || "");
+  if (e === ".html" || e === ".htm") return "</>";
+  if (e === ".svg") return "svg";
+  if (e === ".md") return "md";
+  if (e === ".json") return "{}";
+  if (e === ".pdf") return "pdf";
+  if (e === ".csv") return "csv";
+  return "txt";
+}
+function attKind(name, text) {
+  const e = attExt(name);
+  const head = String(text || "").slice(0, 400).trimStart();
+  if (e === ".svg" || /^<\?xml[^>]*\?>\s*<svg[\s>]/i.test(head) || /^<svg[\s>]/i.test(head)) return "svg";
+  if (e === ".html" || e === ".htm" || /^<!doctype\s+html/i.test(head) || /^<html[\s>]/i.test(head)) return "html";
+  if (e === ".md" || e === ".markdown") return "md";
+  if (e === ".json") return "data";
+  if ([".js", ".mjs", ".ts", ".py", ".c", ".cpp", ".h", ".css", ".sh", ".yml", ".yaml", ".toml", ".ini"].includes(e)) return "code";
+  return "text";
+}
+
+// Strip script/foreign content from SVG before inline use.
+function svgMarkup(text) {
+  try {
+    const doc = new DOMParser().parseFromString(String(text || ""), "image/svg+xml");
+    const svg = doc.querySelector("svg");
+    if (!svg) return `<span class="att-file"><span class="ficon">svg</span>SVG</span>`;
+    svg.querySelectorAll("script, foreignObject, iframe, object, embed, a").forEach((n) => n.remove());
+    svg.querySelectorAll("*").forEach((n) => {
+      for (const attr of [...n.attributes]) {
+        const an = attr.name.toLowerCase();
+        if (an.startsWith("on") || (attr.value || "").trim().toLowerCase().startsWith("javascript:")) n.removeAttribute(attr.name);
+        if (an === "xlink:href" || an === "href") n.removeAttribute(attr.name);
+      }
+    });
+    if (!svg.getAttribute("viewBox")) {
+      const w = svg.getAttribute("width"), h = svg.getAttribute("height");
+      if (w && h) svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+    }
+    svg.removeAttribute("width");
+    svg.removeAttribute("height");
+    return new XMLSerializer().serializeToString(svg);
+  } catch {
+    return `<span class="att-file"><span class="ficon">svg</span>SVG</span>`;
+  }
+}
+
+let previewState = { att: null, mode: "render" };
+
+function openPreview(a) {
+  const sheet = $("#preview-sheet");
+  const body = $("#preview-body");
+  const toggle = $("#preview-toggle");
+  const title = $("#preview-title");
+  if (!sheet || !body || !a) return;
+  previewState = { att: a, mode: "render" };
+  title.textContent = a.name || "Preview";
+  body.innerHTML = "";
+  toggle.hidden = true;
+
+  if (a.kind === "image") {
+    const src = a.dataUrl || a.thumbDataUrl || "";
+    if (src) {
+      const img = document.createElement("img");
+      img.className = "preview-img";
+      img.src = src;
+      img.alt = a.name || "image";
+      body.appendChild(img);
+    } else {
+      body.innerHTML = `<p class="preview-note">${escapeHtml(a.name || "Image")} is no longer saved on this device.</p>`;
+    }
+  } else if (a.kind === "pdf") {
+    if (a.dataUrl) {
+      const obj = document.createElement("object");
+      obj.className = "preview-frame";
+      obj.data = a.dataUrl;
+      obj.type = "application/pdf";
+      obj.setAttribute("aria-label", a.name || "PDF preview");
+      body.appendChild(obj);
+    } else {
+      body.innerHTML = `<p class="preview-note">${escapeHtml(a.name || "PDF")} is no longer saved on this device.</p>`;
+    }
+  } else if (a.kind === "text") {
+    const t = a.text || "";
+    const kind = attKind(a.name, t);
+    const canToggle = kind === "html" || kind === "svg" || kind === "md";
+    if (canToggle) {
+      toggle.hidden = false;
+      toggle.textContent = "Code";
+      toggle.onclick = () => {
+        previewState.mode = previewState.mode === "render" ? "code" : "render";
+        toggle.textContent = previewState.mode === "render" ? "Code" : "Preview";
+        paintPreviewBody();
+      };
+    }
+    paintPreviewBody();
+  } else {
+    body.innerHTML = `<p class="preview-note">${escapeHtml(a.name || "File")} can be sent to the model but has no inline preview.</p>`;
+  }
+  sheet.classList.add("open");
+  sheet.setAttribute("aria-hidden", "false");
+  $("#preview-close")?.focus();
+}
+
+function paintPreviewBody() {
+  const body = $("#preview-body");
+  const a = previewState.att;
+  if (!body || !a) return;
+  body.innerHTML = "";
+  const codeView = () => {
+    const pre = document.createElement("pre");
+    pre.className = "preview-code";
+    const code = document.createElement("code");
+    code.className = "hljs language-" + attLang(a.name);
+    code.innerHTML = highlightCode(a.text || "", attLang(a.name));
+    pre.appendChild(code);
+    body.appendChild(pre);
+  };
+  if (previewState.mode === "code") {
+    codeView();
+    return;
+  }
+  const kind = attKind(a.name, a.text || "");
+  if (kind === "html") {
+    // Hardened sandbox (Lobe/Sandpack model): opaque origin, no same-origin.
+    const frame = document.createElement("iframe");
+    frame.className = "preview-frame";
+    frame.title = a.name || "HTML preview";
+    frame.setAttribute("sandbox", "allow-scripts allow-forms allow-modals");
+    frame.setAttribute("referrerpolicy", "no-referrer");
+    frame.srcdoc = String(a.text || "");
+    body.appendChild(frame);
+    const note = document.createElement("p");
+    note.className = "preview-note";
+    note.textContent = "Sandboxed preview — scripts run isolated; nothing leaves this frame.";
+    body.appendChild(note);
+  } else if (kind === "svg") {
+    const box = document.createElement("div");
+    box.className = "preview-svg";
+    box.innerHTML = svgMarkup(a.text || "");
+    body.appendChild(box);
+  } else if (kind === "md") {
+    const div = document.createElement("div");
+    div.className = "md preview-md";
+    div.innerHTML = renderMarkdown(a.text || "");
+    body.appendChild(div);
+    wireCopyButtons(div);
+  } else {
+    codeView();
+  }
+}
+
+function closePreview() {
+  const sheet = $("#preview-sheet");
+  if (!sheet) return;
+  sheet.classList.remove("open");
+  sheet.setAttribute("aria-hidden", "true");
+  const body = $("#preview-body");
+  if (body) body.innerHTML = ""; // stop any sandboxed scripts/audio
+  previewState = { att: null, mode: "render" };
+}
+
 function wireMessageExtras() {
+  $$("[data-preview]").forEach((el) =>
+    el.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const m = current?.messages[Number(el.dataset.previewMsg)];
+      const a = m?.attachments?.[Number(el.dataset.preview)];
+      if (a) openPreview(a);
+    })
+  );
   $$("[data-copy-msg]").forEach((b) =>
     b.addEventListener("click", async () => {
       const m = current.messages[Number(b.dataset.copyMsg)];
@@ -1488,8 +1693,19 @@ async function addFiles(fileList) {
       toast(`${file.name} is too large (max 12 MB).`, "error");
       continue;
     }
-    const isImage = file.type.startsWith("image/");
-    if (isImage) {
+    const isSvg = file.type === "image/svg+xml" || /\.svg$/i.test(file.name);
+    const isPdf = file.type === "application/pdf" || /\.pdf$/i.test(file.name);
+    if (isPdf) {
+      // Preview-only for now: many gateways accept PDF parts, but support
+      // varies per model, so it is not inlined into the prompt yet.
+      const dataUrl = await readAsDataUrl(file);
+      state.files.push({ name: file.name, kind: "pdf", dataUrl, size: file.size });
+      renderFiles();
+    } else if (isSvg) {
+      const text = await readAsText(file);
+      state.files.push({ name: file.name, kind: "text", text: text.slice(0, MAX_TEXT), size: file.size });
+      renderFiles();
+    } else if (file.type.startsWith("image/")) {
       // Text-only model? Block the image at attach time with a note; text
       // files stay allowed. ("Model does not support image inputs" pattern.)
       const meta = currentModelMeta();
@@ -1507,7 +1723,7 @@ async function addFiles(fileList) {
       renderFiles();
     } else if (
       file.type.startsWith("text/") ||
-      /\.(md|txt|json|js|mjs|ts|py|c|cpp|h|css|html|yml|yaml|sh|toml|ini|log|csv)$/i.test(file.name)
+      /\.(md|txt|json|js|mjs|ts|py|c|cpp|h|css|html|htm|yml|yaml|sh|toml|ini|log|csv)$/i.test(file.name)
     ) {
       const text = await readAsText(file);
       state.files.push({
@@ -1554,7 +1770,7 @@ function renderFiles() {
   wrap.innerHTML = state.files
     .map(
       (f, i) => `<span class="file-chip">
-      ${f.kind === "image" ? `<img src="${f.dataUrl}" alt="">` : `<span class="ficon">txt</span>`}
+      ${f.kind === "image" ? `<img src="${f.dataUrl}" alt="">` : `<span class="ficon">${escapeHtml(attIcon(f))}</span>`}
       <span class="fname">${escapeHtml(f.name)}</span>
       <button data-rm="${i}" aria-label="Remove ${escapeAttr(f.name)}">×</button>
     </span>`
@@ -1862,6 +2078,10 @@ function wire() {
   });
   $("#model-pill").addEventListener("click", openModelSheet);
   $("#model-close").addEventListener("click", closeModelSheet);
+  $("#preview-close")?.addEventListener("click", closePreview);
+  $("#preview-sheet")?.addEventListener("click", (e) => {
+    if (e.target === e.currentTarget) closePreview();
+  });
   $("#model-sheet").addEventListener("click", (e) => {
     if (e.target.id === "model-sheet") closeModelSheet();
   });
@@ -2014,6 +2234,7 @@ function wire() {
         state.abort.abort();
         return;
       }
+      closePreview();
       closeChatMenus();
       closeModelSheet();
       closeSettingsSheet();

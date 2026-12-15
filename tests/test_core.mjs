@@ -284,6 +284,8 @@ check("keyed gate stored per provider", appSrc.includes("memoryKey") && appSrc.i
 check("kc to fc storage migration present", appSrc.includes("migrateStorage") && appSrc.includes("kc-chats"));
 check("key prompt before send", appSrc.includes("promptForKey") && appSrc.includes("needsKey"));
 check("apiKey threaded to streamChat", appSrc.includes("apiKey: state.keys"));
+check("attachment previews use hardened sandbox + sanitized svg", appSrc.includes('setAttribute("sandbox", "allow-scripts allow-forms allow-modals")') && !/sandbox[^"\n]*allow-same-origin/.test(appSrc) && appSrc.includes("svgMarkup") && appSrc.includes("DOMParser") && appSrc.includes("openPreview") && html.includes('id="preview-sheet"'));
+check("preview kinds cover html/svg/md/code/pdf", appSrc.includes('return "svg"') && appSrc.includes('return "html"') && appSrc.includes('return "md"') && appSrc.includes("preview-frame") && appSrc.includes("application/pdf"));
 check("long thinking stream scrolls and follows", readFileSync(join(ROOT, "css/styles.css"), "utf8").includes("max-height: 480px") && readFileSync(join(ROOT, "css/styles.css"), "utf8").includes("overscroll-behavior: contain") && appSrc.includes("thinkBody.scrollTop = thinkBody.scrollHeight"));
 check("no geolocation in app", !appSrc.includes("getCurrentPosition") && !appSrc.includes("fc-here"));
 check("old-computer theme + font styles wired", appSrc.includes('"old-computer"') && appSrc.includes("applyFont") && html.includes('id="fontstyle"') && readFileSync(join(ROOT, "css/styles.css"), "utf8").includes('[data-theme="old-computer"]') && readFileSync(join(ROOT, "css/styles.css"), "utf8").includes('[data-font="pixel"]'));
