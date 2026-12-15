@@ -1,7 +1,7 @@
 // FreeChat service worker.
 // Code (JS/CSS/HTML) is network-first so deployments take effect immediately;
 // the cache is the offline fallback. Media/icons stay cache-first.
-const VERSION = "freechat-v9";
+const VERSION = "freechat-v10";
 const MODELS_DEV_CACHE = "freechat-modelsdev-v1";
 const SHELL = [
   "./",
@@ -77,13 +77,15 @@ self.addEventListener("fetch", (e) => {
 
   const isCode = /\.(js|css|html|webmanifest)$/.test(url.pathname) || url.pathname.endsWith("/");
 
-  // Network-first for code and documents, cache-first for static assets.
+  // Cache-first with background revalidate (VERSION bumps purge stale shells).
   e.respondWith(
     (async () => {
       const cache = await caches.open(VERSION);
-      if (!isCode) {
-        const hit = await cache.match(req);
-        if (hit) return hit;
+      const hit = await cache.match(req);
+      if (hit) {
+        // Serve instantly; refresh in background for next load.
+        fetch(req).then((res) => { if (res && res.ok) cache.put(req, res.clone()).catch(() => {}); }).catch(() => {});
+        return hit;
       }
       try {
         const res = await fetch(req);
