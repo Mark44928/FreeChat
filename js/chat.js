@@ -43,10 +43,10 @@ export class ChatError extends Error {
 function classify(status, text) {
   const low = (text || "").toLowerCase();
   if (status === 401 || status === 403) return "auth";
+  if (/model.*not found|unknown model|model.*does not exist|no such model/.test(low)) return "model";
   if (/context|too many tokens|maximum context/.test(low)) return "context";
   if (status === 429) return "rate";
   if (status >= 500) return "server";
-  if (/model.*not found|unknown model/.test(low)) return "model";
   return "http";
 }
 

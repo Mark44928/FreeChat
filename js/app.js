@@ -1315,7 +1315,7 @@ function renderContext() {
 // gateway first (Kilo/OpenRouter twins), then best scored in-gateway,
 // then best scored overall. Vision-required turns only move to vision
 // models. Keyless gateways always eligible; keyed only with a saved key.
-const FAILOVER_KINDS = new Set(["auth", "rate", "server", "timeout", "network", "empty", "tools"]);
+const FAILOVER_KINDS = new Set(["auth", "rate", "server", "timeout", "network", "empty", "tools", "model"]);
 function failoverCandidates(filesWanted) {
   const wantVision = (filesWanted || []).some((f) => f.kind === "image");
   const eligible = (m) => {
