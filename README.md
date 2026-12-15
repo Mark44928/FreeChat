@@ -2,7 +2,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-**A polished AI chat with no login.** Switch between free **Kilo** and **AI Horde** models in one dropdown — or paste your own free-tier key for **Google AI Studio**, **Groq**, **OpenRouter** (`:free` only), **Requesty**, **Hanzo** and **Agnes** and use their free-ranked models too. Attach images and text files, use the weather tool, pick reasoning effort, and choose from 19 themes. Everything runs in your browser; chats stay on your device and keys stay only in your browser.
+**A polished AI chat with no login.** Switch between free **Kilo** and **AI Horde** models in one dropdown — or paste your own free-tier key for **Google AI Studio**, **Groq**, **OpenRouter** (`:free` only), **Requesty**, **Hanzo**, **Agnes** and **Routeway** and use their free-ranked models too. Attach images and text files, use the weather tool, pick reasoning effort, and choose from 19 themes. Everything runs in your browser; chats stay on your device and keys stay only in your browser.
 
 **Live:** https://mark44928.github.io/KeylessChat/
 
@@ -13,7 +13,7 @@
 Every AI chat app wants an account and a key. FreeChat speaks OpenAI-compatible chat straight from your browser:
 
 - **Keyless, zero setup:** Kilo (`ai-gateway.kilo.ai`, `:free` models) and AI Horde volunteer GPUs.
-- **Bring your own free key (optional):** Google AI Studio (free Flash tier), Groq (free-plan models), OpenRouter (`:free`/zero-pricing models only), Requesty (zero-price tiers only), Hanzo (free-flagged text models), Agnes (models.dev zero-cost rows). Keys live in `localStorage` on your device only — never in share links, exports, or logs. Without a key those groups show "key needed" and stay empty.
+- **Bring your own free key (optional):** Google AI Studio (free Flash tier), Groq (free-plan models), OpenRouter (`:free`/zero-pricing models only), Requesty (zero-price tiers only), Hanzo (free-flagged text models), Agnes (models.dev zero-cost rows), Routeway (`:free` zero-priced rows). Keys live in `localStorage` on your device only — never in share links, exports, or logs. Without a key those groups show "key needed" and stay empty.
 
 No server of ours sits in the middle. Your prompts go straight to the gateway you picked.
 
@@ -64,7 +64,7 @@ sw.js, offline.html   offline shell
 
 ## Privacy
 
-Chats live in `localStorage` on your device. Prompts go to the gateway/model you chose, and free tiers may log prompts — **don't send secrets**. The weather tool sends only the city name to Open-Meteo. Optional API keys you paste (Google/Groq/OpenRouter/Requesty/Hanzo/Agnes) are stored only in this browser's `localStorage`, sent only to that provider, and never appear in share links or exports.
+Chats live in `localStorage` on your device. Prompts go to the gateway/model you chose, and free tiers may log prompts — **don't send secrets**. The weather tool sends only the city name to Open-Meteo. Optional API keys you paste (Google/Groq/OpenRouter/Requesty/Hanzo/Agnes/Routeway) are stored only in this browser's `localStorage`, sent only to that provider, and never appear in share links or exports.
 
 ## Related Mark44928 projects
 
