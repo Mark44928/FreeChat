@@ -123,10 +123,8 @@ check("layered custom keeps both layers", (() => { const s = core.composeSystem(
 check("weather tool present", core.TOOLS.some((t) => t.function.name === "get_weather"));
 check("web_search tool present", core.TOOLS.some((t) => t.function.name === "web_search"));
 check("web_search summary cites sources", summariseTool("web_search", {}, { query: "Manila", results: [{ title: "Manila", url: "https://en.wikipedia.org/wiki/Manila", snippet: "capital" }] }).includes("en.wikipedia.org"));
-check("weather tool city optional (location-capable)", !(core.TOOLS[0].function.parameters.required || []).includes("city"));
-check("location tool present", core.TOOLS.some((t) => t.function.name === "get_my_location"));
-check("weather without location errors helpfully", (await core.runTool("get_weather", { use_my_location: true })).error.includes("tap the location button"));
-check("location tool without share errors helpfully", (await core.runTool("get_my_location", {})).error.includes("tap the location button"));
+check("weather tool needs city", JSON.stringify(core.TOOLS[0].function.parameters.required) === '["city"]');
+check("location tool removed", !core.TOOLS.some((t) => t.function.name === "get_my_location") && (await core.runTool("get_my_location", {})).error.includes('Unknown tool'));
 check("fetch_url tool present", core.TOOLS.some((t) => t.function.name === "fetch_url"));
 check("air quality tool present", core.TOOLS.some((t) => t.function.name === "get_air_quality"));
 check("currency tool present", core.TOOLS.some((t) => t.function.name === "convert_currency"));
@@ -286,6 +284,7 @@ check("keyed gate stored per provider", appSrc.includes("memoryKey") && appSrc.i
 check("kc to fc storage migration present", appSrc.includes("migrateStorage") && appSrc.includes("kc-chats"));
 check("key prompt before send", appSrc.includes("promptForKey") && appSrc.includes("needsKey"));
 check("apiKey threaded to streamChat", appSrc.includes("apiKey: state.keys"));
+check("no geolocation in app", !appSrc.includes("getCurrentPosition") && !appSrc.includes("fc-here"));
 check("old-computer theme + font styles wired", appSrc.includes('"old-computer"') && appSrc.includes("applyFont") && html.includes('id="fontstyle"') && readFileSync(join(ROOT, "css/styles.css"), "utf8").includes('[data-theme="old-computer"]') && readFileSync(join(ROOT, "css/styles.css"), "utf8").includes('[data-font="pixel"]'));
 check("sticky scroll with jump-to-latest", appSrc.includes("scrollPinned") && appSrc.includes("jump-latest") && appSrc.includes("paintJump") && readFileSync(join(ROOT, "css/styles.css"), "utf8").includes(".jump-latest"));
 check("jump pill entrance keeps centering transform", readFileSync(join(ROOT, "css/styles.css"), "utf8").includes("@keyframes merit-in") && readFileSync(join(ROOT, "css/styles.css"), "utf8").includes("translateX(-50%) translateY"));
@@ -294,7 +293,6 @@ check("copy button shows check feedback", appSrc.includes("Copied ✓") && appSr
 check("keyboard: Esc stops, Shift+Esc focuses, Mod+O new chat", appSrc.includes('e.shiftKey') && appSrc.includes("state.abort.abort()") && appSrc.includes('"o"') && appSrc.includes("startChat(false)"));
 check("screen-reader completion announcement, no per-token chatter", appSrc.includes("sr-status") && appSrc.includes("aria-busy") && appSrc.includes("Reply complete."));
 check("tts chunked playback with stop state", appSrc.includes("speechChunks") && appSrc.includes("is-speaking") && appSrc.includes("voiceschanged") && appSrc.includes("speechText"));
-check("location is gesture-only, coarse, name-only cache", appSrc.includes("getCurrentPosition") && appSrc.includes("enableHighAccuracy: false") && appSrc.includes("fc-here") && !appSrc.includes("localStorage.setItem(LS.here, JSON.stringify(state.here))"));
 check("message buttons target true index, stagger wraps separately", appSrc.includes("messageHtml(m, i)") && appSrc.includes("data-msg=\"${idx}\"") && appSrc.includes("data-edit-msg=\"${idx}\"") && appSrc.includes("const i = idx % 6") && !appSrc.includes("messageHtml(m, i % 6)"));
 check("modeldx cached with TTL, topped up, never overrides", appSrc.includes("fc-modeldx3") && appSrc.includes("MODELDX_TTL_MS") && appSrc.includes("providerIndexLookup") && appSrc.includes("topUpCaps") && appSrc.includes("if (!ctx && hit.ctx)") && appSrc.includes("loadCachedIndex") && appSrc.includes("if (!maxOut && hit.maxOut)"));
 check("chat uses model maxOut when present", readFileSync(join(ROOT, "js/chat.js"), "utf8").includes("(modelMeta && modelMeta.maxOut) || maxTokens"));

@@ -511,8 +511,6 @@ html.temp-mode .composer { border-style: dashed; }
 .mini:active { transform: scale(0.95); }
 .mini.is-speaking { color: var(--accent-ink); background: var(--accent); border-color: var(--accent); font-weight: 600; }
 .mini.is-copied { color: var(--ok); border-color: var(--ok); font-weight: 600; }
-#locate.located { color: var(--accent); border-color: var(--accent); }
-#here-hint { color: var(--accent); }
 .msg-tool {
   background: color-mix(in srgb, var(--surface) 92%, transparent); border: 1px dashed var(--line-strong); border-radius: 8px;
   padding: 11px 13px; flex-direction: column; gap: 4px;

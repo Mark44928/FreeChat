@@ -17,7 +17,6 @@ const LS = {
   active: "fc-active",
   disabled: "fc-disabled-models",
   modelIdx: "fc-modeldx3", // v3: provider-scoped entries with cost/text/active facts
-  here: "fc-here", // cached place NAME only (never coordinates)
   ttsVoice: "fc-tts-voice",
   font: "fc-font",
 };
@@ -55,8 +54,6 @@ const state = {
   search: "",
   filterFree: true,
   keys: {},
-  here: null, // {name, lat, lon, at} in memory only; place name cached below
-  hereName: localStorage.getItem(LS.here) || "",
 };
 
 try {
@@ -87,10 +84,10 @@ const SUGGESTION_POOL = [
   { label: "Sports scores right now?", prompt: "What are the latest sports scores and headlines right now? Search the web.", cat: "news" },
   { label: "Stock market today", prompt: "How are the major stock markets doing today? Search the web for the latest numbers.", cat: "news" },
   // weather & nature
-  { label: "Weather where I am?", prompt: "What's the weather where I am right now? Use the tool.", cat: "weather" },
+  { label: "Weather in Manila?", prompt: "What's the weather in Manila right now? Use the tool.", cat: "weather" },
   { label: "Air quality in Manila", prompt: "What's the air quality in Manila right now? Use the tool and tell me if it's safe to run outside.", cat: "weather" },
   { label: "Weekend weather in Tokyo", prompt: "What's the weather forecast for Tokyo this weekend? Use the tool.", cat: "weather" },
-  { label: "UV index near me?", prompt: "What's the UV index and air quality where I am right now? Use the tools.", cat: "weather" },
+  { label: "UV index in Manila?", prompt: "What's the UV index and air quality in Manila right now? Use the tools.", cat: "weather" },
   // money & time
   { label: "100 USD in EUR?", prompt: "How much is 100 USD in EUR and JPY right now? Use the tool.", cat: "money" },
   { label: "500 PHP to USD & SGD", prompt: "Convert 500 PHP to USD and SGD right now. Use the tool.", cat: "money" },
@@ -743,46 +740,6 @@ function editMessage(index) {
     send(text);
   });
 }
-
-// ---------- location (user gesture only; coordinates stay in memory) ----------
-// Ask-on-tap per web.dev guidance: never prompt on load. Geolocation is
-// coarse (no high accuracy) and timed out; we reverse-geocode to a place
-// NAME via Open-Meteo and cache only that name. Raw coords live in memory
-// for this session's tool calls and are never shown to the model.
-async function reversePlace(lat, lon) {
-  const res = await fetch(
-    `https://geocoding-api.open-meteo.com/v1/search?count=1&language=en&format=json&latitude=${lat}&longitude=${lon}`
-  ).catch(() => null);
-  const d = res && res.ok ? await res.json().catch(() => null) : null;
-  const p = d?.results?.[0];
-  if (p) return [p.name, p.admin1, p.country].filter(Boolean).join(", ");
-  return `${lat.toFixed(2)}, ${lon.toFixed(2)}`;
-}
-
-async function locateMe({ force = false } = {}) {
-  const now = Date.now();
-  if (!force && state.here && now - state.here.at < 10 * 60 * 1000) return state.here;
-  if (!("geolocation" in navigator)) throw new Error("Location is not available in this browser.");
-  const pos = await new Promise((resolve, reject) =>
-    navigator.geolocation.getCurrentPosition(resolve, reject, {
-      timeout: 12000,
-      maximumAge: 60000,
-      enableHighAccuracy: false,
-    })
-  );
-  const lat = pos.coords.latitude;
-  const lon = pos.coords.longitude;
-  const name = await reversePlace(lat, lon);
-  state.here = { name, latitude: lat, longitude: lon, at: now };
-  state.hereName = name;
-  try { localStorage.setItem(LS.here, name); } catch { /* private mode */ }
-  return state.here;
-}
-
-core.setHereResolver(async () => {
-  const here = await locateMe();
-  return { name: here.name, latitude: here.latitude, longitude: here.longitude };
-});
 
 // ---------- read-aloud (TTS) ----------
 // One active playback at a time, keyed by message index. Markdown is
@@ -1889,43 +1846,6 @@ function wire() {
     }
   });
   $("#input").addEventListener("input", autoGrow);
-
-  // Location button: user gesture only, coarse fix, place name cached.
-  const locateBtn = $("#locate");
-  const hereHint = $("#here-hint");
-  function paintHere() {
-    const name = state.here?.name || state.hereName || "";
-    if (locateBtn) locateBtn.classList.toggle("located", !!name);
-    if (hereHint) {
-      hereHint.hidden = !name;
-      hereHint.textContent = name ? `· 📍 ${name}` : "";
-    }
-  }
-  paintHere();
-  if (locateBtn) {
-    if (!("geolocation" in navigator)) locateBtn.hidden = true;
-    else {
-      locateBtn.addEventListener("click", async () => {
-        locateBtn.disabled = true;
-        try {
-          const here = await locateMe({ force: true });
-          paintHere();
-          toast(`Location: ${here.name}. Ask about weather or air quality here.`, "info", 3000);
-        } catch (err) {
-          const denied = err && err.code === 1;
-          toast(
-            denied
-              ? "Location denied — allow it in browser settings, or name a city instead."
-              : "Couldn't get your location (timeout or unavailable). Name a city instead.",
-            "error",
-            4500
-          );
-        } finally {
-          locateBtn.disabled = false;
-        }
-      });
-    }
-  }
 
   // Voice input (Web Speech recognition; Chrome/Android + Safari).
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;

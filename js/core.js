@@ -438,31 +438,17 @@ export function applyEffort(body, effort, gateway) {
 }
 
 // --- Weather tool (Open-Meteo, keyless) ---
-// Coordinates are resolved app-side: the model only ever sees place names
-// and weather facts, never raw latitude/longitude.
 export const WEATHER_TOOL = {
   type: "function",
   function: {
     name: "get_weather",
     description:
-      "Get current weather (temperature, wind, condition) for a city, or for the user's current location when city is omitted and location is shared. Use when the user asks about weather anywhere or 'where I am'.",
+      "Get current weather (temperature, wind, condition) for a city. Use when the user asks about weather anywhere.",
     parameters: {
       type: "object",
-      properties: {
-        city: { type: "string", description: "City name, e.g. New York, Tokyo, or Berlin. Omit to use the user's shared location." },
-        use_my_location: { type: "boolean", description: "True when the user means their current location ('where I am', 'near me')." },
-      },
+      properties: { city: { type: "string", description: "City name, e.g. New York, Tokyo, or Berlin" } },
+      required: ["city"],
     },
-  },
-};
-
-export const LOCATION_TOOL = {
-  type: "function",
-  function: {
-    name: "get_my_location",
-    description:
-      "Get the user's current place (city/region/country) from their shared device location. Use when the user asks where they are, or before weather/air-quality/time questions about 'here'. Returns a place name only if location was shared; otherwise an error asking them to tap the location button.",
-    parameters: { type: "object", properties: {} },
   },
 };
 
@@ -491,41 +477,15 @@ const WCODE = {
   95: "thunderstorm", 96: "thunderstorm with hail", 99: "thunderstorm with heavy hail",
 };
 
-// App-side resolver injected by app.js: returns {place, latitude, longitude}
-// for the user's shared location, or null. Coordinates never reach tools'
-// return values (place names only) and are never persisted here.
-let _hereResolver = null;
-export function setHereResolver(fn) {
-  _hereResolver = typeof fn === "function" ? fn : null;
-}
-
-async function resolveHere() {
-  if (!_hereResolver) return null;
-  try {
-    return await _hereResolver();
-  } catch {
-    return null;
-  }
-}
-
-const NO_LOCATION =
-  "No shared location. Ask the user to tap the location button (◎) in the composer, then retry.";
-
-export async function weatherTool(city, useMyLocation = false) {
-  let place = null;
-  if (useMyLocation || !city) {
-    place = await resolveHere();
-    if (!place) return { error: NO_LOCATION };
-  } else {
-    const geo = await fetch(
-      "https://geocoding-api.open-meteo.com/v1/search?count=1&language=en&format=json&name=" +
-        encodeURIComponent(city)
-    );
-    if (!geo.ok) throw new Error("geocoding failed (" + geo.status + ")");
-    const g = await geo.json();
-    place = g.results && g.results[0];
-    if (!place) return { error: `No place found for "${city}".` };
-  }
+export async function weatherTool(city) {
+  const geo = await fetch(
+    "https://geocoding-api.open-meteo.com/v1/search?count=1&language=en&format=json&name=" +
+      encodeURIComponent(city)
+  );
+  if (!geo.ok) throw new Error("geocoding failed (" + geo.status + ")");
+  const g = await geo.json();
+  const place = g.results && g.results[0];
+  if (!place) return { error: `No place found for "${city}".` };
   const url =
     `https://api.open-meteo.com/v1/forecast?latitude=${place.latitude}&longitude=${place.longitude}` +
     "&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code&timezone=auto";
@@ -543,11 +503,6 @@ export async function weatherTool(city, useMyLocation = false) {
   };
 }
 
-export async function myLocationTool() {
-  const place = await resolveHere();
-  if (!place) return { error: NO_LOCATION };
-  return { place: [place.name, place.admin1, place.country].filter(Boolean).join(", ") };
-}
 
 
 // --- Extra tools ---
@@ -574,13 +529,11 @@ export const AIR_TOOL = {
   function: {
     name: "get_air_quality",
     description:
-      "Get current air quality for a city: US AQI, PM2.5, PM10, ozone, plus UV index. Use when the user asks about air quality, pollution, smog, pollen, or whether it is safe to be outside. Omit city (or set use_my_location) for the user's shared location.",
+      "Get current air quality for a city: US AQI, PM2.5, PM10, ozone, plus UV index. Use when the user asks about air quality, pollution, smog, pollen, or whether it is safe to be outside.",
     parameters: {
       type: "object",
-      properties: {
-        city: { type: "string", description: "City name, e.g. New York, Tokyo, or Berlin. Omit to use the user's shared location." },
-        use_my_location: { type: "boolean", description: "True when the user means their current location." },
-      },
+      properties: { city: { type: "string", description: "City name, e.g. New York, Tokyo, or Berlin" } },
+      required: ["city"],
     },
   },
 };
@@ -632,15 +585,9 @@ async function geocode(city) {
   return (g.results || [])[0] || null;
 }
 
-export async function airQualityTool(city, useMyLocation = false) {
-  let place = null;
-  if (useMyLocation || !city) {
-    place = await resolveHere();
-    if (!place) return { error: NO_LOCATION };
-  } else {
-    place = await geocode(city);
-    if (!place) return { error: `No place found for "${city}".` };
-  }
+export async function airQualityTool(city) {
+  const place = await geocode(city);
+  if (!place) return { error: `No place found for "${city}".` };
   const url =
     `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${place.latitude}&longitude=${place.longitude}` +
     "&current=us_aqi,pm2_5,pm10,ozone,uv_index&timezone=auto";
@@ -978,14 +925,13 @@ export async function webSearchTool(query, maxResults = 5) {
   return { query, source: "wikipedia+ddg", results: results.slice(0, n + 2) };
 }
 
-export const TOOLS = [WEATHER_TOOL, WEB_SEARCH_TOOL, FETCH_TOOL, AIR_TOOL, CURRENCY_TOOL, TIME_TOOL, LOCATION_TOOL];
+export const TOOLS = [WEATHER_TOOL, WEB_SEARCH_TOOL, FETCH_TOOL, AIR_TOOL, CURRENCY_TOOL, TIME_TOOL];
 
 export async function runTool(name, args) {
-  if (name === "get_weather") return weatherTool(args.city || "", args.use_my_location === true);
-  if (name === "get_my_location") return myLocationTool();
+  if (name === "get_weather") return weatherTool(args.city || "");
   if (name === "web_search") return webSearchTool(args.query || "", args.max_results || 5);
   if (name === "fetch_url") return fetchUrlTool(args.url || "");
-  if (name === "get_air_quality") return airQualityTool(args.city || "", args.use_my_location === true);
+  if (name === "get_air_quality") return airQualityTool(args.city || "");
   if (name === "convert_currency") return currencyTool(args.from || "", args.to || "", args.amount ?? 1);
   if (name === "get_time") return timeTool(args.zone || "", args.city || "");
   return { error: `Unknown tool "${name}".` };
@@ -1044,7 +990,6 @@ export const SYSTEM_PROMPT = [
   "You are FreeChat, a friendly, precise assistant. Use Markdown when it helps (code fences with language tags, tables, lists).",
   "You may call the get_weather(city) tool when the user asks about the weather. Never invent URLs, temperatures, or dates.",
   "Use the other tools when they fit: fetch_url(url) to read a specific page in full (after web_search, when snippets are not enough), get_air_quality(city) for pollution/AQI questions, convert_currency(from, to, amount) for money conversion (never estimate FX rates), get_time(zone or city) for the current time in a place. Never invent values those tools would provide.",
-  "For 'where I am' / 'near me' questions, call get_my_location or pass use_my_location=true to get_weather/get_air_quality; never guess the user's place.",
   "After a tool returns, answer from the tool result and say briefly where it came from. Never invent weather or search results.",
   "If a request needs data you cannot access, say so plainly instead of guessing.",
 ].join(" ");
