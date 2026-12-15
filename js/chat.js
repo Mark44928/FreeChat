@@ -546,7 +546,16 @@ export async function streamChat(opts) {
 
     for (;;) {
       if (!reader) break;
-      const { done, value } = await reader.read();
+      let readRes;
+      try {
+        readRes = await reader.read();
+      } catch (rerr) {
+        reader.cancel?.().catch(() => {});
+        if (signal && signal.aborted) throw rerr;
+        if (silenceErr) throw silenceErr;
+        throw new ChatError("Stream dropped mid-reply (" + String(rerr.message || rerr).slice(0, 120) + "). Tap Retry, or pick another model.", { kind: "network" });
+      }
+      const { done, value } = readRes;
       if (done) break;
       buf += dec.decode(value, { stream: true });
       let idx;
@@ -695,9 +704,16 @@ async function handleTools(calls, messages, onTool, reasoningSignature = "") {
     if (onTool) onTool(call.function.name, args);
     let result;
     try {
-      result = await core.runTool(call.function.name, args);
+      const TOOL_MS = 20000;
+      let timer = null;
+      const timeoutP = new Promise((_, rej) => { timer = setTimeout(() => rej(new Error("tool timeout")), TOOL_MS); });
+      try {
+        result = await Promise.race([core.runTool(call.function.name, args), timeoutP]);
+      } finally {
+        clearTimeout(timer);
+      }
     } catch (err) {
-      result = { error: String(err.message || err) };
+      result = { error: err && err.message === "tool timeout" ? "Tool timed out after 20s." : String((err && err.message) || err) };
     }
     messages.push({
       role: "tool",

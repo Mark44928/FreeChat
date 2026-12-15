@@ -298,6 +298,12 @@ check("keyed gate stored per provider", appSrc.includes("memoryKey") && appSrc.i
 check("kc to fc storage migration present", appSrc.includes("migrateStorage") && appSrc.includes("kc-chats"));
 check("key prompt before send", appSrc.includes("promptForKey") && appSrc.includes("needsKey"));
 check("apiKey threaded to streamChat", appSrc.includes("apiKey: state.keys"));
+check("boot JSON-safe + store non-recursive", appSrc.includes("parseJsonSafe") && appSrc.includes("return localStorage.getItem(k)") && !appSrc.includes("return store.get(k)"));
+check("no duplicate attachments on normal sends", appSrc.includes("const wireFiles = presetFiles ? files : []"));
+check("reasoning paints via rAF queue", appSrc.includes("Painted by queuePaint (rAF)"));
+check("failover prefers other gateways, context prefers bigger ctx", appSrc.includes("sameIdOther") && appSrc.includes('state._failoverKind === "context"') && appSrc.includes('"http", "context"'));
+check("picker paints stale rows before fetches settle", appSrc.includes("First paint from whatever is already mapped"));
+check("citations never touch code or bad schemes", appSrc.includes("okUrl") && appSrc.includes(".map((part) =>"));
 check("cross-provider failover on hard failures", appSrc.includes("failoverCandidates") && appSrc.includes("FAILOVER_KINDS") && appSrc.includes("retrying on") && appSrc.includes("failoverTried < 2"));
 check("derived free rows synthesizable from index (zai catalog omits flash)", (() => { const idx = core.buildModelIndex({ zai: { models: { "glm-4.7-flash": { id: "glm-4.7-flash", cost: { input: 0, output: 0 }, modalities: { input: ["text"], output: ["text"] } }, "glm-5.3": { id: "glm-5.3", cost: { input: 1.4, output: 4.4 }, modalities: { input: ["text"], output: ["text"] } } } } }); const free = core.providerFreeEntries(idx, "zai"); return free.length === 1 && free[0].id === "glm-4.7-flash" && appSrc.includes("synthesizeDerivedRows"); })());
 check("zai overload codes detected with backoff", zaiOverloadCode('{"error":{"code":"1305"}}') === "1305" && zaiOverloadCode("Rate limit reached 1302") === "1302" && zaiOverloadCode("plain error") === null && overloadBackoffMs(1, "1305") >= 2500 && overloadBackoffMs(1, "1302") >= 1200 && overloadBackoffMs(3, "1305") <= 20000);

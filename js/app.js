@@ -45,14 +45,18 @@ function migrateStorage() {
 }
 migrateStorage();
 
+function parseJsonSafe(raw, fallback) {
+  try { const v = JSON.parse(raw || ""); return v ?? fallback; } catch { return fallback; }
+}
+
 const state = {
   gateway: store.get(LS.gate) || "kilo",
   model: store.get(LS.model) || "",
   effort: store.get(LS.effort) || "",
   custom: store.get(LS.custom) || "",
-  disabled: new Set(JSON.parse(store.get(LS.disabled) || "[]")),
+  disabled: new Set(parseJsonSafe(store.get(LS.disabled), [])),
   models: [],
-  chats: JSON.parse(store.get(LS.chats) || "[]"),
+  chats: parseJsonSafe(store.get(LS.chats), []),
   activeId: store.get(LS.active) || null,
   streaming: false,
   abort: null,
@@ -554,6 +558,9 @@ async function loadModels({ force = false } = {}) {
       }
     }
   });
+  // First paint from whatever is already mapped (stale cache), then
+  // again as fresh catalogs land — never wait on the slowest gateway.
+  rebuildModels(perGate);
   await Promise.all(tasks);
   rebuildModels(perGate);
   })();
@@ -802,12 +809,20 @@ function sourcesForMessage(idx) {
 
 function linkifyCitations(html, sources) {
   if (!sources.length) return html;
-  return String(html || "").replace(/\[(\d+)\]/g, (match, nStr) => {
-    const src = sources[Number(nStr) - 1];
-    if (!src || !src.url) return match;
-    const label = escapeHtml(src.title || src.url);
-    return `<a class="cite" href="${escapeAttr(src.url)}" target="_blank" rel="noopener noreferrer" title="${escapeAttr(src.title || src.url)}" aria-label="Source ${escapeHtml(nStr)}: ${label}">[${escapeHtml(nStr)}]</a>`;
-  });
+  const okUrl = (u) => /^https?:\/\//i.test(String(u || ""));
+  // Skip code/pre segments so [n] inside code is never linkified.
+  const parts = String(html || "").split(/(<pre[\s\S]*?<\/pre>|<code[\s\S]*?<\/code>)/gi);
+  return parts
+    .map((part) => {
+      if (/^<(pre|code)[\s>]/i.test(part)) return part;
+      return part.replace(/\[(\d+)\]/g, (match, nStr) => {
+        const src = sources[Number(nStr) - 1];
+        if (!src || !okUrl(src.url)) return match;
+        const label = escapeHtml(src.title || src.url);
+        return `<a class="cite" href="${escapeAttr(src.url)}" target="_blank" rel="noopener noreferrer" title="${escapeAttr(src.title || src.url)}" aria-label="Source ${escapeHtml(nStr)}: ${label}">[${escapeHtml(nStr)}]</a>`;
+      });
+    })
+    .join("");
 }
 
 function sourcesRowHtml(sources) {
@@ -1315,7 +1330,7 @@ function renderContext() {
 // gateway first (Kilo/OpenRouter twins), then best scored in-gateway,
 // then best scored overall. Vision-required turns only move to vision
 // models. Keyless gateways always eligible; keyed only with a saved key.
-const FAILOVER_KINDS = new Set(["auth", "rate", "server", "timeout", "network", "empty", "tools", "model"]);
+const FAILOVER_KINDS = new Set(["auth", "rate", "server", "timeout", "network", "empty", "tools", "model", "http", "context"]);
 function failoverCandidates(filesWanted) {
   const wantVision = (filesWanted || []).some((f) => f.kind === "image");
   const eligible = (m) => {
@@ -1335,9 +1350,18 @@ function failoverCandidates(filesWanted) {
     return sc;
   };
   const pool = state.models.filter((m) => !(m.gate === state.gateway && m.id === state.model) && eligible(m));
-  const sameId = pool.filter((m) => m.id === state.model || m.id.replace(/:free$/, "") === state.model.replace(/:free$/, ""));
-  const rest = pool.filter((m) => !sameId.includes(m)).sort((a, b) => score(b) - score(a) || (b.ctx || 0) - (a.ctx || 0));
-  return [...sameId, ...rest].slice(0, 3);
+  const sameIdOther = pool.filter((m) => m.gate !== state.gateway && (m.id === state.model || m.id.replace(/:free$/, "") === state.model.replace(/:free$/, "")));
+  const otherGw = pool.filter((m) => m.gate !== state.gateway && !sameIdOther.includes(m));
+  const sameGw = pool.filter((m) => m.gate === state.gateway);
+  const byScore = (a, b) => score(b) - score(a) || (b.ctx || 0) - (a.ctx || 0);
+  otherGw.sort(byScore);
+  sameGw.sort(byScore);
+  const ordered = [...sameIdOther, ...otherGw, ...sameGw];
+  if (state._failoverKind === "context") {
+    const curCtx = (state.models.find((m) => m.id === state.model && m.gate === state.gateway) || {}).ctx || 0;
+    ordered.sort((a, b) => ((b.ctx || 0) > curCtx) - ((a.ctx || 0) > curCtx) || byScore(a, b));
+  }
+  return ordered.slice(0, 3);
 }
 
 async function send(text, presetFiles) {
@@ -1345,6 +1369,10 @@ async function send(text, presetFiles) {
   // let in-flight file reads land before capturing attachments
   for (let i = 0; i < 40 && state.staging > 0; i++) {
     await new Promise((r) => setTimeout(r, 100));
+  }
+  if (state.staging > 0) {
+    toast("Still loading that attachment…", "info", 2500);
+    return;
   }
   const content = (text || $("#input").value || "").trim();
   if (!content && !state.files.length) return;
@@ -1401,6 +1429,9 @@ async function send(text, presetFiles) {
     renderChatList();
   }
   const files = presetFiles ? presetFiles.slice() : state.files.slice();
+  // History already carries these attachments (pushed above); only pass
+  // files separately for preset (regenerate) turns to avoid duplicates.
+  const wireFiles = presetFiles ? files : [];
   // Attachments live on the message so they render in the conversation and
   // survive reloads. Text bodies ride along for the wire format only.
   current.messages.push({
@@ -1471,7 +1502,7 @@ async function send(text, presetFiles) {
     { role: "system", content: core.composeSystem([state.custom, current.custom || ""]) },
     ...buildMessages(
       current.messages.filter((m) => m !== assistant),
-      files
+      wireFiles
     ),
   ];
 
@@ -1495,6 +1526,12 @@ async function send(text, presetFiles) {
       requestAnimationFrame(() => {
         paintQueued = false;
         if (bubble) paintStreamBubble(bubble, assistant.content, streamPaintState);
+        if (assistant.reasoning) {
+          const stick =
+            thinkBody.scrollHeight - thinkBody.scrollTop - thinkBody.clientHeight < 40;
+          paintStreamBubble(thinkBody, assistant.reasoning, thinkPaintState);
+          if (stick) thinkBody.scrollTop = thinkBody.scrollHeight;
+        }
         thinkEl.open = true;
         thinkLabel.textContent = assistant.reasoning
           ? `Thinking… ${Math.max(1, Math.round((Date.now() - thinkT0) / 1000))}s`
@@ -1506,7 +1543,7 @@ async function send(text, presetFiles) {
       { role: "system", content: core.composeSystem([state.custom, current.custom || ""]) },
       ...buildMessages(
         current.messages.filter((m) => m !== assistant),
-        files
+        wireFiles
       ),
     ];
     let out;
@@ -1522,12 +1559,7 @@ async function send(text, presetFiles) {
       onReasoning: (chunk) => {
         assistant.reasoning += chunk;
         if (!assistant.reasoningMs) assistant.reasoningMs = Date.now() - thinkT0;
-        // Block-aware paint (see paintStreamBubble); follow unless the
-        // reader scrolled up inside the thinking box.
-        const stick =
-          thinkBody.scrollHeight - thinkBody.scrollTop - thinkBody.clientHeight < 40;
-        paintStreamBubble(thinkBody, assistant.reasoning, thinkPaintState);
-        if (stick) thinkBody.scrollTop = thinkBody.scrollHeight;
+        // Painted by queuePaint (rAF) — no per-chunk layout reads.
         thinkEl.open = true;
         thinkLabel.textContent = `Thinking… ${Math.max(1, Math.round((Date.now() - thinkT0) / 1000))}s`;
         if (liveStatus) liveStatus.textContent = "";
@@ -1551,6 +1583,7 @@ async function send(text, presetFiles) {
     break; // success: exit attempt loop
     } catch (err) {
       const kind = err && err.kind;
+      state._failoverKind = kind;
       const canFailover =
         !(err && err.name === "AbortError") &&
         FAILOVER_KINDS.has(kind) &&
@@ -1942,11 +1975,8 @@ async function addFiles(fileList) {
     const isSvg = file.type === "image/svg+xml" || /\.svg$/i.test(file.name);
     const isPdf = file.type === "application/pdf" || /\.pdf$/i.test(file.name);
     if (isPdf) {
-      // Preview-only for now: many gateways accept PDF parts, but support
-      // varies per model, so it is not inlined into the prompt yet.
-      const dataUrl = await readAsDataUrl(file);
-      state.files.push({ name: file.name, kind: "pdf", dataUrl, size: file.size });
-      renderFiles();
+      toast("PDF text preview isn't wired to models yet — copy the text or attach it as .txt instead.", "info", 4000);
+      continue;
     } else if (isSvg) {
       const text = await readAsText(file);
       state.files.push({ name: file.name, kind: "text", text: text.slice(0, MAX_TEXT), size: file.size });
