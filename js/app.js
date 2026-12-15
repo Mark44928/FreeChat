@@ -386,7 +386,7 @@ function topUpCaps(gw, m) {
 }
 
 function mapCatalogRows(gw, rows) {
-  const derivedGateways = new Set(["agnes", "zai", "nvidia"]);
+  const derivedGateways = new Set(["agnes", "zai"]);
   return rows
     .map((m) => {
       // These catalogs do not expose a usable free/price field. Attach the
