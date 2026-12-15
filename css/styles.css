@@ -39,7 +39,7 @@
   --glass-border: color-mix(in srgb, var(--line-strong) 65%, transparent);
   --font-display: "Fraunces", Georgia, "Times New Roman", serif;
   --font-ui: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --font-mono: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
 }
 
 [data-theme="midnight"] {
@@ -167,8 +167,8 @@
   --glass-border: #2fbf5f;
   --shadow-ring: 0 0 0 1px rgba(51,255,102,0.45), 0 0 18px rgba(51,255,102,0.18);
   --font-display: "VT323", monospace;
-  --font-ui: "IBM Plex Mono", monospace;
-  --font-mono: "Share Tech Mono", monospace;
+  --font-ui: "IBM Plex Sans", sans-serif;
+  --font-mono: "Share Tech", sans-serif;
 }
 [data-theme="old-computer"] body { text-shadow: 0 0 6px rgba(51,255,102,0.5); }
 [data-font="pixel"] body { font-size: 19px; }
@@ -197,45 +197,40 @@
   --font-mono: "VT323", monospace;
 }
 [data-font="terminal"] {
-  --font-display: "Share Tech Mono", monospace;
-  --font-ui: "Share Tech Mono", monospace;
-  --font-mono: "Share Tech Mono", monospace;
+  --font-display: "Share Tech", sans-serif;
+  --font-ui: "Share Tech", sans-serif;
+  --font-mono: "Share Tech", sans-serif;
 }
 [data-font="book"] {
   --font-display: "Merriweather", Georgia, serif;
   --font-ui: "Merriweather", Georgia, serif;
-  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --font-mono: "Inter", system-ui, sans-serif;
 }
 [data-font="rounded"] {
   --font-display: "Quicksand", system-ui, sans-serif;
   --font-ui: "Quicksand", system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --font-mono: "Inter", system-ui, sans-serif;
 }
 [data-font="condensed"] {
   --font-display: "Oswald", sans-serif;
   --font-ui: "Oswald", sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --font-mono: "Inter", system-ui, sans-serif;
 }
 [data-font="handwritten"] {
   --font-display: "Caveat", cursive;
   --font-ui: "Caveat", cursive;
-  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --font-mono: "Inter", system-ui, sans-serif;
 }
 [data-font="handwritten"] body { font-size: 20px; line-height: 1.5; }
 [data-font="slab"] {
   --font-display: "Zilla Slab", Georgia, serif;
   --font-ui: "Zilla Slab", Georgia, serif;
-  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --font-mono: "Inter", system-ui, sans-serif;
 }
 [data-font="mono-pro"] {
-  --font-display: "Fira Code", ui-monospace, monospace;
-  --font-ui: "Fira Code", ui-monospace, monospace;
-  --font-mono: "Fira Code", ui-monospace, monospace;
-}
-[data-font="microsoft-mono"] {
-  --font-display: "Cascadia Code", "Cascadia Mono", ui-monospace, monospace;
-  --font-ui: "Cascadia Code", "Cascadia Mono", ui-monospace, monospace;
-  --font-mono: "Cascadia Code", "Cascadia Mono", ui-monospace, monospace;
+  --font-display: "Fira Sans", system-ui, sans-serif;
+  --font-ui: "Fira Sans", system-ui, sans-serif;
+  --font-mono: "Fira Sans", system-ui, sans-serif;
 }
 
 * { box-sizing: border-box; }
