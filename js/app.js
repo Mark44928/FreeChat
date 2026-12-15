@@ -204,7 +204,7 @@ function storableChats() {
   // Secret chats are never written to storage (session-only). Filtering here
   // means EVERY save path (quota fallback included) respects that.
   return state.chats
-    .filter((c) => !c.secret && !c.shared)
+    .filter((c) => !c.secret && !c.shared && c.messages && c.messages.length > 0)
     .slice(0, 60)
     .map((c) => ({
     ...c,
@@ -255,6 +255,9 @@ function saveChats() {
 }
 function activeChat() {
   return state.chats.find((c) => c.id === state.activeId) || null;
+}
+function blankChat(secret = false) {
+  return state.chats.find((c) => !c.messages || !c.messages.length) || null;
 }
 function newChat(secret = false) {
   const c = {
@@ -2120,7 +2123,15 @@ function wire() {
   $("#scrim").addEventListener("click", () => setSidebar(false));
   $("#sidebar-close").addEventListener("click", () => setSidebar(false));
   const startChat = (secret) => {
-    current = newChat(secret);
+    const existing = blankChat();
+    if (existing) {
+      if (secret && !existing.secret) existing.secret = true;
+      if (secret && existing.title === "New chat") existing.title = "Secret chat";
+      current = existing;
+      state.activeId = existing.id;
+    } else {
+      current = newChat(secret);
+    }
     renderChatList();
     renderChat();
     closeSidebarMobile();
@@ -2382,13 +2393,19 @@ async function boot() {
   syncCustomBox();
   wire();
   const sharedLoaded = loadSharedFromHash();
-  current = sharedLoaded ? current : activeChat();
-  if (!current && state.chats.length) current = state.chats[0];
+  if (!sharedLoaded) {
+    // Match the big apps: open on a blank composer (reuse an existing
+    // empty draft if one somehow survived), never restore the last chat.
+    current = blankChat() || newChat(false);
+  }
   renderChatList();
   renderChat();
   renderModels();
   await loadModels();
-  current = activeChat();
+  if (!sharedLoaded) {
+    // loadModels may auto-pick a model; keep the blank chat current.
+    current = blankChat() || current;
+  }
   renderChat();
   renderKeyFields();
   const paintOnline = () => {

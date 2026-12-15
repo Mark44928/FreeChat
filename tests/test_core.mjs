@@ -309,6 +309,7 @@ check("jump pill entrance keeps centering transform", readFileSync(join(ROOT, "c
 check("current model resolves gate+id exactly (no cross-gate fallback)", appSrc.includes("(m) => m.id === state.model && m.gate === state.gateway") && !appSrc.includes("state.models.find((m) => m.id === state.model) ||")); 
 check("copy button shows check feedback", appSrc.includes("Copied ✓") && appSrc.includes("is-copied"));
 check("keyboard: Esc stops, Shift+Esc focuses, Mod+O new chat", appSrc.includes('e.shiftKey') && appSrc.includes("state.abort.abort()") && appSrc.includes('"o"') && appSrc.includes("startChat(false)"));
+check("blank composer on boot, empty chats pruned, no duplicates", appSrc.includes("blankChat() || newChat(false)") && appSrc.includes("c.messages && c.messages.length > 0") && appSrc.includes("const existing = blankChat()"));
 check("screen-reader completion announcement, no per-token chatter", appSrc.includes("sr-status") && appSrc.includes("aria-busy") && appSrc.includes("Reply complete."));
 check("tts chunked playback with stop state", appSrc.includes("speechChunks") && appSrc.includes("is-speaking") && appSrc.includes("voiceschanged") && appSrc.includes("speechText"));
 check("message buttons target true index, stagger wraps separately", appSrc.includes("messageHtml(m, i)") && appSrc.includes("data-msg=\"${idx}\"") && appSrc.includes("data-edit-msg=\"${idx}\"") && appSrc.includes("const i = idx % 6") && !appSrc.includes("messageHtml(m, i % 6)"));
