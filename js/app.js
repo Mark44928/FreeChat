@@ -385,6 +385,8 @@ function topUpCaps(gw, m) {
   return { ctx, caps, maxOut, efforts };
 }
 
+const derivedGateways = new Set(["agnes", "zai"]);
+
 function synthesizeDerivedRows(gw, rows) {
   if (!derivedGateways.has(gw.id) || !modelIndex) return rows;
   const have = new Set(rows.map((m) => String(m.id || "").replace(/^models\//, "")));
@@ -399,7 +401,6 @@ function synthesizeDerivedRows(gw, rows) {
 }
 
 function mapCatalogRows(gw, rows) {
-  const derivedGateways = new Set(["agnes", "zai"]);
   return synthesizeDerivedRows(gw, rows)
     .map((m) => {
       // These catalogs do not expose a usable free/price field. Attach the
