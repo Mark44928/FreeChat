@@ -385,9 +385,22 @@ function topUpCaps(gw, m) {
   return { ctx, caps, maxOut, efforts };
 }
 
+function synthesizeDerivedRows(gw, rows) {
+  if (!derivedGateways.has(gw.id) || !modelIndex) return rows;
+  const have = new Set(rows.map((m) => String(m.id || "").replace(/^models\//, "")));
+  const extra = core
+    .providerFreeEntries(modelIndex, gw.id)
+    .filter((e) => !have.has(e.id))
+    .map((e) => ({
+      id: e.id,
+      limit: { context: e.ctx || 0, output: e.maxOut || 0 },
+    }));
+  return extra.length ? [...rows, ...extra] : rows;
+}
+
 function mapCatalogRows(gw, rows) {
   const derivedGateways = new Set(["agnes", "zai"]);
-  return rows
+  return synthesizeDerivedRows(gw, rows)
     .map((m) => {
       // These catalogs do not expose a usable free/price field. Attach the
       // provider-scoped models.dev facts when present; freeIndexFilter

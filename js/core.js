@@ -313,6 +313,24 @@ export function buildModelIndex(catalog) {
   return idx;
 }
 
+// All index entries for one provider that pass the derived free test
+// (zero-cost + text + active). Lets catalogs that omit free rows (Z.ai)
+// synthesize them from index facts instead of hardcoding ids.
+export function providerFreeEntries(index, providerId) {
+  if (!index || !providerId) return [];
+  const prefix = providerId + "/";
+  const out = [];
+  for (const [key, entry] of Object.entries(index)) {
+    if (!key.startsWith(prefix)) continue;
+    const id = key.slice(prefix.length);
+    if (id.includes("/") || !entry) continue;
+    if (entry.freeCost === true && entry.textOut === true && entry.active === true) {
+      out.push({ id, ...entry });
+    }
+  }
+  return out;
+}
+
 export function providerIndexLookup(index, providerId, id) {
   if (!index || !providerId || !id) return null;
   const raw = String(id).replace(/^models\//, "");
