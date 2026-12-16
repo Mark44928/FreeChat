@@ -186,6 +186,29 @@ export const GATEWAYS = {
     },
     label: (m) => String(m.id || ""),
   },
+  nvidia: {
+    id: "nvidia",
+    name: "NVIDIA NIM",
+    // Direct NIM sends zero Access-Control-Allow-* headers (browser-blocked).
+    // Catalog rides cors.dev GET; chat rides AllOrigins raw (body-forwarding).
+    base: "https://integrate.api.nvidia.com/v1",
+    proxyGet: "https://proxy.cors.dev/",
+    proxyPost: "https://api.allorigins.win/raw?url=",
+    modelsPath: "/models",
+    browserOk: true,
+    keyed: true,
+    keylessCatalog: true, // /models lists anonymously (via proxy); chat needs a key
+    keyUrl: "https://build.nvidia.com/settings",
+    note: "Your NVIDIA key · via public proxy (best effort)",
+    // Derived: models.dev zero-cost + text + chat-endpoint shaped ids
+    // (inference-api filtering drops models/api catalog noise + guards).
+    isFree: (m) => {
+      if (!freeIndexFilter(m)) return false;
+      const id = String(m.id || "");
+      return /(^|\/)inference-api\.nvidia\.com/.test(id) || /^(nvidia|z-ai|minimaxai|poolside|stepfun-ai|thinkingmachines|moonshotai|mistralai)\//.test(id);
+    },
+    label: (m) => String(m.id || ""),
+  },
   zai: {
     id: "zai",
     name: "Z.ai GLM",
@@ -204,7 +227,7 @@ export const GATEWAYS = {
   },
 };
 
-export const GATEWAY_ORDER = ["kilo", "horde", "google", "groq", "openrouter", "requesty", "hanzo", "agnes", "meganova", "zai"];
+export const GATEWAY_ORDER = ["kilo", "horde", "google", "groq", "openrouter", "requesty", "hanzo", "agnes", "meganova", "nvidia", "zai"];
 
 // For Google/Groq/Agnes, free listings come from provider-scoped models.dev
 // index facts attached by app.js. Missing facts fail closed.
