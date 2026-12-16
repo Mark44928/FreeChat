@@ -2517,9 +2517,17 @@ function syncThemePicker() {
     sel.appendChild(group);
   }
   group.label = "Custom";
+  // Rebuilding innerHTML destroys the <option> nodes; a real <select> whose
+  // selected option was destroyed falls back to its first option, which would
+  // snap the picker to "Default" while data-theme still holds the active
+  // custom theme. Capture the selection and restore it when the theme
+  // survives the rebuild (a builtin selection is never destroyed here, so
+  // only surviving custom ids need restoring).
+  const prev = sel.value;
   group.innerHTML = state.customThemes
     .map((t) => `<option value="${escapeAttr(`custom-${t.id}`)}">${escapeHtml(t.name)}</option>`)
     .join("");
+  if (prev && state.customThemes.some((t) => `custom-${t.id}` === prev)) sel.value = prev;
 }
 function renderCustomThemeList() {
   const list = $("#custom-theme-list");
@@ -2642,6 +2650,16 @@ function openCustomThemeEditor() {
   const name = $("#ct-name");
   if (name) name.value = "";
   applyCtBase();
+  // "Start from" the theme the user is actually on: the base picker can only
+  // list built-ins, so when a CUSTOM theme is active, prefill its own tokens
+  // instead of silently resetting the palette to the default's.
+  const active = state.customThemes.find((t) => `custom-${t.id}` === (store.get(LS.theme) || ""));
+  if (active) {
+    for (const tok of THEME_TOKENS) {
+      const inp = ctInputs[tok];
+      if (inp) inp.value = active.tokens[tok];
+    }
+  }
   ed.hidden = false;
   if (name) name.focus();
 }

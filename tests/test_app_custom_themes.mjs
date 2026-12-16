@@ -205,5 +205,139 @@ check("boot injects the saved rules before applying the theme",
 check("boot lists the theme in the picker + manage list",
   getEl("#theme-custom-group").innerHTML.includes('value="custom-mine"') && getEl("#custom-theme-list").innerHTML.includes("My saved theme"));
 
+// ---------- scenario E: real-browser selectedness (rebuild fallback) ----------
+// The plain stubs above don't model <select> semantics, so they can't see the
+// classic innerHTML-rebuild defect: recreating <option> nodes destroys their
+// selectedness, and a real <select> whose selected option was destroyed falls
+// back to its FIRST option in tree order — the picker would snap to "Default"
+// while data-theme still holds the active custom theme. This scenario swaps in
+// a #theme stub that emulates those semantics (option parse on innerHTML set,
+// first-option reset when the selected option is destroyed) plus an editor
+// stub set, and asserts the picker stays honest across all add/delete combos.
+resetStore();
+const BUILTINS = ["default", "midnight", "solar", "nord", "dracula", "gruvbox", "mono", "light",
+  "catppuccin-mocha", "catppuccin-latte", "rose-pine", "rose-pine-dawn", "tokyo-night", "ayu-dark",
+  "ayu-light", "night-owl", "palenight", "one-dark", "oled", "old-computer", "flat", "flat-dark",
+  "material", "material-you"];
+const ALPHA_TOKENS = { ...TOKENS, paper: "#0a1428", accent: "#ff6600" }; // distinct from the :root mirror
+const builtinOpts = BUILTINS.map((v) => ({ value: v, textContent: v, selected: v === "default" }));
+const themeSel = {
+  tag: "select",
+  _groups: [],
+  addEventListener() {},
+  appendChild(c) { themeSel._groups.push(c); return c; },
+  allOptions() { return [...builtinOpts, ...themeSel._groups.flatMap((g) => g.options)]; },
+  querySelectorAll(sel) { return sel === "option" ? themeSel.allOptions() : []; },
+  // Real select: when the selected option is destroyed, selection resets to
+  // the first option in tree order.
+  selectFirst() {
+    for (const o of themeSel.allOptions()) o.selected = false;
+    const first = themeSel.allOptions()[0];
+    if (first) first.selected = true;
+  },
+};
+Object.defineProperty(themeSel, "value", {
+  get() { const s = themeSel.allOptions().find((o) => o.selected); return s ? s.value : ""; },
+  set(v) { for (const o of themeSel.allOptions()) o.selected = o.value === v; },
+});
+const ctGroup = {
+  tag: "optgroup", label: "", removed: false, options: [],
+  set innerHTML(html) {
+    const hadSelected = ctGroup.options.some((o) => o.selected);
+    // Option nodes are destroyed and recreated: selectedness does not survive.
+    ctGroup.options = [...html.matchAll(/<option value="([^"]*)">([^<]*)<\/option>/g)]
+      .map(([, value, textContent]) => ({ value, textContent, selected: false }));
+    if (hadSelected) themeSel.selectFirst();
+  },
+  get innerHTML() { return ctGroup.options.map((o) => `<option value="${o.value}">${o.textContent}</option>`).join(""); },
+  remove() {
+    ctGroup.removed = true;
+    if (ctGroup.options.some((o) => o.selected)) themeSel.selectFirst();
+  },
+};
+themeSel._groups.push(ctGroup);
+els.set("#theme", themeSel);
+els.set("#theme-custom-group", ctGroup);
+// Editor stubs: #ct-colors parses its own innerHTML into input stubs (the
+// app registers them via querySelectorAll), and the "Add custom theme…"
+// button captures its click handler so the editor can be opened for real.
+const ctBox = getEl("#ct-colors");
+let ctInputStubs = [];
+Object.defineProperty(ctBox, "innerHTML", {
+  configurable: true,
+  get() { return ctBox._html || ""; },
+  set(html) {
+    ctBox._html = html;
+    ctInputStubs = [...html.matchAll(/data-ct-token="([a-z0-9-]+)" value="([^"]*)"/g)]
+      .map(([, tok, val]) => ({ tag: "input", dataset: { ctToken: tok }, value: val }));
+  },
+});
+ctBox.querySelectorAll = (sel) => (sel === "input[data-ct-token]" ? ctInputStubs : []);
+const ctNewBtn = getEl("#custom-theme-new");
+const ctBtnHandlers = {};
+ctNewBtn.addEventListener = (ev, fn) => { (ctBtnHandlers[ev] ||= []).push(fn); };
+store["fc-custom-themes"] = JSON.stringify([
+  { id: "alpha", name: "Alpha", tokens: ALPHA_TOKENS },
+  { id: "beta", name: "Beta", tokens: TOKENS },
+]);
+store["fc-theme"] = "custom-alpha";
+const createdE0 = created.length;
+const modE = await import(new URL("js/app.js?ctE=1", root).href);
+await new Promise((r) => setTimeout(r, 50));
+check("E/boot: saved custom theme is selected in the picker at boot (option exists before applyTheme)",
+  themeSel.value === "custom-alpha" && docAttrs["data-theme"] === "custom-alpha", themeSel.value);
+// The discriminating checks: with a custom theme ACTIVE, rebuilding the
+// optgroup must not move the picker. Pre-fix these read "default".
+modE.addCustomTheme("Gamma", TOKENS);
+check("E/active-custom + add: picker keeps the active custom theme (rebuild must not reset selection)",
+  themeSel.value === "custom-alpha" && docAttrs["data-theme"] === "custom-alpha",
+  `picker=${themeSel.value} data-theme=${docAttrs["data-theme"]}`);
+modE.deleteCustomTheme("beta");
+check("E/active-custom + delete-other: picker keeps the active custom theme",
+  themeSel.value === "custom-alpha", themeSel.value);
+modE.applyTheme("midnight");
+modE.addCustomTheme("Delta", TOKENS);
+check("E/builtin-active + add: builtin selection survives the rebuild (no over-restore)",
+  themeSel.value === "midnight", themeSel.value);
+modE.deleteCustomTheme("delta");
+check("E/builtin-active + delete-other: builtin selection survives the rebuild",
+  themeSel.value === "midnight", themeSel.value);
+modE.applyTheme("custom-gamma");
+modE.deleteCustomTheme("gamma");
+check("E/active-custom + delete-self: picker ends honest on default (theme gone, rules gone)",
+  themeSel.value === "default" && docAttrs["data-theme"] === "default" && store["fc-theme"] === "default"
+  && !ctGroup.innerHTML.includes("custom-gamma"),
+  `picker=${themeSel.value} data-theme=${docAttrs["data-theme"]}`);
+// Editor prefill: opening the editor while a custom theme is active starts
+// from that theme's own tokens (the base picker can only list built-ins).
+modE.applyTheme("custom-alpha");
+getEl("#custom-theme-editor").hidden = true; // markup ships hidden; opening must unhide
+(ctBtnHandlers.click || []).forEach((fn) => fn({ target: ctNewBtn }));
+check("E/editor opens with the active custom theme's tokens prefilled (not the default's)",
+  getEl("#custom-theme-editor").hidden === false
+  && ctInputStubs.length === 13
+  && ctInputStubs.every((inp) => inp.value === ALPHA_TOKENS[inp.dataset.ctToken]),
+  ctInputStubs.map((i) => `${i.dataset.ctToken}=${i.value}`).join(","));
+check("E/editor base picker still lists built-ins only and defaults to default for a custom-active user",
+  getEl("#ct-base").value === "default" && !getEl("#ct-base").innerHTML.includes("custom-"),
+  getEl("#ct-base").innerHTML.slice(0, 80));
+// Delete the last theme while it is active: the group goes away (picker falls
+// back to Default), applyTheme("default") follows, and the managed <style>
+// stays a single consistent element across empty → re-add.
+modE.applyTheme("custom-alpha");
+modE.deleteCustomTheme("alpha");
+const stylesE = () => created.slice(createdE0).filter((e) => e.tag === "style");
+check("E/delete-last-while-active: group removed, picker + data-theme + LS all honest on default",
+  ctGroup.removed === true && themeSel.value === "default" && docAttrs["data-theme"] === "default"
+  && store["fc-theme"] === "default" && getEl("#custom-theme-list").innerHTML.includes("No custom themes yet"),
+  `picker=${themeSel.value} removed=${ctGroup.removed}`);
+check("E/emptied managed <style> stays a single reused element (no duplicate, no orphan)",
+  stylesE().length === 1 && stylesE()[0].textContent === "", `count=${stylesE().length} text=${JSON.stringify(stylesE()[0]?.textContent || "").slice(0, 40)}`);
+modE.addCustomTheme("Alpha again", ALPHA_TOKENS);
+check("E/re-add after empty: rules restored in the same <style>, picker lists it again, selection still honest",
+  stylesE().length === 1 && stylesE()[0].textContent.includes('[data-theme="custom-alpha-again"]')
+  && ctGroup.innerHTML.includes('value="custom-alpha-again"') && themeSel.value === "default",
+  `styles=${stylesE().length} picker=${themeSel.value}`);
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
