@@ -504,7 +504,9 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .font-row:hover { border-color: var(--accent); }
 .font-row:active { transform: scale(0.99); }
 .font-row.is-active { border-color: var(--accent); background: var(--accent-tint); }
-.font-row .f-name { overflow-wrap: anywhere; }
+/* Per-row preview: the name renders in its own family (--row-font is set on
+   the row by the browser; the face itself lazy-loads with the row). */
+.font-row .f-name { overflow-wrap: anywhere; font-family: var(--row-font, inherit); }
 .font-row .f-cat { color: var(--muted); font-size: 11.5px; white-space: nowrap; }
 .font-preview { margin: 0; padding: 10px 12px; border: 1px dashed var(--line-strong); border-radius: 8px; color: var(--ink); font-size: 17px; line-height: 1.5; overflow-wrap: anywhere; }
 .label-mono {

@@ -2700,6 +2700,17 @@ let customFontLink = null; // managed <link> for the active family
 let fontCatalog = null; // session cache of normalized google-font rows
 let fontCatalogLoading = null; // in-flight fetch dedupe
 let fontSearchTimer = 0;
+// Per-row previews: result rows render their family name in that family via
+// a --row-font custom property; the face itself loads lazily (one lean css2
+// <link> per family, only when the row scrolls into view) so a 200-row render
+// never storms the network. Loaded/failed families are session-cached.
+const FONT_PREVIEW_CONCURRENCY = 4; // parallel preview loads; the rest queue
+let fontPreviewObserver = null; // one observer per render/close cycle, never leaked
+const fontPreviewLoaded = new Set(); // families whose preview link loaded (session cache)
+const fontPreviewFailed = new Set(); // families whose preview errored: stay on the fallback face
+const fontPreviewQueue = []; // families waiting for a concurrency slot
+const fontPreviewInFlight = new Set(); // families with a preview link loading right now
+let fontPreviewActive = 0;
 
 // Names travel to three sinks (DOM, css2 URL, CSS stack): strip control
 // chars and quote/backslash, collapse whitespace, cap length. Per-sink
@@ -2874,6 +2885,63 @@ function refreshFontResultsIfOpen() {
   const panel = $("#font-browser");
   if (panel && !panel.hidden) renderFontResults($("#font-search") ? $("#font-search").value : "");
 }
+function queueFontPreview(family) {
+  if (!family || fontPreviewLoaded.has(family) || fontPreviewFailed.has(family) || fontPreviewInFlight.has(family)) return;
+  if (fontPreviewQueue.includes(family)) return;
+  fontPreviewQueue.push(family);
+  pumpFontPreviews();
+}
+function pumpFontPreviews() {
+  while (fontPreviewActive < FONT_PREVIEW_CONCURRENCY && fontPreviewQueue.length) {
+    startFontPreview(fontPreviewQueue.shift());
+  }
+}
+function startFontPreview(family) {
+  fontPreviewInFlight.add(family);
+  fontPreviewActive += 1;
+  const el = document.createElement("link");
+  el.rel = "stylesheet";
+  // Lean preview spec: regular weight only — the row name is the sample
+  // itself, and one weight keeps each preview <link> to a single @font-face
+  // (selection still uses the richer spec from customFontSpecFor).
+  el.href = customFontHref(family, "wght@400");
+  // Silent failure: a rejected family just keeps the fallback face for the
+  // session — toasts stay reserved for actual selections.
+  el.addEventListener("load", () => finishFontPreview(family, true));
+  el.addEventListener("error", () => finishFontPreview(family, false));
+  (document.head || document.body)?.appendChild(el);
+}
+function finishFontPreview(family, ok) {
+  fontPreviewActive = Math.max(0, fontPreviewActive - 1);
+  fontPreviewInFlight.delete(family);
+  if (ok) fontPreviewLoaded.add(family);
+  else fontPreviewFailed.add(family);
+  pumpFontPreviews();
+}
+function disposeFontPreviewObserver() {
+  if (fontPreviewObserver) {
+    fontPreviewObserver.disconnect();
+    fontPreviewObserver = null;
+  }
+  fontPreviewQueue.length = 0; // unstarted families re-queue when rows re-render
+}
+function observeFontPreviewRows() {
+  disposeFontPreviewObserver();
+  const box = $("#font-results");
+  // No IntersectionObserver (old browser): rows keep the fallback face —
+  // the preview is a progressive enhancement, never a 200-font fallback storm.
+  if (!box || typeof IntersectionObserver !== "function") return;
+  const io = new IntersectionObserver((entries) => {
+    for (const en of entries) {
+      if (!en.isIntersecting) continue;
+      io.unobserve(en.target); // one shot: loaded or failed, never watched again
+      const family = en.target && en.target.dataset ? en.target.dataset.fontFamily : "";
+      if (family) queueFontPreview(family);
+    }
+  }, { root: box, rootMargin: "120px" }); // preload just before the row scrolls in
+  fontPreviewObserver = io;
+  for (const row of box.querySelectorAll(".font-row")) io.observe(row);
+}
 export function renderFontResults(query) {
   const box = $("#font-results");
   const status = $("#font-browser-status");
@@ -2882,12 +2950,17 @@ export function renderFontResults(query) {
   const matches = q ? fontCatalog.filter((r) => r.family.toLowerCase().includes(q)) : fontCatalog;
   const shown = matches.slice(0, FONT_RESULT_CAP);
   const active = customFont ? customFont.family : "";
+  // --row-font on the row: the name span reads it, so each family name
+  // renders in its own family (display=swap fallback until the lazy preview
+  // <link> lands). Entities keep the hostile-catalog contract: quotes and
+  // markup can never break the style attribute or the CSS string.
   box.innerHTML = shown
-    .map((r) => `<button type="button" class="font-row${r.family === active ? " is-active" : ""}" data-font-family="${escapeAttr(r.family)}">
+    .map((r) => `<button type="button" class="font-row${r.family === active ? " is-active" : ""}" data-font-family="${escapeAttr(r.family)}" style="--row-font:&quot;${escapeAttr(r.family)}&quot;, sans-serif">
       <span class="f-name">${escapeHtml(r.family)}</span>
       ${r.category ? `<span class="f-cat">${escapeHtml(r.category)}</span>` : ""}
     </button>`)
     .join("");
+  observeFontPreviewRows();
   if (!status) return;
   if (!matches.length) status.textContent = "No families match — try another search.";
   else if (matches.length > shown.length) status.textContent = `Showing ${shown.length} of ${matches.length} families — refine your search.`;
@@ -2908,7 +2981,10 @@ async function refreshFontCatalog() {
     return;
   }
   if (status) status.textContent = "Loading the Google Fonts catalog…";
-  if (box) box.innerHTML = "";
+  if (box) {
+    box.innerHTML = "";
+    disposeFontPreviewObserver(); // rows are gone; nothing left to watch
+  }
   try {
     await loadFontCatalog();
     renderFontResults($("#font-search") ? $("#font-search").value : "");
@@ -2931,6 +3007,7 @@ export function openFontBrowser() {
 function closeFontBrowser() {
   const panel = $("#font-browser");
   if (panel) panel.hidden = true;
+  disposeFontPreviewObserver(); // no observers or queued loads outlive the panel
 }
 
 // ---------- sidebar ----------

@@ -2,8 +2,10 @@
 // Custom Google Font behavior tests: catalog fetch + normalization (hostile
 // metadata), search filter + render cap, selection → fc-custom-font persist →
 // css2 link injection contract (family encoded, weights present), boot
-// restore, clear/custom-pick revert, hostile-storage degradation, escaping
-// contract, catalog-failure toast + retry, and the doc/version pins — run
+// restore, clear/custom-pick revert, per-row preview lazy-loading (observer
+// wiring, concurrency cap, dedupe, silent failure, cleanup), hostile-storage
+// degradation, escaping contract, catalog-failure toast + retry, and the
+// doc/version pins — run
 // under DOM stubs like boot-smoke (markdown-it is stubbed via
 // tests/loader.mjs). Each scenario gets its own module instance (cache-busted
 // query import) seeded through localStorage before the app loads, following
@@ -17,6 +19,8 @@ const created = [];
 const els = new Map(); // selector -> element (per-selector, like a real DOM)
 const docAttrs = {}; // documentElement attributes, recorded for assertions
 const rootStyles = {}; // inline custom properties on <html>, recorded
+const ioInstances = []; // IntersectionObserver stubs, newest last
+const decodeAttr = (s) => String(s).replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
 const mkEl = (tag) => ({
   tag: tag || "",
   classList: { add(){}, remove(){}, toggle(){}, contains: () => false },
@@ -25,14 +29,30 @@ const mkEl = (tag) => ({
   setAttribute(k, v) { (this.attrs ||= {})[k] = String(v); },
   getAttribute(k) { return this.attrs?.[k] ?? null; },
   removeAttribute(k) { if (this.attrs) delete this.attrs[k]; },
-  addEventListener(){}, appendChild(c){ c.parentElement = this; this.children.push(c); return c; }, prepend(){}, remove(){ this.removed = true; if (this.parentElement) this.parentElement.children = this.parentElement.children.filter((x) => x !== this); },
+  listeners: {}, // recorded so scenarios can fire load/error/click events
+  addEventListener(t, fn) { (this.listeners[t] ||= []).push(fn); },
+  fire(t, ev) { for (const fn of this.listeners[t] || []) fn(ev || {}); },
+  appendChild(c){ c.parentElement = this; this.children.push(c); return c; }, prepend(){}, remove(){ this.removed = true; if (this.parentElement) this.parentElement.children = this.parentElement.children.filter((x) => x !== this); },
   // Enough of querySelector for the picker's dynamic "Custom" option lookup.
   querySelector(selStr) {
     const m = /^option\[value='([^']+)'\]$/.exec(String(selStr));
     if (m) return this.children.find((c) => c.tag === "option" && c.value === m[1]) || null;
     return null;
   },
-  querySelectorAll: () => [], focus(){}, closest: () => null,
+  // No HTML parser in the stub: materialize synthetic rows from innerHTML so
+  // the font-browser's IntersectionObserver wiring is exercisable end-to-end.
+  querySelectorAll(sel) {
+    if (sel === ".font-row") {
+      return [...this.innerHTML.matchAll(/data-font-family="([^"]*)"/g)].map((m) => {
+        const el = mkEl("button");
+        el.className = "font-row";
+        el.dataset.fontFamily = decodeAttr(m[1]);
+        return el;
+      });
+    }
+    return [];
+  },
+  focus(){}, closest: () => null,
   click(){ this.clicks = (this.clicks || 0) + 1; },
   innerHTML: "", textContent: "", hidden: false, value: "", checked: false, disabled: false,
   scrollHeight: 0, scrollTop: 0, clientHeight: 0, offsetParent: null, parentElement: null,
@@ -68,6 +88,16 @@ globalThis.addEventListener = () => {};
 globalThis.window = globalThis;
 Object.defineProperty(globalThis, "location", { value: { href: "https://mark44928.github.io/KeylessChat/", protocol: "https:", hash: "", pathname: "/KeylessChat/" }, configurable: true });
 globalThis.speechSynthesis = undefined;
+// IntersectionObserver stub (the app feature-detects the constructor; harnesses
+// without it simply never observe rows). Scenarios fire intersections and
+// inspect the observed rows through the registry below.
+globalThis.IntersectionObserver = class {
+  constructor(cb) { this.cb = cb; this.observed = []; this.disconnected = false; ioInstances.push(this); }
+  observe(el) { this.observed.push(el); }
+  unobserve(el) { this.observed = this.observed.filter((x) => x !== el); }
+  disconnect() { this.disconnected = true; this.observed = []; }
+  intersect(el) { this.cb([{ target: el, isIntersecting: true }], this); }
+};
 
 let passed = 0;
 let failed = 0;
@@ -88,6 +118,7 @@ const reset = (seed = {}) => {
   for (const k of Object.keys(rootStyles)) delete rootStyles[k];
   els.clear();
   created.length = 0;
+  ioInstances.length = 0;
   Object.assign(store, seed);
 };
 const linkEls = () => created.filter((e) => e.tag === "link");
@@ -308,6 +339,10 @@ check("render cap constant is 200", appSrc.includes("FONT_RESULT_CAP = 200"));
 check("css2 link carries an error toast for rejected families", appSrc.includes('el.addEventListener("error"'));
 check("family names go through encodeURIComponent + escapeAttr/escapeHtml",
   appSrc.includes("encodeURIComponent(family)") && appSrc.includes('data-font-family="${escapeAttr(r.family)}"') && appSrc.includes("<span class=\"f-name\">${escapeHtml(r.family)}</span>"));
+check("row names render in their own family via the --row-font token",
+  appSrc.includes('--row-font:&quot;${escapeAttr(r.family)}&quot;') && cssSrc.includes("font-family: var(--row-font, inherit);"));
+check("per-row previews lazy-load under a concurrency cap with a lean wght@400 spec",
+  appSrc.includes("FONT_PREVIEW_CONCURRENCY = 4") && appSrc.includes('customFontHref(family, "wght@400")') && appSrc.includes("new IntersectionObserver"));
 check("picker + panel ids exist in the HTML shell",
   ["font-browse", "font-browser", "font-search", "font-browser-status", "font-retry", "font-results", "font-preview", "font-custom-clear", "font-browser-close"].every((id) => html.includes(`id="${id}"`)));
 check("the browser affordance is labeled and obvious", html.includes("Browse Google Fonts…"));
@@ -320,6 +355,70 @@ check("README documents the full-catalog browser", readme.includes("Browse Googl
 check("AGENTS.md and CRUSH.md stay byte-identical and document the mechanism",
   read("AGENTS.md") === read("CRUSH.md") && read("AGENTS.md").includes("fc-custom-font") && read("CRUSH.md").includes("fc-custom-font"));
 check("gate runs the new test file", read("Makefile").includes("tests/test_app_custom_fonts.mjs"));
+
+// ---------- scenario I: per-row previews lazy-load through the observer ----------
+reset();
+fetchImpl = okFixtureFetch();
+const modI = await import(new URL("js/app.js?cfI=1", root).href);
+await new Promise((r) => setTimeout(r, 50));
+const previewLinks = () => linkEls().filter((e) => /:wght@400&display=swap$/.test(e.href || ""));
+modI.openFontBrowser();
+await new Promise((r) => setTimeout(r, 50));
+const io1 = ioInstances.at(-1);
+check("render wires one observer over the rendered rows",
+  ioInstances.length === 1 && io1.observed.length === 200,
+  `${ioInstances.length} observers / ${io1 ? io1.observed.length : "?"} rows`);
+check("every row name carries its family in --row-font",
+  (rowHtml().match(/--row-font:&quot;/g) || []).length === 200
+  && rowHtml().includes('style="--row-font:&quot;Font 000&quot;, sans-serif"'),
+  rowHtml().slice(0, 200));
+const rows6 = io1.observed.slice(0, 6);
+for (const row of rows6) io1.intersect(row);
+check("intersecting rows load lean wght@400 previews, capped at 4 concurrent",
+  previewLinks().length === 4
+  && previewLinks()[0].href === "https://fonts.googleapis.com/css2?family=Font%20000:wght@400&display=swap",
+  previewLinks().map((e) => e.href).join(" | "));
+io1.intersect(rows6[0]); // duplicate notification while the family is still in flight
+check("in-flight families dedupe to a single link", previewLinks().length === 4);
+previewLinks()[0].fire("load"); // Font 000 done → the queue refills the free slot
+io1.intersect(rows6[0]); // already-loaded family: never re-injected
+check("a loaded family is session-cached — re-intersect adds no link",
+  previewLinks().length === 5 && previewLinks()[4].href.includes("Font%20004"),
+  `${previewLinks().length} links / ${previewLinks()[4] ? previewLinks()[4].href : "?"}`);
+const toastsBeforeFail = toastEls().length;
+previewLinks()[4].fire("error"); // Font 004 rejected by css2
+check("preview failure is silent — no toast, and the queue keeps draining",
+  toastEls().length === toastsBeforeFail && previewLinks().length === 6,
+  `${toastEls().length - toastsBeforeFail} new toasts / ${previewLinks().length} links`);
+modI.renderFontResults("Font 004");
+const io2 = ioInstances.at(-1);
+check("re-render swaps the observer — the old one is disconnected",
+  ioInstances.length === 2 && io1.disconnected === true && io2.observed.length === 1,
+  `${ioInstances.length} observers / io1 disconnected: ${io1.disconnected}`);
+io2.intersect(io2.observed[0]);
+check("a failed family stays on the fallback face — no retry link",
+  previewLinks().length === 6 && io2.observed.length === 0,
+  `${previewLinks().length} links / ${io2.observed.length} observed`);
+for (const i of [1, 2, 3, 5]) previewLinks()[i].fire("load"); // settle the rest
+modI.renderFontResults("");
+const io3 = ioInstances.at(-1);
+const linksBeforeReopen = previewLinks().length;
+for (const row of io3.observed.slice(0, 12)) io3.intersect(row);
+check("browsing again refills the cap and queues the overflow",
+  previewLinks().length === linksBeforeReopen + 4 && io3.observed.length === 188,
+  `${previewLinks().length - linksBeforeReopen} new links / ${io3.observed.length} observed`);
+getEl("#font-browser-close").fire("click");
+check("close hides the panel and disconnects the observer",
+  getEl("#font-browser").hidden === true && io3.disconnected === true);
+const linksAfterClose = previewLinks().length;
+for (const el of previewLinks().slice(-4)) el.fire("load");
+check("close drops the queue — completing in-flight loads starts nothing new",
+  previewLinks().length === linksAfterClose,
+  `${linksAfterClose} → ${previewLinks().length}`);
+modI.renderFontResults("Bad");
+check("the preview style attribute escapes hostile catalog names",
+  rowHtml().includes('--row-font:&quot;Bad Name &lt;b&gt;x&lt;/b&gt;&quot;') && !rowHtml().includes("<b>"),
+  rowHtml().slice(0, 200));
 
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);
