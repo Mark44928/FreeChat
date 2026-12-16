@@ -627,6 +627,14 @@ function paintStreamBubble(el, text, state) {
   if (tailNode) tailNode.textContent = tail ? (state.html ? "\n" + tail : tail) : "";
 }
 
+// Mascot moods (decorative; meaning lives in text/labels, Exa pattern):
+// idle on welcome, thinking while reasoning, working during tools,
+// speaking while tokens stream, happy on complete, error on failure.
+function setMascot(mood) {
+  const m = $("#mascot");
+  if (m) m.dataset.mood = mood;
+}
+
 function currentModelMeta() {
   // Exact gate+id match only: ids collide across gateways (a paid router
   // id can equal a free row elsewhere), and a cross-gate fallback silently
@@ -1502,6 +1510,7 @@ async function send(text, presetFiles) {
   liveStatus.hidden = true;
 
   state.streaming = true;
+  setMascot("thinking");
   $("#send").disabled = true;
   $("#stop").hidden = false;
   state.abort = new AbortController();
@@ -1582,10 +1591,12 @@ async function send(text, presetFiles) {
           thinkLabel.textContent = formatThinkMs(assistant.reasoningMs) || "Thought";
         }
         if (liveStatus) liveStatus.textContent = "";
+        setMascot("speaking");
         queuePaint();
       },
       onTool: (name) => {
         thinkLabel.textContent = `Using ${name}…`;
+        setMascot("working");
       },
     });
 
@@ -1629,6 +1640,8 @@ async function send(text, presetFiles) {
     saveChats();
     renderChat();
     announceDone("Reply complete.");
+    setMascot("happy");
+    setTimeout(() => setMascot("idle"), 1300);
     maybeRefocusComposer();
   } catch (err) {
     bubble?.classList.remove("is-streaming");
@@ -1644,6 +1657,8 @@ async function send(text, presetFiles) {
         current.messages.pop();
         renderChat();
       }
+      setMascot("error");
+      setTimeout(() => setMascot("idle"), 1600);
       announceDone("Reply stopped.");
       maybeRefocusComposer();
       toast("Stopped.", "info", 1600);
@@ -1659,6 +1674,8 @@ async function send(text, presetFiles) {
         current.messages.pop();
         renderChat();
       }
+      setMascot("error");
+      setTimeout(() => setMascot("idle"), 1800);
       announceDone("Reply failed. " + msg);
       showError(msg, err.kind);
     }
