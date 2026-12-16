@@ -21,6 +21,7 @@ const LS = {
   ttsVoice: "fc-tts-voice",
   font: "fc-font",
   mascot: "fc-mascot",
+  jump: "fc-jump",
 };
 
 // One-time move from the KeylessChat keys so returning users keep chats,
@@ -640,6 +641,16 @@ function applyMascot(on) {
   document.documentElement.setAttribute("data-mascot", v);
   const sel = $("#mascot-toggle");
   if (sel) sel.value = v;
+}
+
+function applyJump(on) {
+  const v = on === false || on === "off" ? "off" : "on";
+  store.set(LS.jump, v);
+  document.documentElement.setAttribute("data-jump", v);
+  const sel = $("#jump-toggle");
+  if (sel) sel.value = v;
+  if (v === "off" && jumpBtn) jumpBtn.hidden = true;
+  else paintJump();
 }
 
 function currentModelMeta() {
@@ -2269,6 +2280,7 @@ let jumpBtn = null;
 
 function paintJump() {
   if (!jumpBtn) return;
+  if (document.documentElement.getAttribute("data-jump") === "off") { jumpBtn.hidden = true; return; }
   const area = $("#chat-scroll");
   const away = !scrollPinned && area.scrollHeight - area.scrollTop - area.clientHeight > 64;
   jumpBtn.hidden = !away;
@@ -2463,6 +2475,7 @@ function wire() {
   $("#theme").addEventListener("change", (e) => applyTheme(e.target.value));
   $("#fontstyle")?.addEventListener("change", (e) => applyFont(e.target.value));
   $("#mascot-toggle")?.addEventListener("change", (e) => applyMascot(e.target.value));
+  $("#jump-toggle")?.addEventListener("change", (e) => applyJump(e.target.value));
   $("#composer").addEventListener("submit", (e) => {
     e.preventDefault();
     send();
@@ -2656,6 +2669,8 @@ function wire() {
 async function boot() {
   applyTheme(localStorage.getItem(LS.theme) || "default");
   applyFont(localStorage.getItem(LS.font) || "default");
+  applyMascot(store.get(LS.mascot) || "on");
+  applyJump(store.get(LS.jump) || "on");
   // Phones always start with the drawer closed; a stored "open" is a desktop
   // preference and would cover the whole screen on a phone.
   const storedSidebar = localStorage.getItem(LS.sidebar);
