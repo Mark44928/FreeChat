@@ -2661,7 +2661,9 @@ function openCustomThemeEditor() {
     }
   }
   ed.hidden = false;
-  if (name) name.focus();
+  // Touch: autofocus would pop the soft keyboard over the swatch grid + Save row.
+  const coarse = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
+  if (name && !coarse) name.focus();
 }
 function closeCustomThemeEditor() {
   const ed = $("#custom-theme-editor");

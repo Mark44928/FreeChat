@@ -339,5 +339,37 @@ check("E/re-add after empty: rules restored in the same <style>, picker lists it
   && ctGroup.innerHTML.includes('value="custom-alpha-again"') && themeSel.value === "default",
   `styles=${stylesE().length} picker=${themeSel.value}`);
 
+// Scenario F: the creator stays fully reachable on small/touch screens —
+// the action row pins to the bottom of the scrolling sheet (sticky), panel
+// heights carry vh fallbacks so no-dvh browsers stay scrollable instead of
+// truncating, and opening the editor on a coarse pointer must NOT autofocus
+// (the soft keyboard would cover the swatch grid + Save row).
+resetStore();
+const { readFileSync: readCssF } = await import("node:fs");
+const cssF = readCssF(new URL("css/styles.css", root), "utf8");
+check("F/css: editor action row is sticky so Save/Cancel stay reachable when the grid overflows",
+  cssF.includes(".custom-theme-editor .set-actions { position: sticky; bottom: 0; background: var(--surface); }"));
+check("F/css: panel heights pair vh fallbacks with dvh (no-dvh browsers scroll instead of truncating)",
+  cssF.includes("max-height: 92vh; max-height: 92dvh;") && cssF.includes("height: 100vh; height: 100dvh;"));
+check("F/css: settings-panel rules outrank the generic sheet-panel rule (92dvh intent not silently overridden)",
+  (cssF.match(/\.sheet-panel\.settings-panel/g) || []).length >= 2);
+const fNewBtn = getEl("#custom-theme-new");
+const fHandlers = {};
+fNewBtn.addEventListener = (ev, fn) => { (fHandlers[ev] ||= []).push(fn); };
+let nameFocuses = 0;
+getEl("#ct-name").focus = () => { nameFocuses += 1; };
+globalThis.matchMedia = (q) => ({ matches: String(q).includes("coarse"), addEventListener(){} });
+await import(new URL("js/app.js?ctF=1", root).href);
+await new Promise((r) => setTimeout(r, 50));
+getEl("#custom-theme-editor").hidden = true;
+(fHandlers.click || []).forEach((fn) => fn({ target: fNewBtn }));
+check("F/touch: opening the editor on a coarse pointer does not autofocus the name field",
+  getEl("#custom-theme-editor").hidden === false && nameFocuses === 0, `focuses=${nameFocuses}`);
+globalThis.matchMedia = () => ({ matches: false, addEventListener(){} });
+getEl("#custom-theme-editor").hidden = true;
+(fHandlers.click || []).forEach((fn) => fn({ target: fNewBtn }));
+check("F/desktop: opening the editor with a fine pointer still focuses the name field",
+  nameFocuses === 1, `focuses=${nameFocuses}`);
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
