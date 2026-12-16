@@ -779,12 +779,12 @@ export function sharePayload(chat) {
 
 // --- Chat import (pure, hardened) ---
 // Accepts one chat object or an array of them (the shape exportChatMenu
-// writes as JSON). Fields are whitelisted, not spread: a crafted file can
+// and export-all write as JSON). Fields are whitelisted, not spread: a crafted file can
 // smuggle nothing in — no keys exist in chat objects, and unknown or
 // oversized fields are dropped. Tool turns are refused (they reference
 // tool_calls we cannot reconstruct), image payloads must be small data:image
 // URLs, and every string is capped.
-const IMPORT_MAX_CHATS = 50;
+const IMPORT_MAX_CHATS = 500; // one file; export-all writes at most the 60-chat save cap, so a user's own full export always re-imports whole
 const IMPORT_MAX_MSGS = 500;
 const IMPORT_MAX_IMAGE_CHARS = 2_000_000;
 let importSeq = 0; // guarantees unique ids even for same-millisecond imports
@@ -799,7 +799,12 @@ export function parseChatImport(raw) {
   const list = Array.isArray(data) ? data : [data];
   const chats = [];
   const stamp = Date.now().toString(36);
-  for (const c of list.slice(0, IMPORT_MAX_CHATS)) {
+  // Over-cap fails loudly instead of silently truncating: half an import
+  // is worse than none, and a user's own export must re-import whole.
+  if (list.length > IMPORT_MAX_CHATS) {
+    return { chats: [], error: `too many chats in one file (${list.length} — the limit is ${IMPORT_MAX_CHATS}; split it into smaller parts)` };
+  }
+  for (const c of list) {
     if (!c || typeof c !== "object" || !Array.isArray(c.messages)) continue;
     const messages = [];
     for (const m of c.messages.slice(0, IMPORT_MAX_MSGS)) {

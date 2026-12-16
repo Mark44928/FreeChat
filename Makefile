@@ -22,6 +22,7 @@ test:
 	@node tests/test_core.mjs
 	@node --loader ./tests/loader.mjs tests/boot-smoke.mjs 2>/dev/null || node --experimental-loader ./tests/loader.mjs tests/boot-smoke.mjs
 	@node --loader ./tests/loader.mjs tests/test_app_citations.mjs 2>/dev/null || node --experimental-loader ./tests/loader.mjs tests/test_app_citations.mjs
+	@node --loader ./tests/loader.mjs tests/test_app_export.mjs 2>/dev/null || node --experimental-loader ./tests/loader.mjs tests/test_app_export.mjs
 
 # Local preview (needed for ES modules + service worker; file:// won't work).
 start:

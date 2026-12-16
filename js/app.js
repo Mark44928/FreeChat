@@ -1957,6 +1957,39 @@ function exportChatMenu(id) {
   toast("Exported.", "ok", 1600);
 }
 
+// Export every saved chat as ONE JSON file: a bare array of the same chat
+// objects importChatsFromFile accepts back (parseChatImport takes arrays,
+// so zero parser relaxation). The source is storableChats() — the exact set
+// every save path persists — so secret chats (never persisted by design)
+// and read-only shared-link copies are excluded by that same filter, not by
+// a second rule that could drift. Attachments carry the stored shapes
+// (thumbnails, capped text) — the same trim localStorage already applies.
+export function buildAllChatsExport() {
+  const chats = storableChats();
+  const json = JSON.stringify(chats);
+  return { count: chats.length, json, bytes: new TextEncoder().encode(json).length };
+}
+
+// Exported for tests/test_app_export.mjs (same pattern as the citation
+// renderers): the click handler itself, so toast + download are testable.
+export function exportAllChats() {
+  const { count, json, bytes } = buildAllChatsExport();
+  if (!count) {
+    toast("No saved chats to export — secret chats are never included.", "info", 3500);
+    return;
+  }
+  downloadText(`freechat-chats-${new Date().toISOString().slice(0, 10)}.json`, json, "application/json");
+  const note = `Exported ${count} chat${count === 1 ? "" : "s"} (secret chats are never included).`;
+  if (bytes > 20 * 1024 * 1024) {
+    // Size honesty: dataUrl attachments can make a big file. Never silently
+    // truncate — warn that it may exceed the import guard (same 20 MB that
+    // importChatsFromFile enforces) on the way back in.
+    toast(`${note} Warning: ${(bytes / 1048576).toFixed(1)} MB — over the 20 MB import limit, so it may not re-import.`, "info", 8000);
+  } else {
+    toast(note, "ok", 3500);
+  }
+}
+
 // Import chats back from an exported JSON file (or an array of them).
 // Parsing/validation lives in core.parseChatImport (pure + whitelisted);
 // this only reads the file and merges. Nothing is uploaded anywhere.
@@ -2609,6 +2642,7 @@ function wire() {
     renderChatList();
   });
   $("#new-chat").addEventListener("click", () => startChat(false));
+  $("#export-all-chats")?.addEventListener("click", exportAllChats);
   $("#import-chats")?.addEventListener("click", () => $("#import-input")?.click());
   $("#import-input")?.addEventListener("change", (e) => {
     const f = e.target.files && e.target.files[0];

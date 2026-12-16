@@ -461,6 +461,7 @@ check("import whitelists attachments (text capped, big image dropped, data:image
 check("import keeps failed flags for retry, drops empty assistant noise", (() => { const r = core.parseChatImport(JSON.stringify({ messages: [{ role: "assistant", content: "", failed: true, failMsg: "boom", failKind: "rate" }, { role: "assistant", content: "" }] })); const ms = r.chats[0].messages; return ms.length === 1 && ms[0].failed === true && ms[0].failKind === "rate"; })());
 check("import round-trips an exported chat (title + ts)", (() => { const chat = { title: "RT", messages: [{ role: "user", content: "q" }, { role: "assistant", content: "a", ts: 123456 }] }; const r = core.parseChatImport(JSON.stringify(chat)); return r.error === "" && r.chats[0].title === "RT" && r.chats[0].messages[1].ts === 123456; })());
 check("import ids stay unique across rapid imports", (() => { const mk = () => core.parseChatImport('[{"messages":[{"role":"user","content":"1"}]}]').chats[0].id; const ids = new Set(Array.from({ length: 20 }, mk)); return ids.size === 20; })());
+check("import caps one file at 500 chats, errors over-cap (no silent truncation)", (() => { const mk = (n) => JSON.stringify(Array.from({ length: n }, (_, i) => ({ title: "C" + i, messages: [{ role: "user", content: "q" + i }] }))); const ok = core.parseChatImport(mk(500)); const over = core.parseChatImport(mk(501)); return ok.error === "" && ok.chats.length === 500 && over.chats.length === 0 && over.error.includes("501") && over.error.includes("500"); })());
 
 // ---------- overhaul contracts: message actions, failed turns, import, onboarding ----------
 check("message delete wired with undo", appSrc.includes("function deleteMessage") && appSrc.includes('data-del-msg="${idx}"') && appSrc.includes("toastWithUndo"));
@@ -468,6 +469,9 @@ check("failed turns persist with retry + kind hints", appSrc.includes("assistant
 check("failed turns excluded from wire history", appSrc.includes("!m.failed"));
 check("offline send guard in send()", appSrc.includes("navigator.onLine === false"));
 check("chat import wired end-to-end", appSrc.includes("core.parseChatImport") && appSrc.includes("function importChatsFromFile") && html.includes('id="import-chats"') && html.includes('id="import-input"'));
+check("export all wired end-to-end", appSrc.includes("function exportAllChats") && appSrc.includes("function buildAllChatsExport") && appSrc.includes('$("#export-all-chats")?.addEventListener("click", exportAllChats);') && html.includes('id="export-all-chats"') && html.includes("Export all chats…"));
+check("export all serializes the saved set (storableChats), never raw state", appSrc.includes("const chats = storableChats();") && /function buildAllChatsExport\(\) \{[^}]*storableChats\(\)/.test(appSrc));
+check("export all toast is honest about secret exclusion", appSrc.includes("(secret chats are never included)") && appSrc.includes("No saved chats to export"));
 check("first-run onboarding card + dismissal", html.includes('id="onboard-card"') && html.includes('id="onboard-dismiss"') && appSrc.includes("fc-onboarded") && appSrc.includes("state.onboarded"));
 check("per-message token counts mirror the meter", appSrc.includes("function msgTokens") && appSrc.includes("msg-count") && appSrc.includes("chars += 3600"));
 check("deleteMessage + importChatsFromFile defined", (() => { const defined = new Set([...appSrc.matchAll(/(?:async\s+)?function\s+([A-Za-z_$][\w$]*)/g)].map((m) => m[1])); return defined.has("deleteMessage") && defined.has("importChatsFromFile") && defined.has("msgTokens") && defined.has("countHtml"); })());
@@ -509,6 +513,8 @@ check("rename commit runs once (Enter then blur)", appSrc.includes("if (done.don
 check("message time chip guards corrupt ts", appSrc.includes("function msgTimeHtml(ts)") && !appSrc.includes('datetime="${new Date(m.ts).toISOString()}"'));
 const swSrc = readFileSync(join(ROOT, "sw.js"), "utf8");
 check("service worker: code network-first, static assets cache-first", swSrc.includes("if (isCode)") && (swSrc.match(/isCode/g) || []).length >= 2 && swSrc.includes("Network-first for code"));
+check("sw VERSION bumped past v14 (export-all shell change)", !swSrc.includes("freechat-v14") && /freechat-v\d+/.test(swSrc));
+check("README documents export all chats", (() => { const readme = readFileSync(join(ROOT, "README.md"), "utf8"); return readme.includes("Export all chats") && readme.includes("secret chats are never included"); })());
 check("dead selectors removed (c-del/tool-head/chat-tab)", !cssText.includes(".c-del") && !cssText.includes(".tool-head") && !cssText.includes(".chat-tab"));
 
 // ---------- citation sources: tool loop collects web_search results ----------
