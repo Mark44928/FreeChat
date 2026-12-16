@@ -769,11 +769,28 @@ export function summariseTool(name, args, result) {
     return `Search results for "${result.query}":\n${lines.join("\n")}`;
   }
   if (name === "get_weather" && result.temperature_c !== undefined) {
-    return (
+    let summary =
       `Weather in ${result.place}: ${result.temperature_c} °C (feels like ${result.feels_like_c} °C), ` +
       `${result.condition}, humidity ${result.humidity_pct}%, wind ${result.wind_kmh} km/h ` +
-      `— from Open-Meteo.`
-    );
+      `— from Open-Meteo.`;
+    if (Array.isArray(result.daily) && result.daily.length) {
+      // Compact forecast (≤3 days) so the fallback can answer "weekend" and
+      // "tomorrow" questions too; each line stays short and skippable.
+      const num = (v) => (typeof v === "number" ? Math.round(v) : null);
+      const dayLines = result.daily.slice(0, 3).map((day) => {
+        const dt = day.date ? new Date(`${day.date}T00:00:00`) : null;
+        const label = dt && !isNaN(dt.getTime()) ? dt.toLocaleDateString("en-US", { weekday: "short" }) : "?";
+        const hi = num(day.high_c);
+        const lo = num(day.low_c);
+        const bits = [];
+        if (hi !== null || lo !== null) bits.push(`${hi ?? "?"}°/${lo ?? "?"}°`);
+        if (num(day.rain_chance_pct) !== null) bits.push(`rain ${num(day.rain_chance_pct)}%`);
+        if (num(day.uv_max) !== null) bits.push(`UV ${num(day.uv_max)}`);
+        return `${label}${day.condition ? ` ${day.condition}` : ""}: ${bits.join(" · ") || "—"}`;
+      });
+      summary += `\nForecast:\n${dayLines.join("\n")}`;
+    }
+    return summary;
   }
   if (name === "get_air_quality" && result.us_aqi !== undefined) {
     return (

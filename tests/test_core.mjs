@@ -199,6 +199,90 @@ const wx = summariseTool("get_weather", { city: "Manila" }, {
 check("tool summary includes temp", wx.includes("27 °C"));
 check("tool summary cites source", wx.includes("Open-Meteo"));
 check("tool summary empty on error", summariseTool("get_weather", {}, { error: "nope" }) === "");
+check("weather summary without daily data has no forecast section", !wx.includes("Forecast:"));
+
+// ---------- weather tool: current + 7-day forecast (mocked fetch, no network) ----------
+check("weather tool description promises forecast + UV", /forecast/i.test(core.WEATHER_TOOL.function.description) && /UV/i.test(core.WEATHER_TOOL.function.description) && core.WEATHER_TOOL.function.description.includes("7-day"), core.WEATHER_TOOL.function.description);
+check("system prompt get_weather mentions 7-day forecast", /get_weather\(city\) for current weather and a 7-day forecast anywhere/.test(core.SYSTEM_PROMPT));
+{
+  const realFetch = globalThis.fetch;
+  let forecastUrl = "";
+  globalThis.fetch = async (url) => {
+    const u = String(url || "");
+    if (u.includes("geocoding-api.open-meteo.com")) {
+      return { ok: true, status: 200, json: async () => ({ results: [{ name: "Manila", admin1: "Metro Manila", country: "Philippines", latitude: 14.6, longitude: 121.0 }] }) };
+    }
+    forecastUrl = u;
+    return { ok: true, status: 200, json: async () => ({
+      current: { temperature_2m: 28, apparent_temperature: 31.3, relative_humidity_2m: 68, wind_speed_10m: 10.1, weather_code: 1 },
+      daily: {
+        time: ["2026-12-16", "2026-12-17", "2026-12-18", "2026-12-19", "2026-12-20", "2026-12-21", "2026-12-22"],
+        weather_code: [1, 2, 3, 61, 95, 0, 45],
+        temperature_2m_max: [33, 33.2, 31, 29, 28, 32, 30],
+        temperature_2m_min: [26, 25, 25, 24, 24, 25, 24],
+        precipitation_probability_max: [10, 20, 40, 80, 90, 5, 0],
+        uv_index_max: [6.5, 6.8, 4, 3, 2, 7, 5],
+      },
+    }) };
+  };
+  try {
+    const wxFull = await core.weatherTool("Manila");
+    check("weather URL keeps current vars and adds daily + forecast_days=7", forecastUrl.includes("current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code") && forecastUrl.includes("daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,uv_index_max") && forecastUrl.includes("forecast_days=7") && forecastUrl.includes("timezone=auto"), forecastUrl);
+    check("weather result current fields unchanged", wxFull.place === "Manila, Metro Manila, Philippines" && wxFull.temperature_c === 28 && wxFull.feels_like_c === 31.3 && wxFull.humidity_pct === 68 && wxFull.wind_kmh === 10.1 && wxFull.condition === "mainly clear", JSON.stringify(wxFull));
+    check("weather result daily has 7 entries", Array.isArray(wxFull.daily) && wxFull.daily.length === 7, JSON.stringify(wxFull.daily && wxFull.daily.length));
+    check("daily entries carry date, WCODE condition, temps, rain, UV", wxFull.daily[3].date === "2026-12-19" && wxFull.daily[3].condition === "light rain" && wxFull.daily[3].high_c === 29 && wxFull.daily[3].low_c === 24 && wxFull.daily[3].rain_chance_pct === 80 && wxFull.daily[3].uv_max === 3, JSON.stringify(wxFull.daily[3]));
+  } catch (err) {
+    check("weather URL keeps current vars and adds daily + forecast_days=7", false, String((err && err.message) || err));
+    check("weather result current fields unchanged", false, String((err && err.message) || err));
+    check("weather result daily has 7 entries", false, String((err && err.message) || err));
+    check("daily entries carry date, WCODE condition, temps, rain, UV", false, String((err && err.message) || err));
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+}
+// Null-safety: a partial or missing daily block must never throw; current
+// fields stay valid either way.
+{
+  const realFetch = globalThis.fetch;
+  let mode = "partial";
+  globalThis.fetch = async (url) => {
+    const u = String(url || "");
+    if (u.includes("geocoding-api.open-meteo.com")) {
+      return { ok: true, status: 200, json: async () => ({ results: [{ name: "Tokyo", latitude: 35.7, longitude: 139.7 }] }) };
+    }
+    if (mode === "partial") return { ok: true, status: 200, json: async () => ({ current: { temperature_2m: 10 }, daily: { time: ["2026-12-16"] } }) };
+    return { ok: true, status: 200, json: async () => ({ current: { temperature_2m: 10 } }) };
+  };
+  try {
+    mode = "partial";
+    const partial = await core.weatherTool("Tokyo");
+    check("partial daily degrades to null fields (no throw)", partial.daily && partial.daily.length === 1 && partial.daily[0].date === "2026-12-16" && partial.daily[0].condition === null && partial.daily[0].high_c === null && partial.daily[0].low_c === null && partial.daily[0].rain_chance_pct === null && partial.daily[0].uv_max === null, JSON.stringify(partial));
+    mode = "nodaily";
+    const none = await core.weatherTool("Tokyo");
+    check("missing daily block omits daily (current-only stays valid)", !("daily" in none) && none.temperature_c === 10, JSON.stringify(none));
+  } catch (err) {
+    check("partial daily degrades to null fields (no throw)", false, String((err && err.message) || err));
+    check("missing daily block omits daily (current-only stays valid)", false, String((err && err.message) || err));
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+}
+// summariseTool forecast lines: present with daily data, ≤3 days, one line per day.
+const wxForecast = summariseTool("get_weather", { city: "Manila" }, {
+  place: "Manila, Philippines", temperature_c: 27, feels_like_c: 31,
+  humidity_pct: 70, wind_kmh: 2.5, condition: "mainly clear",
+  daily: [
+    { date: "2026-12-16", condition: "mainly clear", high_c: 30, low_c: 24, rain_chance_pct: 10, uv_max: 6 },
+    { date: "2026-12-17", condition: "rain", high_c: 28, low_c: 24, rain_chance_pct: 80, uv_max: 3 },
+    { date: "2026-12-18", condition: "overcast", high_c: 29, low_c: 25, rain_chance_pct: 40, uv_max: 4 },
+    { date: "2026-12-19", condition: "clear sky", high_c: 99, low_c: 24, rain_chance_pct: 0, uv_max: 9 },
+  ],
+});
+check("forecast summary keeps the current line", wxForecast.includes("27 °C") && wxForecast.includes("Open-Meteo"));
+check("forecast summary appends a Forecast section", wxForecast.includes("Forecast:"));
+check("forecast lines carry temps, rain chance, UV", wxForecast.includes("30°/24°") && wxForecast.includes("rain 10%") && wxForecast.includes("UV 6") && wxForecast.includes("rain 80%"));
+check("forecast summary caps at 3 days (4th day dropped)", !wxForecast.includes("99°") && !wxForecast.includes("UV 9"));
+check("forecast summary has exactly 3 day lines", wxForecast.split("Forecast:")[1].trim().split("\n").length === 3, wxForecast.split("Forecast:")[1]);
 check("air summary includes AQI band", summariseTool("get_air_quality", {}, { place: "Berlin", us_aqi: 42, aqi_band: "good", pm25_ugm3: 5, pm10_ugm3: 9, ozone_ugm3: 40, uv_index: 3 }).includes("US AQI 42 (good)"));
 check("currency summary includes result", summariseTool("convert_currency", {}, { from: "USD", to: "EUR", amount: 100, rate: 0.92, result: 92, date: "2026-12-14" }).includes("= 92 EUR"));
 check("time summary includes datetime", summariseTool("get_time", {}, { city: "Tokyo", timezone: "Asia/Tokyo", datetime: "2026-12-14T10:00:00+09:00", utc_offset: "+09:00", dst: false }).includes("2026-12-14T10:00:00+09:00"));

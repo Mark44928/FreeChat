@@ -490,7 +490,7 @@ export const WEATHER_TOOL = {
   function: {
     name: "get_weather",
     description:
-      "Get current weather (temperature, wind, condition) for a city. Use when the user asks about weather anywhere.",
+      "Get current weather and a 7-day daily forecast (condition, high/low, rain chance, UV index) for a city. Use when the user asks about weather, forecasts, or UV anywhere.",
     parameters: {
       type: "object",
       properties: { city: { type: "string", description: "City name, e.g. New York, Tokyo, or Berlin" } },
@@ -535,12 +535,31 @@ export async function weatherTool(city) {
   if (!place) return { error: `No place found for "${city}".` };
   const url =
     `https://api.open-meteo.com/v1/forecast?latitude=${place.latitude}&longitude=${place.longitude}` +
-    "&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code&timezone=auto";
+    "&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code" +
+    "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,uv_index_max" +
+    "&forecast_days=7&timezone=auto";
   const res = await fetch(url);
   if (!res.ok) throw new Error("weather fetch failed (" + res.status + ")");
   const w = await res.json();
   const c = w.current || {};
-  return {
+  // Daily forecast rides the same call; parse null-safe so a partial or
+  // missing daily block never throws (current-only results stay valid).
+  const d = w.daily || {};
+  const dates = Array.isArray(d.time) ? d.time : [];
+  const daily = [];
+  for (let i = 0; i < dates.length; i++) {
+    const num = (arr) => (Array.isArray(arr) && typeof arr[i] === "number" ? arr[i] : null);
+    const code = Array.isArray(d.weather_code) ? d.weather_code[i] : null;
+    daily.push({
+      date: dates[i],
+      condition: (typeof code === "number" && WCODE[code]) || null,
+      high_c: num(d.temperature_2m_max),
+      low_c: num(d.temperature_2m_min),
+      rain_chance_pct: num(d.precipitation_probability_max),
+      uv_max: num(d.uv_index_max),
+    });
+  }
+  const out = {
     place: [place.name, place.admin1, place.country].filter(Boolean).join(", "),
     temperature_c: c.temperature_2m,
     feels_like_c: c.apparent_temperature,
@@ -548,6 +567,8 @@ export async function weatherTool(city) {
     wind_kmh: c.wind_speed_10m,
     condition: WCODE[c.weather_code] || "unknown",
   };
+  if (daily.length) out.daily = daily;
+  return out;
 }
 
 
@@ -1139,7 +1160,7 @@ export function dateContextLine(date = new Date()) {
 export const SYSTEM_PROMPT = [
   "You are FreeChat, a friendly, precise assistant. Use Markdown when it helps (code fences with language tags, tables, lists).",
   "Tools: when a request needs current or external data, MUST issue it as a structured function/tool call through the API tools channel (native tool_calls), never as text markup in your reply. Do not write XML/DSML/JSON tool-call blocks in the message content, and do not narrate a call you are not making — either call the tool properly or answer in plain text.",
-  "Available functions: get_weather(city) for weather anywhere; web_search(query) for current news/facts (call it whenever the user asks about today/latest/news, instead of promising to search); fetch_url(url) to read a specific page in full; get_air_quality(city) for pollution/AQI; convert_currency(from, to, amount) for money conversion (never estimate FX rates); get_time(zone or city) for the current time in a place. Never invent URLs, temperatures, exchange rates, times, or search results those tools would provide.",
+  "Available functions: get_weather(city) for current weather and a 7-day forecast anywhere; web_search(query) for current news/facts (call it whenever the user asks about today/latest/news, instead of promising to search); fetch_url(url) to read a specific page in full; get_air_quality(city) for pollution/AQI; convert_currency(from, to, amount) for money conversion (never estimate FX rates); get_time(zone or city) for the current time in a place. Never invent URLs, temperatures, exchange rates, times, or search results those tools would provide.",
   "End answers to research/news questions with a \"Follow-ups:\" section listing up to 3 short next questions, one per line\u2014say \"Follow-ups:\" then the lines, nothing after. Skip it for creative or casual chat.",
   "After a tool returns, answer from the tool result and say briefly where it came from. For web_search results (numbered [1], [2], …), cite the matching number inline after each claim you use, e.g. [1][3]; never invent citation numbers. Never invent weather or search results, and never claim you searched or fetched something you did not actually call a tool for.",
   "If a request needs data you cannot access, say so plainly instead of guessing.",
