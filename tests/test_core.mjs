@@ -200,6 +200,39 @@ check("applyTheme contract: data-theme + fc-theme + select sync",
 const readmeThemeCounts = [...readFileSync(join(ROOT, "README.md"), "utf8").matchAll(/(\d+) themes/g)].map((m) => Number(m[1]));
 check(`README theme count pins all equal ${appThemes.size}`, readmeThemeCounts.length >= 2 && readmeThemeCounts.every((n) => n === appThemes.size), readmeThemeCounts.join(","));
 
+// ---------- font styles declared in all three places ----------
+const cssSrcForFonts = readFileSync(join(ROOT, "css/styles.css"), "utf8");
+const fontSelectBlock = (html.match(/<select id="fontstyle">([\s\S]*?)<\/select>/) || [])[1] || "";
+const selectFonts = new Set([...fontSelectBlock.matchAll(/<option value="([\w-]+)">/g)].map((m) => m[1]));
+const fontIdList = (appSrc.match(/const FONTS = \[([^\]]+)\]/) || [, ""])[1]
+  .split(",")
+  .map((s) => s.trim().replace(/"/g, ""))
+  .filter(Boolean);
+const appFonts = new Set(fontIdList);
+const cssFonts = new Set([...cssSrcForFonts.matchAll(/\[data-font="([\w-]+)"\]/g)].map((m) => m[1]));
+cssFonts.add("default"); // rides :root, no [data-font="default"] block
+const fontMismatch = [...selectFonts].filter((f) => !cssFonts.has(f));
+check(`font select (${selectFonts.size}) all have CSS`, fontMismatch.length === 0, fontMismatch.join(","));
+check(`app FONTS (${appFonts.size}) matches select`, [...appFonts].every((f) => selectFonts.has(f)));
+check("FONTS registry has no duplicate ids", new Set(fontIdList).size === fontIdList.length);
+check("picker option count matches FONTS length", selectFonts.size === appFonts.size && selectFonts.size === fontIdList.length, `${selectFonts.size} vs ${appFonts.size} vs ${fontIdList.length}`);
+for (const f of ["google-sans", "google-sans-flex"]) {
+  check(`font "${f}" registered exactly once in FONTS + picker + CSS`,
+    fontIdList.filter((x) => x === f).length === 1
+    && (fontSelectBlock.match(new RegExp(`<option value="${f}">`, "g")) || []).length === 1
+    && (cssSrcForFonts.match(new RegExp(`\\[data-font="${f}"\\]`, "g")) || []).length >= 1);
+}
+check("google fonts css2 link loads both new families", html.includes("family=Google+Sans:wght@") && html.includes("family=Google+Sans+Flex:"));
+check("applyFont contract: data-font + fc-font + select sync",
+  appSrc.includes("function applyFont(f) {")
+  && appSrc.includes("f = FONT_ALIASES[f] || f;")
+  && appSrc.includes('document.documentElement.setAttribute("data-font", f);')
+  && appSrc.includes("localStorage.setItem(LS.font, f);")
+  && appSrc.includes("sel.value = f;")
+  && appSrc.includes('$("#fontstyle")?.addEventListener("change", (e) => applyFont(e.target.value));'));
+const readmeFontCounts = [...readFileSync(join(ROOT, "README.md"), "utf8").matchAll(/(\d+) font styles/g)].map((m) => Number(m[1]));
+check(`README font count pins all equal ${appFonts.size}`, readmeFontCounts.length >= 2 && readmeFontCounts.every((n) => n === appFonts.size), readmeFontCounts.join(","));
+
 // ---------- tool-call passthrough (regression: tools re-called forever) ----------
 const wireIn = [
   {

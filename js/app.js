@@ -2383,7 +2383,7 @@ function applyTheme(t) {
   $("#theme").value = t;
 }
 
-const FONTS = ["default", "typewriter", "pixel", "terminal", "book", "rounded", "condensed", "handwritten", "slab", "mono-pro", "grotesk", "humanist", "elegant", "novel", "workspace", "display", "silly"];
+const FONTS = ["default", "typewriter", "pixel", "terminal", "book", "rounded", "condensed", "handwritten", "slab", "mono-pro", "grotesk", "humanist", "elegant", "novel", "workspace", "display", "google-sans", "google-sans-flex", "silly"];
 const FONT_ALIASES = { "microsoft-mono": "default" };
 function applyFont(f) {
   f = FONT_ALIASES[f] || f;

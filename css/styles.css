@@ -325,6 +325,16 @@
   --font-ui: "Archivo", system-ui, sans-serif;
   --font-mono: "Archivo", system-ui, sans-serif;
 }
+[data-font="google-sans"] {
+  --font-display: "Google Sans", system-ui, sans-serif;
+  --font-ui: "Google Sans", system-ui, sans-serif;
+  --font-mono: "Google Sans", system-ui, sans-serif;
+}
+[data-font="google-sans-flex"] {
+  --font-display: "Google Sans Flex", system-ui, sans-serif;
+  --font-ui: "Google Sans Flex", system-ui, sans-serif;
+  --font-mono: "Google Sans Flex", system-ui, sans-serif;
+}
 [data-font="silly"] {
   --font-display: "Comic Neue", "Comic Sans MS", cursive;
   --font-ui: "Comic Neue", "Comic Sans MS", cursive;
