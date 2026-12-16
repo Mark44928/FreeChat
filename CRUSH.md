@@ -46,5 +46,6 @@ node tests/test_core.mjs
 ## Tasks
 
 - New theme: add `[data-theme="x"]` vars in `css/styles.css`, an `<option>` in `index.html`, and add the id to `THEMES` in `js/app.js` — the test enforces all three.
+- Custom theme (user-made): a different mechanism — saved to `fc-custom-themes` (localStorage, on-device only), injected at runtime as a `[data-theme="custom-<id>"]` rule in one managed `<style>`. Not part of the static three-place set above, and never in chat exports; the theme-count pins keep counting built-ins only.
 - New tool: add schema to `TOOLS` and a branch in `runTool()` (js/core.js); keep it CORS-clean and keyless.
 - New gateway: extend `GATEWAYS` with `isFree`, `modelsPath`, `browserOk` (+ `keyed`/`keyUrl` for BYO-key); add id to `GATEWAY_ORDER`; check CORS including error responses and identify the free marker before wiring. Keyed gateways also need a Settings field (`#key-<id>` + `#key-status-<id>`) — the tests enforce the id contract.

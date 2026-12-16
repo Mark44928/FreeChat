@@ -23,6 +23,7 @@ const LS = {
   mascot: "fc-mascot",
   jump: "fc-jump",
   onboard: "fc-onboarded",
+  customThemes: "fc-custom-themes",
 };
 
 // One-time move from the KeylessChat keys so returning users keep chats,
@@ -69,6 +70,7 @@ const state = {
   filterFree: true,
   keys: {},
   onboarded: store.get(LS.onboard) === "1",
+  customThemes: [], // filled by the custom-theme section below (const TDZ)
 };
 
 try {
@@ -2377,11 +2379,291 @@ const THEMES = [
   "tokyo-night", "ayu-dark", "ayu-light", "night-owl", "palenight", "one-dark", "oled",
   "old-computer", "flat", "flat-dark", "material", "material-you",
 ];
-function applyTheme(t) {
+export function applyTheme(t) {
   document.documentElement.setAttribute("data-theme", t);
   localStorage.setItem(LS.theme, t);
   $("#theme").value = t;
 }
+
+// ---------- custom themes (user-made; on-device only) ----------
+// The 13-token contract every theme block in css/styles.css defines.
+// --ok/--warn/--err are deliberately absent: they ride :root for every
+// theme (built-in and custom) and are never exposed to the editor.
+const THEME_TOKENS = [
+  "paper", "paper-2", "surface", "surface-2", "line", "line-strong", "ink",
+  "ink-soft", "muted", "accent", "accent-ink", "accent-tint", "user-card",
+];
+const THEME_TOKEN_LABELS = {
+  paper: "Page", "paper-2": "Page alt", surface: "Surface", "surface-2": "Surface alt",
+  line: "Border", "line-strong": "Border strong", ink: "Text", "ink-soft": "Text soft",
+  muted: "Muted", accent: "Accent", "accent-ink": "Accent text", "accent-tint": "Accent tint",
+  "user-card": "User bubble",
+};
+const CUSTOM_THEME_CAP = 20;
+const CUSTOM_THEME_NAME_CAP = 40;
+const CUSTOM_HEX_RE = /^#[0-9a-f]{6}$/i;
+const CUSTOM_SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+// Mirror of :root in css/styles.css — used only as a fallback when computed
+// styles cannot be read; the normal path reads live values per theme.
+const DEFAULT_THEME_TOKENS = {
+  paper: "#fcfaf4", "paper-2": "#f3efe4", surface: "#fffdf9", "surface-2": "#f6f1e6",
+  line: "#e4ddcd", "line-strong": "#cbc0a8", ink: "#26221a", "ink-soft": "#4f4a3e",
+  muted: "#8a8271", accent: "#9a3b1f", "accent-ink": "#fff8f0", "accent-tint": "#f3e3d8",
+  "user-card": "#f1ead9",
+};
+
+function sanitizeThemeName(name) {
+  return String(name ?? "").replace(/\s+/g, " ").trim().slice(0, CUSTOM_THEME_NAME_CAP);
+}
+function slugifyThemeName(name) {
+  const slug = String(name ?? "").toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "")
+    .slice(0, 32).replace(/-+$/g, "");
+  return slug || "theme";
+}
+function uniqueThemeId(base, taken) {
+  let id = base;
+  let n = 2;
+  while (taken.has(id)) id = `${base}-${n++}`;
+  return id;
+}
+// Storage is a trust boundary: every entry is re-validated on load. Bad hex,
+// malformed slugs, wrong types, or oversized names degrade to dropping that
+// entry (never into the stylesheet or the DOM), and the set is capped.
+function normalizeCustomTheme(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  if (typeof raw.id !== "string" || raw.id.length > 40 || !CUSTOM_SLUG_RE.test(raw.id)) return null;
+  const name = sanitizeThemeName(raw.name);
+  if (!name) return null;
+  const src = raw.tokens && typeof raw.tokens === "object" && !Array.isArray(raw.tokens) ? raw.tokens : {};
+  const tokens = {};
+  for (const tok of THEME_TOKENS) {
+    const v = typeof src[tok] === "string" ? src[tok].toLowerCase() : "";
+    if (!CUSTOM_HEX_RE.test(v)) return null;
+    tokens[tok] = v;
+  }
+  return { id: raw.id, name, tokens };
+}
+export function loadCustomThemes() {
+  const raw = store.get(LS.customThemes);
+  if (raw === null || raw === undefined || raw === "") return [];
+  let parsed;
+  try { parsed = JSON.parse(raw); } catch { parsed = null; }
+  if (!Array.isArray(parsed)) {
+    console.warn("FreeChat: custom theme storage was corrupt — reset to none.");
+    store.remove(LS.customThemes);
+    return [];
+  }
+  const seen = new Set();
+  const out = [];
+  for (const entry of parsed) {
+    const t = normalizeCustomTheme(entry);
+    if (!t || seen.has(t.id)) continue;
+    seen.add(t.id);
+    out.push(t);
+    if (out.length >= CUSTOM_THEME_CAP) break;
+  }
+  return out;
+}
+function saveCustomThemes() {
+  // One setItem of the whole serialized set: atomic enough for
+  // localStorage, and a refused write (private mode) keeps the old value.
+  store.set(LS.customThemes, JSON.stringify(state.customThemes));
+}
+
+// One managed <style> element carries every custom-theme rule; rebuilding
+// the full textContent on each change keeps add/delete trivially in sync.
+let customThemeStyleEl = null;
+function customThemeRule(t) {
+  const decls = THEME_TOKENS.map((tok) => `  --${tok}: ${t.tokens[tok]};`).join("\n");
+  // --shadow-ring is derived from the theme's own --ink via color-mix (the
+  // idiom :root already uses for --glass-*): a dark ring on light themes, a
+  // light ring on dark ones. No extra stored token; never shown in the UI.
+  const ring = [
+    "  --shadow-ring:",
+    "    0 0 0 1px color-mix(in srgb, var(--ink) 6%, transparent),",
+    "    0 1px 2px -1px color-mix(in srgb, var(--ink) 8%, transparent),",
+    "    0 8px 20px -12px color-mix(in srgb, var(--ink) 16%, transparent);",
+  ].join("\n");
+  return `[data-theme="custom-${t.id}"] {\n${decls}\n${ring}\n}`;
+}
+function injectCustomThemeStyles() {
+  const css = state.customThemes.map(customThemeRule).join("\n");
+  if (customThemeStyleEl) {
+    customThemeStyleEl.textContent = css;
+    return;
+  }
+  if (!css) return; // nothing saved yet: don't mount an empty <style>
+  const el = document.createElement("style");
+  el.id = "fc-custom-theme-styles";
+  el.textContent = css;
+  (document.head || document.body)?.appendChild(el);
+  customThemeStyleEl = el;
+}
+
+function syncThemePicker() {
+  const sel = $("#theme");
+  if (!sel) return;
+  let group = $("#theme-custom-group");
+  if (!state.customThemes.length) {
+    // No dangling "Custom" header in the picker when nothing is saved.
+    if (group) group.remove();
+    return;
+  }
+  if (!group) {
+    group = document.createElement("optgroup");
+    group.id = "theme-custom-group";
+    sel.appendChild(group);
+  }
+  group.label = "Custom";
+  group.innerHTML = state.customThemes
+    .map((t) => `<option value="${escapeAttr(`custom-${t.id}`)}">${escapeHtml(t.name)}</option>`)
+    .join("");
+}
+function renderCustomThemeList() {
+  const list = $("#custom-theme-list");
+  if (!list) return;
+  if (!state.customThemes.length) {
+    list.innerHTML = `<p class="side-note">No custom themes yet.</p>`;
+    return;
+  }
+  list.innerHTML = state.customThemes
+    .map((t) => `<div class="custom-theme-row">
+      <span class="ct-name">${escapeHtml(t.name)}</span>
+      <button class="mini is-danger" data-ct-del="${escapeAttr(t.id)}" aria-label="Delete custom theme ${escapeAttr(t.name)}">Delete</button>
+    </div>`)
+    .join("");
+  $$("[data-ct-del]", list).forEach((b) =>
+    b.addEventListener("click", () => deleteCustomTheme(b.dataset.ctDel))
+  );
+}
+
+export function addCustomTheme(name, tokens) {
+  if (state.customThemes.length >= CUSTOM_THEME_CAP) {
+    toast(`Custom themes are capped at ${CUSTOM_THEME_CAP} — delete one first.`, "error", 4200);
+    return null;
+  }
+  const cleanName = sanitizeThemeName(name);
+  if (!cleanName) {
+    toast("Give the theme a name first.", "error", 3000);
+    return null;
+  }
+  const clean = {};
+  for (const tok of THEME_TOKENS) {
+    const v = String((tokens && tokens[tok]) ?? "").toLowerCase();
+    if (!CUSTOM_HEX_RE.test(v)) {
+      toast("Each theme color must be a #rrggbb hex value.", "error", 3000);
+      return null;
+    }
+    clean[tok] = v;
+  }
+  const taken = new Set(state.customThemes.map((t) => t.id));
+  const theme = { id: uniqueThemeId(slugifyThemeName(cleanName), taken), name: cleanName, tokens: clean };
+  state.customThemes.push(theme);
+  saveCustomThemes();
+  injectCustomThemeStyles();
+  syncThemePicker();
+  renderCustomThemeList();
+  toast(`Theme “${cleanName}” saved.`, "ok", 2600);
+  return theme;
+}
+export function deleteCustomTheme(id) {
+  const idx = state.customThemes.findIndex((t) => t.id === id);
+  if (idx === -1) return;
+  const [removed] = state.customThemes.splice(idx, 1);
+  saveCustomThemes();
+  injectCustomThemeStyles();
+  syncThemePicker();
+  renderCustomThemeList();
+  // Deleting the active theme reverts to default instead of leaving a
+  // data-theme with no rules behind.
+  if ((store.get(LS.theme) || "") === `custom-${id}`) applyTheme("default");
+  toast(`Theme “${removed.name}” deleted.`, "info", 2600);
+}
+
+// "Start from" prefill: point the document at the chosen built-in and read
+// its live token values via getComputedStyle (custom properties compute to
+// their specified value), then restore the previous theme. Values that fail
+// the hex check fall back to the :root mirror.
+function themeTokensFor(baseId) {
+  const root = document.documentElement;
+  const prev = root.getAttribute("data-theme");
+  const out = { ...DEFAULT_THEME_TOKENS };
+  try {
+    root.setAttribute("data-theme", baseId);
+    const cs = getComputedStyle(root);
+    for (const tok of THEME_TOKENS) {
+      const v = String(cs.getPropertyValue(`--${tok}`) || "").trim().toLowerCase();
+      if (CUSTOM_HEX_RE.test(v)) out[tok] = v;
+    }
+  } catch { /* no computed styles here: keep the fallback values */ }
+  if (prev) root.setAttribute("data-theme", prev);
+  else root.removeAttribute("data-theme");
+  return out;
+}
+
+const ctInputs = {}; // token -> color input (built once into #ct-colors)
+function fillCtBaseOptions() {
+  const sel = $("#ct-base");
+  if (!sel) return;
+  // Clone the built-in picker options (labels included) so "start from"
+  // can never drift from THEMES/the select; custom options stay out.
+  sel.innerHTML = $$("option", $("#theme"))
+    .filter((o) => THEMES.includes(o.value))
+    .map((o) => `<option value="${escapeAttr(o.value)}">${escapeHtml(o.textContent || o.value)}</option>`)
+    .join("");
+  // Default the starting point to the theme the user is actually on (when it
+  // is a built-in), so "tweak my current theme" is one tap from working.
+  const cur = store.get(LS.theme);
+  sel.value = THEMES.includes(cur) ? cur : "default";
+}
+function fillCtColorInputs() {
+  const box = $("#ct-colors");
+  if (!box || ctInputs[THEME_TOKENS[0]]) return;
+  box.innerHTML = THEME_TOKENS.map((tok) =>
+    `<label class="ct-color"><span>${THEME_TOKEN_LABELS[tok]}</span><input type="color" data-ct-token="${tok}" value="#000000"></label>`
+  ).join("");
+  $$("input[data-ct-token]", box).forEach((inp) => { ctInputs[inp.dataset.ctToken] = inp; });
+}
+function applyCtBase() {
+  const sel = $("#ct-base");
+  const tokens = themeTokensFor((sel && sel.value) || "default");
+  for (const tok of THEME_TOKENS) {
+    const inp = ctInputs[tok];
+    if (inp) inp.value = tokens[tok];
+  }
+}
+function openCustomThemeEditor() {
+  const ed = $("#custom-theme-editor");
+  if (!ed) return;
+  fillCtBaseOptions();
+  fillCtColorInputs();
+  const name = $("#ct-name");
+  if (name) name.value = "";
+  applyCtBase();
+  ed.hidden = false;
+  if (name) name.focus();
+}
+function closeCustomThemeEditor() {
+  const ed = $("#custom-theme-editor");
+  if (ed) ed.hidden = true;
+}
+function saveCustomThemeFromEditor() {
+  const nameEl = $("#ct-name");
+  const tokens = {};
+  for (const tok of THEME_TOKENS) tokens[tok] = (ctInputs[tok] && ctInputs[tok].value) || "";
+  if (addCustomTheme(nameEl ? nameEl.value : "", tokens)) closeCustomThemeEditor();
+}
+
+// A stored theme id is only valid while it still exists: built-ins ride the
+// registry; custom ids need a matching saved theme, else fall back to default.
+function resolveThemeId(t) {
+  if (THEMES.includes(t)) return t;
+  if (typeof t === "string" && t.startsWith("custom-") && state.customThemes.some((x) => `custom-${x.id}` === t)) return t;
+  return "default";
+}
+
+state.customThemes = loadCustomThemes();
 
 const FONTS = ["default", "typewriter", "pixel", "terminal", "book", "rounded", "condensed", "handwritten", "slab", "mono-pro", "grotesk", "humanist", "elegant", "novel", "workspace", "display", "google-sans", "google-sans-flex", "silly"];
 const FONT_ALIASES = { "microsoft-mono": "default" };
@@ -2703,6 +2985,10 @@ function wire() {
     localStorage.setItem(LS.effort, state.effort);
   });
   $("#theme").addEventListener("change", (e) => applyTheme(e.target.value));
+  $("#custom-theme-new")?.addEventListener("click", openCustomThemeEditor);
+  $("#ct-cancel")?.addEventListener("click", closeCustomThemeEditor);
+  $("#ct-save")?.addEventListener("click", saveCustomThemeFromEditor);
+  $("#ct-base")?.addEventListener("change", applyCtBase);
   $("#fontstyle")?.addEventListener("change", (e) => applyFont(e.target.value));
   $("#mascot-toggle")?.addEventListener("change", (e) => applyMascot(e.target.value));
   $("#jump-toggle")?.addEventListener("change", (e) => applyJump(e.target.value));
@@ -2897,7 +3183,12 @@ function wire() {
 }
 
 async function boot() {
-  applyTheme(localStorage.getItem(LS.theme) || "default");
+  // Custom themes must be injected + listed BEFORE the first applyTheme so a
+  // saved custom theme resolves (its rules exist) on reload.
+  injectCustomThemeStyles();
+  syncThemePicker();
+  renderCustomThemeList();
+  applyTheme(resolveThemeId(localStorage.getItem(LS.theme) || "default"));
   applyFont(localStorage.getItem(LS.font) || "default");
   applyMascot(store.get(LS.mascot) || "on");
   applyJump(store.get(LS.jump) || "on");

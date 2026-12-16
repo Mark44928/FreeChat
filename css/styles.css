@@ -481,8 +481,18 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .key-row { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
 .key-row label { font-size: 13px; color: var(--ink-soft); }
 .key-row input[type="password"] { width: 100%; }
-.key-row input:focus, .settings-body textarea:focus, .set-row select:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 3px var(--accent-tint); }
+.key-row input:focus, .settings-body textarea:focus, .set-row select:focus, .custom-theme-editor input:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 3px var(--accent-tint); }
 .settings-foot { padding-top: 2px; }
+/* Custom themes (settings): saved-theme list + inline editor card. */
+.custom-theme-list { display: flex; flex-direction: column; gap: 8px; margin: 0 0 12px; }
+.custom-theme-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; background: var(--surface); }
+.custom-theme-row .ct-name { font-size: 13px; color: var(--ink); overflow-wrap: anywhere; }
+.custom-theme-editor { display: flex; flex-direction: column; gap: 12px; margin: 12px 0 0; padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.custom-theme-editor .set-row input[type="text"] { flex: 1; min-width: 0; width: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; color: var(--ink); font-size: 16px; }
+.custom-theme-editor .set-row select { flex: 1; min-width: 0; width: auto; }
+.ct-colors { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.ct-color { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; font-size: 12px; color: var(--ink-soft); }
+.ct-color input[type="color"] { inline-size: 44px; block-size: 30px; flex: 0 0 auto; padding: 2px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--paper); cursor: pointer; }
 .label-mono {
   font-family: var(--font-mono); font-size: 10px; text-transform: uppercase;
   letter-spacing: 0.14em; color: var(--muted);

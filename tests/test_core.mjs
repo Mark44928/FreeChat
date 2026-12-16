@@ -200,6 +200,43 @@ check("applyTheme contract: data-theme + fc-theme + select sync",
 const readmeThemeCounts = [...readFileSync(join(ROOT, "README.md"), "utf8").matchAll(/(\d+) themes/g)].map((m) => Number(m[1]));
 check(`README theme count pins all equal ${appThemes.size}`, readmeThemeCounts.length >= 2 && readmeThemeCounts.every((n) => n === appThemes.size), readmeThemeCounts.join(","));
 
+// ---------- custom themes (user-made; on-device; separate from the built-in pins) ----------
+const ctSheet = html.slice(html.indexOf('id="settings-sheet"'), html.indexOf('id="preview-sheet"'));
+check("custom themes UI lives in the Settings sheet",
+  ctSheet.includes('id="custom-theme-new"') && ctSheet.includes('id="custom-theme-list"')
+  && ctSheet.includes('id="custom-theme-editor"') && ctSheet.includes('id="ct-colors"')
+  && ctSheet.includes('id="ct-name"') && ctSheet.includes('id="ct-base"')
+  && ctSheet.includes('id="ct-save"') && ctSheet.includes('id="ct-cancel"'));
+check("custom theme picker carries the Custom optgroup slot",
+  /<select id="theme">[\s\S]*?<optgroup id="theme-custom-group"[\s\S]*?<\/select>/.test(html));
+check("custom themes persist under an fc- key", appSrc.includes('customThemes: "fc-custom-themes"'));
+check("custom theme editor is native (text name + color inputs, no deps)",
+  ctSheet.includes('type="text" id="ct-name"') && ctSheet.includes('maxlength="40"') && appSrc.includes('type="color"'));
+check("custom theme names/ids render escaped (DOM + attribute contexts)",
+  appSrc.includes("escapeHtml(t.name)") && appSrc.includes("escapeAttr(t.id)"));
+check("custom themes inject as data-theme=custom-<id> rules in one managed <style>",
+  appSrc.includes('[data-theme="custom-') && appSrc.includes('document.createElement("style")'));
+check("custom theme rules derive --shadow-ring from the theme's own ink",
+  appSrc.includes("--shadow-ring") && appSrc.includes("color-mix(in srgb, var(--ink)"));
+const ctTokenList = (appSrc.match(/const THEME_TOKENS = \[([\s\S]*?)\];/) || [])[1] || "";
+check("custom theme token set is the 13-token contract (never --ok/--warn/--err)",
+  ["paper", "accent-ink", "user-card"].every((t) => ctTokenList.includes(`"${t}"`)) && !/"(ok|warn|err)"/.test(ctTokenList));
+check("custom theme caps are pinned (20 themes, 40-char names, strict hex)",
+  appSrc.includes("CUSTOM_THEME_CAP = 20") && appSrc.includes("CUSTOM_THEME_NAME_CAP = 40") && appSrc.includes("/^#[0-9a-f]{6}$/i"));
+check("boot injects custom themes before the first applyTheme",
+  /injectCustomThemeStyles\(\);[\s\S]{0,220}applyTheme\(resolveThemeId\(/.test(appSrc));
+check("stale custom theme ids resolve to default (deleted theme never leaves a dangling data-theme)",
+  appSrc.includes("function resolveThemeId(t) {") && /resolveThemeId\([\s\S]*?\n\}/.test(appSrc) && appSrc.includes('return "default";'));
+check("custom theme editor wiring is present",
+  appSrc.includes('$("#custom-theme-new")?.addEventListener("click", openCustomThemeEditor);')
+  && appSrc.includes('$("#ct-save")?.addEventListener("click", saveCustomThemeFromEditor);')
+  && appSrc.includes('$("#ct-cancel")?.addEventListener("click", closeCustomThemeEditor);')
+  && appSrc.includes('$("#ct-base")?.addEventListener("change", applyCtBase);'));
+check("custom themes stay out of chat export (UI prefs, not chat data)", (() => {
+  const fn = (appSrc.match(/function buildAllChatsExport\(\) \{[\s\S]*?\n\}/) || [""])[0];
+  return fn.includes("storableChats()") && !fn.includes("custom");
+})());
+
 // ---------- font styles declared in all three places ----------
 const cssSrcForFonts = readFileSync(join(ROOT, "css/styles.css"), "utf8");
 const fontSelectBlock = (html.match(/<select id="fontstyle">([\s\S]*?)<\/select>/) || [])[1] || "";

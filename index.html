@@ -154,6 +154,7 @@
           <option value="flat-dark">Flat Dark</option>
           <option value="material">Material Design</option>
           <option value="material-you">Material You</option>
+          <optgroup id="theme-custom-group" label="Custom"></optgroup>
         </select></label>
         <label class="set-row"><span>Font style</span><select id="fontstyle">
           <option value="default">Default</option>
@@ -178,6 +179,23 @@
         </select></label>
         <label class="set-row"><span>Mascot</span><select id="mascot-toggle"><option value="on">On</option><option value="off">Off</option></select></label>
         <label class="set-row"><span>Jump to latest button</span><select id="jump-toggle"><option value="on">On</option><option value="off">Off</option></select></label>
+      </section>
+      <section class="set-group" aria-labelledby="set-custom-themes">
+        <h2 id="set-custom-themes">Custom themes <small>on-device</small></h2>
+        <p class="set-hint">Make your own color theme: start from any built-in, tune the colors, save. Up to 20. They live only in this browser and are never part of chat exports.</p>
+        <div class="custom-theme-list" id="custom-theme-list"></div>
+        <div class="set-actions">
+          <button class="btn-import" id="custom-theme-new">Add custom theme…</button>
+        </div>
+        <div class="custom-theme-editor" id="custom-theme-editor" hidden>
+          <label class="set-row"><span>Name</span><input type="text" id="ct-name" maxlength="40" placeholder="e.g. Sunset desk"></label>
+          <label class="set-row"><span>Start from</span><select id="ct-base"></select></label>
+          <div class="ct-colors" id="ct-colors"></div>
+          <div class="set-actions">
+            <button class="btn-import" id="ct-save">Save theme</button>
+            <button class="mini" id="ct-cancel">Cancel</button>
+          </div>
+        </div>
       </section>
       <section class="set-group" aria-labelledby="set-instructions">
         <h2 id="set-instructions">Custom instructions</h2>
