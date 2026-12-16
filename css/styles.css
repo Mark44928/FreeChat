@@ -686,6 +686,9 @@ a.cite:hover { text-decoration: underline; }
 
 /* ---------- mascot (inline SVG, mood-driven; decorative) ---------- */
 .mascot-wrap { display: flex; justify-content: flex-start; margin: 0 0 6px; }
+.mascot-mini-wrap { display: inline-flex; align-items: center; flex: 0 0 auto; }
+.mascot-mini { display: block; }
+[data-mascot="off"] .mascot-wrap, [data-mascot="off"] .mascot-mini-wrap { display: none !important; }
 .mascot { overflow: visible; }
 .mascot .m-shell { fill: var(--accent); opacity: 0.92; }
 .mascot .m-tail { fill: var(--accent); opacity: 0.75; }

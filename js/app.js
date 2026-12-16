@@ -20,6 +20,7 @@ const LS = {
   gateCache: "fc-gatecat", // per-gateway raw catalog rows (TTL 5 min)
   ttsVoice: "fc-tts-voice",
   font: "fc-font",
+  mascot: "fc-mascot",
 };
 
 // One-time move from the KeylessChat keys so returning users keep chats,
@@ -631,8 +632,14 @@ function paintStreamBubble(el, text, state) {
 // idle on welcome, thinking while reasoning, working during tools,
 // speaking while tokens stream, happy on complete, error on failure.
 function setMascot(mood) {
-  const m = $("#mascot");
-  if (m) m.dataset.mood = mood;
+  $$(".mascot").forEach((m) => { m.dataset.mood = mood; });
+}
+function applyMascot(on) {
+  const v = on === false || on === "off" ? "off" : "on";
+  store.set(LS.mascot, v);
+  document.documentElement.setAttribute("data-mascot", v);
+  const sel = $("#mascot-toggle");
+  if (sel) sel.value = v;
 }
 
 function currentModelMeta() {
@@ -2455,6 +2462,7 @@ function wire() {
   });
   $("#theme").addEventListener("change", (e) => applyTheme(e.target.value));
   $("#fontstyle")?.addEventListener("change", (e) => applyFont(e.target.value));
+  $("#mascot-toggle")?.addEventListener("change", (e) => applyMascot(e.target.value));
   $("#composer").addEventListener("submit", (e) => {
     e.preventDefault();
     send();
