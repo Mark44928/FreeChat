@@ -298,7 +298,7 @@ check("keyed gate stored per provider", appSrc.includes("memoryKey") && appSrc.i
 check("kc to fc storage migration present", appSrc.includes("migrateStorage") && appSrc.includes("kc-chats"));
 check("key prompt before send", appSrc.includes("promptForKey") && appSrc.includes("needsKey"));
 check("apiKey threaded to streamChat", appSrc.includes("apiKey: state.keys"));
-check("mascot wired with moods and reduced-motion guard", appSrc.includes("setMascot") && html.includes('id="mascot"') && readFileSync(join(ROOT, "css/styles.css"), "utf8").includes('[data-mood="thinking"]') && readFileSync(join(ROOT, "css/styles.css"), "utf8").includes('[data-mood="error"]'));
+check("mascot wired with moods and reduced-motion guard", appSrc.includes("setMascot") && html.includes('mascot mascot-mini') && readFileSync(join(ROOT, "css/styles.css"), "utf8").includes('[data-mood="thinking"]') && readFileSync(join(ROOT, "css/styles.css"), "utf8").includes('[data-mood="error"]'));
 check("mini mascot persists + disable toggle", html.includes("mascot-mini") && html.includes('id="mascot-toggle"') && appSrc.includes("applyMascot") && readFileSync(join(ROOT, "css/styles.css"), "utf8").includes('[data-mascot="off"]'));
 check("success tail guards undefined out (truncated-stream break)", appSrc.includes("if (out) {") && appSrc.includes("assistant.content = out.text || assistant.content") && appSrc.indexOf("let out;") < appSrc.indexOf("for (;;)") && appSrc.indexOf("let out;") > appSrc.indexOf("failoverTried = 0"));
 check("boot JSON-safe + store non-recursive", appSrc.includes("parseJsonSafe") && appSrc.includes("return localStorage.getItem(k)") && !appSrc.includes("return store.get(k)"));

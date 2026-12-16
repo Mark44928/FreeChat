@@ -46,7 +46,7 @@
   <main class="main">
     <header class="topbar">
       <button class="icon-btn" id="sidebar-toggle" aria-label="Toggle sidebar" aria-controls="sidebar" aria-expanded="false">☰</button>
-      <span class="mascot-mini-wrap" aria-hidden="true"><svg class="mascot mascot-mini" data-mood="idle" viewBox="0 0 120 104" width="48" height="42" role="img" aria-label="FreeChat mascot"><ellipse class="m-shadow" cx="60" cy="96" rx="30" ry="5"/><g class="m-body"><rect x="26" y="22" width="68" height="54" rx="16" class="m-shell"/><path d="M40 76 L50 90 L62 76 Z" class="m-tail"/><circle class="m-eye m-eye-l" cx="48" cy="46" r="5"/><circle class="m-eye m-eye-r" cx="72" cy="46" r="5"/><circle class="m-cheek m-cheek-l" cx="38" cy="58" r="4"/><circle class="m-cheek m-cheek-r" cx="82" cy="58" r="4"/><path class="m-mouth" d="M52 60 Q60 66 68 60"/><path class="m-brow m-brow-l" d="M42 36 Q48 33 54 36"/><path class="m-brow m-brow-r" d="M66 36 Q72 33 78 36"/><g class="m-dots"><circle cx="60" cy="8" r="3"/><circle cx="74" cy="4" r="2.4"/><circle cx="46" cy="4" r="2.4"/></g><path class="m-exclaim" d="M60 2 v10 M60 16.5 v.5"/></g></svg></span>
+      <span class="mascot-mini-wrap" aria-hidden="true"><svg class="mascot mascot-mini" data-mood="idle" viewBox="0 0 120 104" width="64" height="56" role="img" aria-label="FreeChat mascot"><ellipse class="m-shadow" cx="60" cy="96" rx="30" ry="5"/><g class="m-body"><rect x="26" y="22" width="68" height="54" rx="16" class="m-shell"/><path d="M40 76 L50 90 L62 76 Z" class="m-tail"/><circle class="m-eye m-eye-l" cx="48" cy="46" r="5"/><circle class="m-eye m-eye-r" cx="72" cy="46" r="5"/><circle class="m-cheek m-cheek-l" cx="38" cy="58" r="4"/><circle class="m-cheek m-cheek-r" cx="82" cy="58" r="4"/><path class="m-mouth" d="M52 60 Q60 66 68 60"/><path class="m-brow m-brow-l" d="M42 36 Q48 33 54 36"/><path class="m-brow m-brow-r" d="M66 36 Q72 33 78 36"/><g class="m-dots"><circle cx="60" cy="8" r="3"/><circle cx="74" cy="4" r="2.4"/><circle cx="46" cy="4" r="2.4"/></g><path class="m-exclaim" d="M60 2 v10 M60 16.5 v.5"/></g></svg></span>
       <button class="model-pill" id="model-pill" aria-haspopup="dialog" aria-expanded="false"><span class="dot"></span> Loading models…</button>
       <div class="ctx" title="Estimated context usage for the current model">
         <div class="ctx-track" role="progressbar" aria-label="Context usage" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="ctx-fill" id="ctx-bar"></div></div>
@@ -68,25 +68,6 @@
     <div id="ctx-warn" class="ctx-warn" hidden></div>
     <div class="chat-scroll" id="chat-scroll" role="log" aria-label="Conversation" aria-live="off" aria-relevant="additions">
       <section class="welcome" id="welcome">
-        <!-- Mascot: decorative inline SVG, moods via data-mood (idle/thinking/working/speaking/happy/error) -->
-        <div class="mascot-wrap" aria-hidden="true">
-          <svg class="mascot" id="mascot" data-mood="idle" viewBox="0 0 120 104" width="104" height="90" role="img" aria-label="FreeChat mascot">
-            <ellipse class="m-shadow" cx="60" cy="96" rx="30" ry="5"/>
-            <g class="m-body">
-              <rect x="26" y="22" width="68" height="54" rx="16" class="m-shell"/>
-              <path d="M40 76 L50 90 L62 76 Z" class="m-tail"/>
-              <circle class="m-eye m-eye-l" cx="48" cy="46" r="5"/>
-              <circle class="m-eye m-eye-r" cx="72" cy="46" r="5"/>
-              <circle class="m-cheek m-cheek-l" cx="38" cy="58" r="4"/>
-              <circle class="m-cheek m-cheek-r" cx="82" cy="58" r="4"/>
-              <path class="m-mouth" d="M52 60 Q60 66 68 60"/>
-              <path class="m-brow m-brow-l" d="M42 36 Q48 33 54 36"/>
-              <path class="m-brow m-brow-r" d="M66 36 Q72 33 78 36"/>
-              <g class="m-dots"><circle cx="60" cy="8" r="3"/><circle cx="74" cy="4" r="2.4"/><circle cx="46" cy="4" r="2.4"/></g>
-              <path class="m-exclaim" d="M60 2 v10 M60 16.5 v.5"/>
-            </g>
-          </svg>
-        </div>
         <p class="kicker">Free · No login · Keyless models + your free keys</p>
         <h1>Ask anything. <em>No login.</em></h1>
         <p class="lede">Free models in one dropdown — attachments, weather tool and reasoning effort included. Your chats stay in this browser.</p>
