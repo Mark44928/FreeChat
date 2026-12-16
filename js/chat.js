@@ -387,7 +387,16 @@ export async function streamChat(opts) {
               body: JSON.stringify(body),
               signal: effSignal,
             });
-            break; // any HTTP response (even error status) ends proxy rotation
+            // Proxy shells (522/405/HTML) are not upstream answers: rotate.
+            if (proxyList.length > 1 && res.status >= 500) {
+              const peek = await res.clone().text().catch(() => "");
+              if (/<html|cloudflare|405|method_not_allowed/i.test(peek)) {
+                lastProxyErr = new Error("proxy HTTP " + res.status);
+                res = null;
+                continue;
+              }
+            }
+            break; // any genuine HTTP response ends proxy rotation
           } catch (perr) {
             lastProxyErr = perr;
             res = null;

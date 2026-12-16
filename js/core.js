@@ -212,6 +212,31 @@ export const GATEWAYS = {
     },
     label: (m) => String(m.id || ""),
   },
+  blockrun: {
+    id: "blockrun",
+    name: "BlockRun",
+    // Direct BlockRun sends no CORS headers (browser-blocked), so both
+    // catalog and chat ride keyless public proxies in ordered fallback.
+    base: "https://blockrun.ai/api/v1",
+    proxyGet: "https://proxy.cors.dev/",
+    proxyPost: "https://api.allorigins.win/raw?url=",
+    proxyGets: ["https://proxy.cors.dev/", "https://api.allorigins.win/raw?url="],
+    proxyPosts: ["https://api.allorigins.win/raw?url="],
+    modelsPath: "/models",
+    browserOk: true,
+    keylessCatalog: true, // free chat models need no key/wallet either
+    keyUrl: "https://blockrun.ai/free",
+    note: "Keyless free models · via public proxy (best effort)",
+    // Free + active only: billing_mode free, available true, chat category.
+    isFree: (m) => {
+      if (!m || m.billing_mode !== "free" || m.available !== true) return false;
+      const cats = Array.isArray(m.categories) ? m.categories : [];
+      if (cats.length && !cats.includes("chat")) return false;
+      const p = m.pricing || {};
+      return Number(p.input) === 0 && Number(p.output) === 0;
+    },
+    label: (m) => String(m.id || ""),
+  },
   zai: {
     id: "zai",
     name: "Z.ai GLM",
@@ -230,7 +255,7 @@ export const GATEWAYS = {
   },
 };
 
-export const GATEWAY_ORDER = ["kilo", "horde", "google", "groq", "openrouter", "requesty", "hanzo", "agnes", "meganova", "nvidia", "zai"];
+export const GATEWAY_ORDER = ["kilo", "horde", "google", "groq", "openrouter", "requesty", "hanzo", "agnes", "meganova", "nvidia", "zai", "blockrun"];
 
 // For Google/Groq/Agnes, free listings come from provider-scoped models.dev
 // index facts attached by app.js. Missing facts fail closed.
