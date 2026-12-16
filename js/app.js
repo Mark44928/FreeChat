@@ -521,10 +521,19 @@ async function loadModels({ force = false } = {}) {
       perGate[gw.id] = mapCatalogRows(gw, cachedGate.rows);
     }
     try {
-      const catalogUrl = gw.proxyGet ? gw.proxyGet + gw.base + gw.modelsPath : gw.base + gw.modelsPath;
-      const res = await fetchWithTimeout(catalogUrl, {
-        headers: core.gatewayHeaders(gw, state.keys[gw.id]),
-      });
+      const catalogBases = gw.proxyGets && gw.proxyGets.length ? gw.proxyGets : [gw.proxyGet || ""];
+      let res = null;
+      let lastErr = null;
+      for (const px of catalogBases) {
+        try {
+          const u = px.endsWith("?url=") ? px + encodeURIComponent(gw.base + gw.modelsPath) : px + gw.base + gw.modelsPath;
+          res = await fetchWithTimeout(u, { headers: core.gatewayHeaders(gw, state.keys[gw.id]) });
+          if (res.ok) break;
+          lastErr = new Error("HTTP " + res.status);
+          res = null;
+        } catch (e) { lastErr = e; res = null; }
+      }
+      if (!res) throw lastErr || new Error("catalog fetch failed");
       if (!res.ok) throw new Error("HTTP " + res.status);
       const data = await res.json();
       let rows = Array.isArray(data.data) ? data.data : Array.isArray(data) ? data : [];

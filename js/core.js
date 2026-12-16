@@ -192,8 +192,11 @@ export const GATEWAYS = {
     // Direct NIM sends zero Access-Control-Allow-* headers (browser-blocked).
     // Catalog rides cors.dev GET; chat rides AllOrigins raw (body-forwarding).
     base: "https://integrate.api.nvidia.com/v1",
+    // Ordered public-proxy fallbacks (first success wins; all keyless).
     proxyGet: "https://proxy.cors.dev/",
     proxyPost: "https://api.allorigins.win/raw?url=",
+    proxyGets: ["https://proxy.cors.dev/", "https://api.allorigins.win/raw?url="],
+    proxyPosts: ["https://api.allorigins.win/raw?url="],
     modelsPath: "/models",
     browserOk: true,
     keyed: true,

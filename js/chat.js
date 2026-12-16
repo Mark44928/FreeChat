@@ -375,15 +375,28 @@ export async function streamChat(opts) {
         ? (typeof AbortSignal !== "undefined" && AbortSignal.any ? AbortSignal.any([signal, ctrl.signal]) : ctrl.signal)
         : ctrl.signal;
       try {
-        const chatUrl = gateway.proxyPost
-          ? gateway.proxyPost + encodeURIComponent(gateway.base + "/chat/completions")
-          : gateway.base + "/chat/completions";
-        res = await fetch(chatUrl, {
-          method: "POST",
-          headers: { "Content-Type": "application/json", ...(core.gatewayHeaders ? core.gatewayHeaders(gateway, apiKey) : {}) },
-          body: JSON.stringify(body),
-          signal: effSignal,
-        });
+        const proxyList = gateway.proxyPosts && gateway.proxyPosts.length ? gateway.proxyPosts : gateway.proxyPost ? [gateway.proxyPost] : [""];
+        let lastProxyErr = null;
+        res = null;
+        for (const px of proxyList) {
+          const chatUrl = px ? px + encodeURIComponent(gateway.base + "/chat/completions") : gateway.base + "/chat/completions";
+          try {
+            res = await fetch(chatUrl, {
+              method: "POST",
+              headers: { "Content-Type": "application/json", ...(core.gatewayHeaders ? core.gatewayHeaders(gateway, apiKey) : {}) },
+              body: JSON.stringify(body),
+              signal: effSignal,
+            });
+            break; // any HTTP response (even error status) ends proxy rotation
+          } catch (perr) {
+            lastProxyErr = perr;
+            res = null;
+            if (signal && signal.aborted) throw perr;
+            if (silenceErr) throw silenceErr;
+            continue; // try next proxy
+          }
+        }
+        if (!res) throw lastProxyErr || new Error("all proxies failed");
       } catch (err) {
         clearSilence();
         if (signal && signal.aborted) throw err;
