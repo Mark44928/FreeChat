@@ -464,12 +464,24 @@ check("import ids stay unique across rapid imports", (() => { const mk = () => c
 check("import caps one file at 500 chats, errors over-cap (no silent truncation)", (() => { const mk = (n) => JSON.stringify(Array.from({ length: n }, (_, i) => ({ title: "C" + i, messages: [{ role: "user", content: "q" + i }] }))); const ok = core.parseChatImport(mk(500)); const over = core.parseChatImport(mk(501)); return ok.error === "" && ok.chats.length === 500 && over.chats.length === 0 && over.error.includes("501") && over.error.includes("500"); })());
 
 // ---------- overhaul contracts: message actions, failed turns, import, onboarding ----------
+// Bulk data controls (Export all / Import + hidden picker) live in the
+// Settings sheet, not the sidebar: pin placement, not just bare ids.
+const sidebarBlock = (html.match(/<aside class="sidebar"[\s\S]*?<\/aside>/) || [""])[0];
+const settingsSheet = html.slice(html.indexOf('id="settings-sheet"'), html.indexOf('id="preview-sheet"'));
 check("message delete wired with undo", appSrc.includes("function deleteMessage") && appSrc.includes('data-del-msg="${idx}"') && appSrc.includes("toastWithUndo"));
 check("failed turns persist with retry + kind hints", appSrc.includes("assistant.failed = true") && appSrc.includes("FAIL_HINTS") && appSrc.includes("msg-error") && appSrc.includes("data-open-keys"));
 check("failed turns excluded from wire history", appSrc.includes("!m.failed"));
 check("offline send guard in send()", appSrc.includes("navigator.onLine === false"));
-check("chat import wired end-to-end", appSrc.includes("core.parseChatImport") && appSrc.includes("function importChatsFromFile") && html.includes('id="import-chats"') && html.includes('id="import-input"'));
-check("export all wired end-to-end", appSrc.includes("function exportAllChats") && appSrc.includes("function buildAllChatsExport") && appSrc.includes('$("#export-all-chats")?.addEventListener("click", exportAllChats);') && html.includes('id="export-all-chats"') && html.includes("Export all chats…"));
+check("chat import wired end-to-end", appSrc.includes("core.parseChatImport") && appSrc.includes("function importChatsFromFile") && settingsSheet.includes('id="import-chats"') && settingsSheet.includes('id="import-input"'));
+check("export all wired end-to-end", appSrc.includes("function exportAllChats") && appSrc.includes("function buildAllChatsExport") && appSrc.includes('$("#export-all-chats")?.addEventListener("click", exportAllChats);') && settingsSheet.includes('id="export-all-chats"') && settingsSheet.includes("Export all chats…"));
+check("bulk data controls live in Settings exactly once, out of the sidebar", (() => {
+  const once = (id) => (html.match(new RegExp(`id="${id}"`, "g")) || []).length === 1;
+  return once("export-all-chats") && once("import-chats") && once("import-input")
+    && settingsSheet.includes('id="export-all-chats"') && settingsSheet.includes('id="import-chats"') && settingsSheet.includes('id="import-input"')
+    && !sidebarBlock.includes("export-all-chats") && !sidebarBlock.includes("import-chats") && !sidebarBlock.includes("import-input");
+})());
+check("Clear saved stays in the sidebar", sidebarBlock.includes('id="clear-all"'));
+check("settings action buttons wrap on narrow screens", /\.set-actions \{[^}]*flex-wrap: wrap/.test(cssText));
 check("export all serializes the saved set (storableChats), never raw state", appSrc.includes("const chats = storableChats();") && /function buildAllChatsExport\(\) \{[^}]*storableChats\(\)/.test(appSrc));
 check("export all toast is honest about secret exclusion", appSrc.includes("(secret chats are never included)") && appSrc.includes("No saved chats to export"));
 check("first-run onboarding card + dismissal", html.includes('id="onboard-card"') && html.includes('id="onboard-dismiss"') && appSrc.includes("fc-onboarded") && appSrc.includes("state.onboarded"));
@@ -513,7 +525,7 @@ check("rename commit runs once (Enter then blur)", appSrc.includes("if (done.don
 check("message time chip guards corrupt ts", appSrc.includes("function msgTimeHtml(ts)") && !appSrc.includes('datetime="${new Date(m.ts).toISOString()}"'));
 const swSrc = readFileSync(join(ROOT, "sw.js"), "utf8");
 check("service worker: code network-first, static assets cache-first", swSrc.includes("if (isCode)") && (swSrc.match(/isCode/g) || []).length >= 2 && swSrc.includes("Network-first for code"));
-check("sw VERSION bumped past v14 (export-all shell change)", !swSrc.includes("freechat-v14") && /freechat-v\d+/.test(swSrc));
+check("sw VERSION bumped past v15 (Settings data-move shell change)", !swSrc.includes("freechat-v15") && /freechat-v\d+/.test(swSrc));
 check("README documents export all chats", (() => { const readme = readFileSync(join(ROOT, "README.md"), "utf8"); return readme.includes("Export all chats") && readme.includes("secret chats are never included"); })());
 check("dead selectors removed (c-del/tool-head/chat-tab)", !cssText.includes(".c-del") && !cssText.includes(".tool-head") && !cssText.includes(".chat-tab"));
 

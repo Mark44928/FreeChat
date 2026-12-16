@@ -37,9 +37,6 @@
     </div>
     <div class="chat-search"><input id="chat-search" type="search" placeholder="Search chats…" aria-label="Search chats"></div>
     <button class="btn-new" id="new-chat">+ New chat</button>
-    <button class="btn-import" id="export-all-chats">Export all chats…</button>
-    <button class="btn-import" id="import-chats">Import chats…</button>
-    <input type="file" id="import-input" accept=".json,application/json" hidden aria-label="Import chats from a JSON file">
     <button class="btn-clear" id="clear-all">Clear saved</button>
     <div class="chat-list" id="chat-list"></div>
     <button class="btn-settings" id="settings-open" type="button">⚙ Settings<span class="set-chev">›</span></button>
@@ -228,6 +225,15 @@
             <p class="side-note key-status" id="key-status-meganova">No key yet.</p>
           </div>
         </div>
+      </section>
+      <section class="set-group" aria-labelledby="set-chats">
+        <h2 id="set-chats">Chats <small>backup · restore</small></h2>
+        <p class="set-hint">Export every saved chat as one JSON file, or import a previously exported file back in. Secret chats are never included, and nothing is uploaded anywhere.</p>
+        <div class="set-actions">
+          <button class="btn-import" id="export-all-chats">Export all chats…</button>
+          <button class="btn-import" id="import-chats">Import chats…</button>
+        </div>
+        <input type="file" id="import-input" accept=".json,application/json" hidden aria-label="Import chats from a JSON file">
       </section>
       <p class="side-note settings-foot">No login. Free models by default; chats stay in this browser.</p>
     </div>
