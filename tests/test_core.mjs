@@ -42,11 +42,11 @@ check("horde vision cap from architecture", core.modelCapabilities({ architectur
 
 check("llm7 direct gateway removed", core.GATEWAYS.llm7 === undefined);
 check("pollinations direct gateway removed", core.GATEWAYS.pollinations === undefined);
-check("nvidia gateway present via proxy, id set gone", core.NIM_FREE_IDS === undefined && core.GATEWAYS.nvidia !== undefined && !!core.GATEWAYS.nvidia.proxyPost && core.GATEWAYS.nvidia.isFree({ id: "nvidia/nemotron-3.5-lightning-30b-a3b", _costKnown: true, _costFree: true, _indexText: true, _indexActive: true }) && !core.GATEWAYS.nvidia.isFree({ id: "meta/llama-3.1-70b-instruct", _costKnown: true, _costFree: true, _indexText: true, _indexActive: true }));
+check("nvidia gateway removed (privacy: key transited proxy)", core.GATEWAYS.nvidia === undefined && !core.GATEWAY_ORDER.includes("nvidia"));
 check("deepseek gateway absent (no free tier)", core.GATEWAYS.deepseek === undefined);
 check("llmfaucet gateway removed", core.GATEWAYS.llmfaucet === undefined && !core.GATEWAY_ORDER.includes("llmfaucet"));
 check("google/groq/openrouter/requesty keyed", ["google", "groq", "openrouter", "requesty"].every((id) => core.GATEWAYS[id]?.keyed === true));
-check("hanzo/agnes/meganova/nvidia/zai keyed", ["hanzo", "agnes", "meganova", "nvidia", "zai"].every((id) => core.GATEWAYS[id]?.keyed === true));
+check("hanzo/agnes/meganova/zai keyed", ["hanzo", "agnes", "meganova", "zai"].every((id) => core.GATEWAYS[id]?.keyed === true));
 check("zai free is derived from index facts, no id set", core.ZAI_FREE_IDS === undefined && core.GATEWAYS.zai.isFree({ id: "glm-4.7-flash", _costKnown: true, _costFree: true, _indexText: true, _indexActive: true }) && !core.GATEWAYS.zai.isFree({ id: "glm-5.3-flash", _costKnown: true, _costFree: false, _indexText: true, _indexActive: true }) && !core.GATEWAYS.zai.isFree({ id: "glm-4.7-flash" }));
 check("routeway gateway removed", core.GATEWAYS.routeway === undefined && !core.GATEWAY_ORDER.includes("routeway"));
 check("meganova free needs free tag + zero prices + text output", core.GATEWAYS.meganova.isFree({ id: "meganova-ai/manta-mini-1.0", tags: ["free"], pricing: { prompt: "0.0000", completion: "0.0000" }, architecture: { output_modalities: ["text"] } }) && !core.GATEWAYS.meganova.isFree({ id: "Qwen/Qwen3-Embedding-8B", tags: ["embeddings", "free"], pricing: { prompt: "0.0000", completion: "0.0000" }, architecture: { output_modalities: ["embedding"] } }) && !core.GATEWAYS.meganova.isFree({ id: "x", tags: ["free"], pricing: { prompt: "0.5", completion: "0.0000" }, architecture: { output_modalities: ["text"] } }) && !core.GATEWAYS.meganova.isFree({ id: "x", tags: ["text_generation"], pricing: { prompt: "0", completion: "0" } }));
@@ -348,7 +348,7 @@ check("gemini permanent shape: full cap, no google include_reasoning, lite minim
 check("gemini combo uses validated tool_choice", chatSrc.includes('isGeminiComboGateway ? "validated" : "auto"'));
 check("server-side-tool 400 has staged fallback", chatSrc.includes("serverToolStage") && chatSrc.includes('text.includes("include_server_side_tool_invocations")') && chatSrc.includes("delete body.tool_config") && chatSrc.includes("delete body.tools"));
 check("requesty reasoning_signature echoed on assistant tool turn", chatSrc.includes("reasoningSignatureOf") && chatSrc.includes("assistantMsg.reasoning_signature = reasoningSignature") && chatSrc.includes("reasoningSignatureOf(msg)"));
-check("key fields in HTML settings", ["key-google", "key-groq", "key-openrouter", "key-requesty", "key-hanzo", "key-agnes", "key-meganova", "key-nvidia", "key-zai"].every((id) => html.includes(`id="${id}"`)));
+check("key fields in HTML settings", ["key-google", "key-groq", "key-openrouter", "key-requesty", "key-hanzo", "key-agnes", "key-meganova", "key-zai"].every((id) => html.includes(`id="${id}"`)));
 check("settings is a dedicated sheet, not sidebar details", html.includes('id="settings-sheet"') && html.includes('id="settings-open"') && !html.includes("side-settings") && appSrc.includes("openSettingsSheet") && appSrc.includes("closeSettingsSheet"));
 
 // ---------- markdown module shape ----------

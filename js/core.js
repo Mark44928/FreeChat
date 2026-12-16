@@ -186,32 +186,6 @@ export const GATEWAYS = {
     },
     label: (m) => String(m.id || ""),
   },
-  nvidia: {
-    id: "nvidia",
-    name: "NVIDIA NIM",
-    // Direct NIM sends zero Access-Control-Allow-* headers (browser-blocked).
-    // Catalog rides cors.dev GET; chat rides AllOrigins raw (body-forwarding).
-    base: "https://integrate.api.nvidia.com/v1",
-    // Ordered public-proxy fallbacks (first success wins; all keyless).
-    proxyGet: "https://proxy.cors.dev/",
-    proxyPost: "https://api.allorigins.win/raw?url=",
-    proxyGets: ["https://proxy.cors.dev/", "https://api.allorigins.win/raw?url="],
-    proxyPosts: ["https://api.allorigins.win/raw?url="],
-    modelsPath: "/models",
-    browserOk: true,
-    keyed: true,
-    keylessCatalog: true, // /models lists anonymously (via proxy); chat needs a key
-    keyUrl: "https://build.nvidia.com/settings",
-    note: "Your NVIDIA key · via public proxy (best effort)",
-    // Derived: models.dev zero-cost + text + chat-endpoint shaped ids
-    // (inference-api filtering drops models/api catalog noise + guards).
-    isFree: (m) => {
-      if (!freeIndexFilter(m)) return false;
-      const id = String(m.id || "");
-      return /(^|\/)inference-api\.nvidia\.com/.test(id) || /^(nvidia|z-ai|minimaxai|poolside|stepfun-ai|thinkingmachines|moonshotai|mistralai)\//.test(id);
-    },
-    label: (m) => String(m.id || ""),
-  },
   blockrun: {
     id: "blockrun",
     name: "BlockRun",
@@ -232,8 +206,8 @@ export const GATEWAYS = {
       if (!m || m.billing_mode !== "free" || m.available !== true) return false;
       const cats = Array.isArray(m.categories) ? m.categories : [];
       if (cats.length && !cats.includes("chat")) return false;
-      const p = m.pricing || {};
-      return Number(p.input) === 0 && Number(p.output) === 0;
+      const pat = m.pricing || {};
+      return Number(pat.input) === 0 && Number(pat.output) === 0;
     },
     label: (m) => String(m.id || ""),
   },
@@ -255,7 +229,7 @@ export const GATEWAYS = {
   },
 };
 
-export const GATEWAY_ORDER = ["kilo", "horde", "google", "groq", "openrouter", "requesty", "hanzo", "agnes", "meganova", "nvidia", "zai", "blockrun"];
+export const GATEWAY_ORDER = ["kilo", "horde", "google", "groq", "openrouter", "requesty", "hanzo", "agnes", "meganova", "zai", "blockrun"];
 
 // For Google/Groq/Agnes, free listings come from provider-scoped models.dev
 // index facts attached by app.js. Missing facts fail closed.

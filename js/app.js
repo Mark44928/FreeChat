@@ -395,7 +395,7 @@ function topUpCaps(gw, m) {
   return { ctx, caps, maxOut, efforts };
 }
 
-const derivedGateways = new Set(["agnes", "zai", "nvidia"]);
+const derivedGateways = new Set(["agnes", "zai"]);
 
 function synthesizeDerivedRows(gw, rows) {
   if (!derivedGateways.has(gw.id) || !modelIndex) return rows;
