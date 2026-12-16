@@ -213,6 +213,22 @@
 @media (prefers-reduced-motion: reduce) {
   [data-theme="old-computer"] .app::before, [data-theme="old-computer"] .app::after { display: none; }
 }
+/* Material Design — M3 baseline light scheme, published role tokens (Exa-verified).
+   Tonal elevation: containers darken with height; soft neutral ring, no heavy shadow. */
+[data-theme="material"] {
+  --paper: #fffbfe; --paper-2: #f7f2fa; --surface: #f3edf7; --surface-2: #ece6f0;
+  --line: #cac4d0; --line-strong: #79747e; --ink: #1c1b1f; --ink-soft: #49454f; --muted: #79747e;
+  --accent: #6750a4; --accent-ink: #ffffff; --accent-tint: #eaddff; --user-card: #e8def8;
+  --shadow-ring: 0 0 0 1px rgba(28, 27, 31, 0.05), 0 2px 6px -2px rgba(28, 27, 31, 0.1);
+}
+/* Material You — dynamic-color look from a vivid teal seed (#006A6A, tone 40).
+   M3 role structure with seed-tinted neutral surfaces; error stays the fixed M3 role. */
+[data-theme="material-you"] {
+  --paper: #fafdfd; --paper-2: #eff5f5; --surface: #e9f1f0; --surface-2: #e2eae9;
+  --line: #bfc8c8; --line-strong: #707777; --ink: #191c1c; --ink-soft: #404848; --muted: #707777;
+  --accent: #006a6a; --accent-ink: #ffffff; --accent-tint: #cde8e7; --user-card: #cde8e7;
+  --shadow-ring: 0 0 0 1px rgba(25, 28, 28, 0.05), 0 2px 6px -2px rgba(25, 28, 28, 0.1);
+}
 
 /* Font styles (orthogonal to theme): retarget the three font tokens */
 [data-font="typewriter"] {

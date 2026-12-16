@@ -162,6 +162,44 @@ const themeMismatch = [...selectThemes].filter((t) => !cssThemes.has(t));
 check(`theme select (${selectThemes.size}) all have CSS`, themeMismatch.length === 0, themeMismatch.join(","));
 check(`app THEMES (${appThemes.size}) matches select`, [...appThemes].every((t) => selectThemes.has(t)));
 
+// ---------- theme registry integrity + token coverage ----------
+const themeIdList = (appSrc.match(/const THEMES = \[([^\]]+)\]/) || [, ""])[1]
+  .split(",")
+  .map((s) => s.trim().replace(/"/g, ""))
+  .filter(Boolean);
+check("THEMES registry has no duplicate ids", new Set(themeIdList).size === themeIdList.length);
+check("picker option count matches THEMES length", selectThemes.size === appThemes.size && selectThemes.size === themeIdList.length, `${selectThemes.size} vs ${appThemes.size} vs ${themeIdList.length}`);
+const cssSrcForThemes = readFileSync(join(ROOT, "css/styles.css"), "utf8");
+for (const t of ["material", "material-you"]) {
+  check(`theme "${t}" registered exactly once in THEMES + picker + CSS`,
+    themeIdList.filter((x) => x === t).length === 1
+    && (themeSelectBlock.match(new RegExp(`<option value="${t}">`, "g")) || []).length === 1
+    && (cssSrcForThemes.match(new RegExp(`\\[data-theme="${t}"\\]`, "g")) || []).length >= 1);
+}
+// Every theme block must define the full color token set (default rides :root).
+const themeTokenBlocks = new Map();
+for (const m of cssSrcForThemes.matchAll(/\[data-theme="([\w-]+)"\]\s*\{([^}]*)\}/g)) {
+  if (!themeTokenBlocks.has(m[1])) themeTokenBlocks.set(m[1], m[2]);
+}
+const requiredThemeTokens = ["paper", "paper-2", "surface", "surface-2", "line", "line-strong", "ink", "ink-soft", "muted", "accent", "accent-ink", "accent-tint", "user-card"];
+const unresolvedTokens = [];
+for (const t of appThemes) {
+  if (t === "default") continue;
+  const block = themeTokenBlocks.get(t) || "";
+  for (const tok of requiredThemeTokens) {
+    if (!block.includes(`--${tok}:`)) unresolvedTokens.push(`${t}:--${tok}`);
+  }
+}
+check(`all ${appThemes.size} themes resolve the ${requiredThemeTokens.length}-token set`, unresolvedTokens.length === 0, unresolvedTokens.join(","));
+check("applyTheme contract: data-theme + fc-theme + select sync",
+  appSrc.includes("function applyTheme(t) {")
+  && appSrc.includes('document.documentElement.setAttribute("data-theme", t);')
+  && appSrc.includes("localStorage.setItem(LS.theme, t);")
+  && appSrc.includes('$("#theme").value = t;')
+  && appSrc.includes('$("#theme").addEventListener("change", (e) => applyTheme(e.target.value));'));
+const readmeThemeCounts = [...readFileSync(join(ROOT, "README.md"), "utf8").matchAll(/(\d+) themes/g)].map((m) => Number(m[1]));
+check(`README theme count pins all equal ${appThemes.size}`, readmeThemeCounts.length >= 2 && readmeThemeCounts.every((n) => n === appThemes.size), readmeThemeCounts.join(","));
+
 // ---------- tool-call passthrough (regression: tools re-called forever) ----------
 const wireIn = [
   {

@@ -2375,7 +2375,7 @@ const THEMES = [
   "default", "midnight", "solar", "nord", "dracula", "gruvbox", "mono", "light",
   "catppuccin-mocha", "catppuccin-latte", "rose-pine", "rose-pine-dawn",
   "tokyo-night", "ayu-dark", "ayu-light", "night-owl", "palenight", "one-dark", "oled",
-  "old-computer", "flat", "flat-dark",
+  "old-computer", "flat", "flat-dark", "material", "material-you",
 ];
 function applyTheme(t) {
   document.documentElement.setAttribute("data-theme", t);
