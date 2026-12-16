@@ -1522,6 +1522,7 @@ async function send(text, presetFiles) {
     let attemptGw = gateway;
     let attemptMeta = state.models.find((m) => m.id === modelId && m.gate === state.gateway) || null;
     let failoverTried = 0;
+    let out;
     for (;;) {
 
     // rAF-throttled, block-aware paint: closed markdown blocks render
@@ -1555,7 +1556,6 @@ async function send(text, presetFiles) {
         wireFiles
       ),
     ];
-    let out;
     try {
     out = await streamChat({
       gateway: attemptGw,

@@ -29,7 +29,7 @@ check("kilo suffix-only paid row rejected (glm-latest trap)", !core.GATEWAYS.kil
 check("kilo paid rejected", !core.GATEWAYS.kilo.isFree(kiloPaid));
 check("kilo GLM free/paid twins distinguished by isFree + label", core.GATEWAYS.kilo.isFree({ id: "z-ai/glm-5.3:free", isFree: true, pricing: { prompt: "0", completion: "0" } }) && !core.GATEWAYS.kilo.isFree({ id: "z-ai/glm-5.3", isFree: false, pricing: { prompt: "0.0000014", completion: "0.0000044" } }) && core.GATEWAYS.kilo.label({ id: "z-ai/glm-5.3:free" }) === "z-ai/glm-5.3:free");
 check("openrouter GLM label keeps :free suffix", core.GATEWAYS.openrouter.label({ id: "z-ai/glm-5.3:free" }) === "z-ai/glm-5.3:free");
-check("blockrun gateway present via proxies (free+active only)", core.GATEWAYS.blockrun !== undefined && !!core.GATEWAYS.blockrun.proxyPost && core.GATEWAYS.blockrun.isFree({ id: "poolside/laguna-xs-2.1", billing_mode: "free", available: true, categories: ["chat", "coding"], pricing: { input: 0, output: 0 } }) && !core.GATEWAYS.blockrun.isFree({ id: "poolside/laguna-xs-2.1", billing_mode: "free", available: false, categories: ["chat"], pricing: { input: 0, output: 0 } }) && !core.GATEWAYS.blockrun.isFree({ id: "openai/gpt-5.5", billing_mode: "paid", available: true, categories: ["chat"], pricing: { input: 5, output: 30 } }) && !core.GATEWAYS.blockrun.isFree({ id: "x/img", billing_mode: "free", available: true, categories: ["image"], pricing: { input: 0, output: 0 } }));
+check("blockrun gateway removed (user purge)", core.GATEWAYS.blockrun === undefined && !core.GATEWAY_ORDER.includes("blockrun"));
 check("kilo gateway present", !!core.GATEWAYS.kilo);
 check("flm gateway removed", core.GATEWAYS.flm === undefined && !core.GATEWAY_ORDER.includes("flm"));
 check("ovh gateway removed", core.GATEWAYS.ovh === undefined && !core.GATEWAY_ORDER.includes("ovh"));
@@ -298,7 +298,7 @@ check("keyed gate stored per provider", appSrc.includes("memoryKey") && appSrc.i
 check("kc to fc storage migration present", appSrc.includes("migrateStorage") && appSrc.includes("kc-chats"));
 check("key prompt before send", appSrc.includes("promptForKey") && appSrc.includes("needsKey"));
 check("apiKey threaded to streamChat", appSrc.includes("apiKey: state.keys"));
-check("success tail guards undefined out (truncated-stream break)", appSrc.includes("if (out) {") && appSrc.includes("assistant.content = out.text || assistant.content"));
+check("success tail guards undefined out (truncated-stream break)", appSrc.includes("if (out) {") && appSrc.includes("assistant.content = out.text || assistant.content") && appSrc.indexOf("let out;") < appSrc.indexOf("for (;;)") && appSrc.indexOf("let out;") > appSrc.indexOf("failoverTried = 0"));
 check("boot JSON-safe + store non-recursive", appSrc.includes("parseJsonSafe") && appSrc.includes("return localStorage.getItem(k)") && !appSrc.includes("return store.get(k)"));
 check("no duplicate attachments on normal sends", appSrc.includes("const wireFiles = presetFiles ? files : []"));
 check("reasoning paints via rAF queue", appSrc.includes("Painted by queuePaint (rAF)"));
