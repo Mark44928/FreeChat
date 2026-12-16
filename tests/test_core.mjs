@@ -427,5 +427,172 @@ const swSrc = readFileSync(join(ROOT, "sw.js"), "utf8");
 check("service worker: code network-first, static assets cache-first", swSrc.includes("if (isCode)") && (swSrc.match(/isCode/g) || []).length >= 2 && swSrc.includes("Network-first for code"));
 check("dead selectors removed (c-del/tool-head/chat-tab)", !cssText.includes(".c-del") && !cssText.includes(".tool-head") && !cssText.includes(".chat-tab"));
 
+// ---------- citation sources: tool loop collects web_search results ----------
+// Every search endpoint is mocked at fetch level (no live network): the chat
+// endpoint answers tool_calls then final text; exa 503s so webSearchTool
+// falls through to the tavily branch, which returns crafted results.
+{
+  const realFetch = globalThis.fetch;
+  let chatCalls = 0;
+  globalThis.fetch = async (url, opts) => {
+    const u = String(url || "");
+    if (u.includes("kilo.ai")) {
+      chatCalls += 1;
+      const payload = chatCalls === 1
+        ? { choices: [{ message: { content: null, tool_calls: [{ id: "call_s1", type: "function", function: { name: "web_search", arguments: JSON.stringify({ query: "termux" }) } }] }, finish_reason: "tool_calls" }], model: "test-model" }
+        : { choices: [{ message: { content: "Termux runs on Android [1][2].", }, finish_reason: "stop" }], model: "test-model" };
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: (h) => (String(h).toLowerCase() === "content-type" ? "application/json" : null) },
+        json: async () => payload,
+      };
+    }
+    if (u.includes("mcp.exa.ai")) return { ok: false, status: 503, headers: { get: () => null }, text: async () => "" };
+    if (u.includes("api.tavily.com")) {
+      return {
+        ok: true,
+        status: 200,
+        headers: { get: () => null },
+        json: async () => ({ results: [
+          { title: "Termux", url: "https://termux.dev/", content: "Termux app" },
+          { title: "Termux Wiki", url: "https://wiki.termux.dev/", content: "Termux wiki" },
+        ] }),
+      };
+    }
+    return { ok: false, status: 503, headers: { get: () => null }, json: async () => ({}), text: async () => "" };
+  };
+  try {
+    const wire = [{ role: "user", content: "what is termux" }];
+    const out = await streamChat({ gateway: core.GATEWAYS.kilo, model: "test-model", messages: wire, effort: "", onToken: () => {} });
+    check("streamChat return carries web_search sources", !!out && Array.isArray(out.sources) && out.sources.length === 2 && out.sources[0].n === 1 && out.sources[0].url === "https://termux.dev/" && out.sources[1].n === 2 && out.sources[1].url === "https://wiki.termux.dev/", out ? JSON.stringify(out.sources) : "no result");
+    check("streamChat return text is the final answer", !!out && out.text === "Termux runs on Android [1][2].");
+    check("tool result still rides the wire array only (no sources on wire msgs)", wire.length === 3 && wire[1].role === "assistant" && Array.isArray(wire[1].tool_calls) && wire[2].role === "tool" && wire[2].tool_call_id === "call_s1" && !("sources" in wire[2]) && JSON.parse(wire[2].content).results.length === 2);
+  } catch (err) {
+    check("streamChat return carries web_search sources", false, String((err && err.message) || err));
+    check("streamChat return text is the final answer", false, String((err && err.message) || err));
+    check("tool result still rides the wire array only (no sources on wire msgs)", false, String((err && err.message) || err));
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+}
+// Chronological order across two searches in one round (first query's
+// results precede the second query's — the [n] mapping single-search case).
+{
+  const realFetch = globalThis.fetch;
+  let chatCalls = 0;
+  globalThis.fetch = async (url, opts) => {
+    const u = String(url || "");
+    if (u.includes("kilo.ai")) {
+      chatCalls += 1;
+      const payload = chatCalls === 1
+        ? { choices: [{ message: { content: null, tool_calls: [
+            { id: "call_a", type: "function", function: { name: "web_search", arguments: JSON.stringify({ query: "alpha" }) } },
+            { id: "call_b", type: "function", function: { name: "web_search", arguments: JSON.stringify({ query: "beta" }) } },
+          ] }, finish_reason: "tool_calls" }], model: "test-model" }
+        : { choices: [{ message: { content: "Done [1]." }, finish_reason: "stop" }], model: "test-model" };
+      return { ok: true, status: 200, headers: { get: (h) => (String(h).toLowerCase() === "content-type" ? "application/json" : null) }, json: async () => payload };
+    }
+    if (u.includes("mcp.exa.ai")) return { ok: false, status: 503, headers: { get: () => null }, text: async () => "" };
+    if (u.includes("api.tavily.com")) {
+      let query = "";
+      try { query = JSON.parse(opts.body).query; } catch { /* ignore */ }
+      const results = query === "alpha"
+        ? [{ title: "A1", url: "https://a1.example/", content: "a1" }, { title: "A2", url: "https://a2.example/", content: "a2" }]
+        : [{ title: "B1", url: "https://b1.example/", content: "b1" }];
+      return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ results }) };
+    }
+    return { ok: false, status: 503, headers: { get: () => null }, json: async () => ({}), text: async () => "" };
+  };
+  try {
+    const out = await streamChat({ gateway: core.GATEWAYS.kilo, model: "test-model", messages: [{ role: "user", content: "two searches" }], effort: "", onToken: () => {} });
+    const urls = (out.sources || []).map((s) => s.url);
+    check("sources concatenate oldest-first across searches", urls.join(",") === "https://a1.example/,https://a2.example/,https://b1.example/", urls.join(","));
+  } catch (err) {
+    check("sources concatenate oldest-first across searches", false, String((err && err.message) || err));
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+}
+// SSE path (the browser's usual route) carries sources on its own return,
+// and a turn without web_search reports an empty list (never undefined).
+{
+  const realFetch = globalThis.fetch;
+  let chatCalls = 0;
+  globalThis.fetch = async (url) => {
+    const u = String(url || "");
+    if (u.includes("kilo.ai")) {
+      chatCalls += 1;
+      const message = chatCalls === 1
+        ? { content: null, tool_calls: [{ id: "call_c", type: "function", function: { name: "web_search", arguments: JSON.stringify({ query: "sse" }) } }] }
+        : { content: "SSE answer [1].", };
+      return { ok: true, status: 200, headers: { get: (h) => (String(h).toLowerCase() === "content-type" ? "text/event-stream" : null) }, body: null, json: async () => ({ choices: [{ message, finish_reason: chatCalls === 1 ? "tool_calls" : "stop" }], model: "test-model" }) };
+    }
+    if (u.includes("mcp.exa.ai")) return { ok: false, status: 503, headers: { get: () => null }, text: async () => "" };
+    if (u.includes("api.tavily.com")) return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ results: [{ title: "S", url: "https://s.example/", content: "s" }] }) };
+    return { ok: false, status: 503, headers: { get: () => null }, json: async () => ({}), text: async () => "" };
+  };
+  try {
+    const out = await streamChat({ gateway: core.GATEWAYS.kilo, model: "test-model", messages: [{ role: "user", content: "sse" }], effort: "" });
+    check("SSE-path return carries sources too", !!out && Array.isArray(out.sources) && out.sources.length === 1 && out.sources[0].url === "https://s.example/" && out.text === "SSE answer [1].");
+  } catch (err) {
+    check("SSE-path return carries sources too", false, String((err && err.message) || err));
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+  globalThis.fetch = async (url) => {
+    const u = String(url || "");
+    if (u.includes("kilo.ai")) {
+      return { ok: true, status: 200, headers: { get: (h) => (String(h).toLowerCase() === "content-type" ? "text/event-stream" : null) }, body: null, json: async () => ({ choices: [{ message: { content: "plain answer" }, finish_reason: "stop" }], model: "test-model" }) };
+    }
+    return { ok: false, status: 503, headers: { get: () => null }, json: async () => ({}), text: async () => "" };
+  };
+  try {
+    const out = await streamChat({ gateway: core.GATEWAYS.kilo, model: "test-model", messages: [{ role: "user", content: "hi" }], effort: "" });
+    check("no web_search -> sources is an empty array", !!out && Array.isArray(out.sources) && out.sources.length === 0, out ? JSON.stringify(out.sources) : "no result");
+  } catch (err) {
+    check("no web_search -> sources is an empty array", false, String((err && err.message) || err));
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+}
+
+// ---------- citation sources: wire safety + import whitelist ----------
+check("buildMessages never ships sources on the wire", (() => {
+  const wire = buildMessages([
+    { role: "user", content: "q" },
+    { role: "assistant", content: "a [1]", sources: [{ n: 1, url: "https://x.example/", title: "X", snippet: "s" }] },
+  ]);
+  return wire.length === 2 && wire.every((m) => Object.keys(m).every((k) => k === "role" || k === "content"));
+})());
+check("share payload drops sources (share links stay minimal)", (() => {
+  const p = core.sharePayload({ title: "t", messages: [{ role: "assistant", content: "a [1]", sources: [{ n: 1, url: "https://x.example/" }] }] });
+  return p.messages.length === 1 && Object.keys(p.messages[0]).every((k) => k === "role" || k === "content");
+})());
+{
+  const imp = (sources, role = "assistant") => core.parseChatImport(JSON.stringify({
+    title: "cited",
+    messages: [{ role: "user", content: "q" }, { role, content: "a [1]", sources }],
+  }));
+  const res = imp([
+    { n: 1, title: "Ok", url: "https://ok.example/", snippet: "s" },
+    { n: 2, title: "Evil", url: "javascript:alert(1)", snippet: "x" },
+    { n: "3", title: "T".repeat(400), url: "https://cap.example/", snippet: "S".repeat(400), extra: "smuggle" },
+    null,
+    { title: "NoN", url: "https://non.example/" },
+  ]);
+  const s = res.chats[0].messages[1].sources;
+  check("import validates sources: evil dropped, strings capped, n defaulted", Array.isArray(s) && s.length === 3 && s[0].n === 1 && s[0].url === "https://ok.example/" && s[1].n === 2 && s[1].title.length === 300 && s[1].snippet.length === 300 && s[2].n === 3 && s[2].snippet === "" && Object.keys(s[1]).every((k) => ["n", "title", "url", "snippet"].includes(k)), JSON.stringify(s && s.map((x) => x.n)));
+  const res2 = imp(Array.from({ length: 20 }, (_, i) => ({ n: i + 1, title: "m" + i, url: "https://m" + i + ".example/" })));
+  check("import caps sources at 16 per message", res2.chats[0].messages[1].sources.length === 16);
+  const res3 = imp([{ n: 1, title: "Ok", url: "https://ok.example/" }], "user");
+  check("import ignores sources on user messages", !("sources" in res3.chats[0].messages[1]));
+  const res4 = imp([{ n: 1, url: "javascript:alert(1)" }, "junk", 42]);
+  check("import drops a message whose sources are all invalid", !("sources" in res4.chats[0].messages[1]));
+}
+check("assistant.sources persisted before the final render (regenerate/edit-resend share the capture point)", /if \(out\) \{[^{}]*assistant\.sources = out\.sources;[^{}]*\}[^{}]*saveChats\(\);/.test(appSrc) && appSrc.includes("send(lastUser.content, lastUser.attachments || []);") && appSrc.includes("send(text, m.attachments || []);"));
+check("messageHtml prefers the message's own sources", appSrc.includes("const sources = (Array.isArray(m.sources) && m.sources.length) ? m.sources : sourcesForMessage(idx);"));
+check("citation render wiring intact (linkify + Sources row)", appSrc.includes("linkifyCitations(renderMarkdown(cleanBody), sources)") && appSrc.includes("${sourcesRowHtml(sources)}"));
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

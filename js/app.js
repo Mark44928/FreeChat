@@ -846,7 +846,9 @@ function sourcesForMessage(idx) {
   return out;
 }
 
-function linkifyCitations(html, sources) {
+// linkifyCitations + sourcesRowHtml are exported for the node test suite
+// (citation behavior contract); the browser entry script never imports them.
+export function linkifyCitations(html, sources) {
   if (!sources.length) return html;
   const okUrl = (u) => /^https?:\/\//i.test(String(u || ""));
   // Skip code/pre segments so [n] inside code is never linkified.
@@ -864,7 +866,7 @@ function linkifyCitations(html, sources) {
     .join("");
 }
 
-function sourcesRowHtml(sources) {
+export function sourcesRowHtml(sources) {
   if (!sources.length) return "";
   const domainOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
   const items = sources.slice(0, 8).map((src, i) => {
@@ -995,7 +997,7 @@ function messageHtml(m, idx) {
     : m.interrupted
       ? `<span class="turn-flag turn-flag-err">Interrupted</span>`
       : "";
-  const sources = sourcesForMessage(idx);
+  const sources = (Array.isArray(m.sources) && m.sources.length) ? m.sources : sourcesForMessage(idx);
   const { body: cleanBody, followUps } = followUpsFrom(m.content || "");
   const isLast = idx === current.messages.length - 1;
   const followHtml = isLast && followUps.length
@@ -1735,6 +1737,12 @@ async function send(text, presetFiles) {
       assistant.content = out.text || assistant.content;
       if (out.reasoning) assistant.reasoning = out.reasoning;
       if (out.reasoningMs) assistant.reasoningMs = out.reasoningMs;
+      // Citation sources ride on the persisted assistant message so the
+      // final render linkifies [n] + shows the Sources row, and they
+      // survive reloads. The wire never sees them: buildMessages keeps
+      // role and content only. Regenerate/edit-resend re-run send(), so
+      // they capture sources the same way.
+      if (Array.isArray(out.sources) && out.sources.length) assistant.sources = out.sources;
       if (out.model && attemptGw.id === state.gateway && out.model !== modelId) current.servedBy = out.model;
       else if (attemptGw.id !== state.gateway) current.servedBy = attemptGw.id + "/" + modelId;
     }

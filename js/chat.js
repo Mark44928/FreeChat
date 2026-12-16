@@ -293,6 +293,7 @@ export async function streamChat(opts) {
   let overloadStage = 0; // Z.ai 1302/1305 backoff+fails stages
   let carried = "";        // text seen in earlier rounds (e.g. a preamble)
   let lastToolResult = ""; // fallback so a silent final round never shows nothing
+  const toolSources = [];  // web_search results, chronological ([n] citation mapping)
   let reasoning = "";      // visible thinking trace (streamed or whole)
   let reasoningStartedAt = 0;
   let reasoningEndedAt = 0;
@@ -492,7 +493,7 @@ export async function streamChat(opts) {
             tc.extra_content = { ...(tc.extra_content || {}), google: { thought_signature: sig } };
           }
         }
-        const handled = await handleTools(msg.tool_calls, messages, onTool, reasoningSignatureOf(msg));
+        const handled = await handleTools(msg.tool_calls, messages, onTool, reasoningSignatureOf(msg), toolSources);
         if (handled) {
           lastToolResult = handled;
           narrationNudges = 0;
@@ -509,7 +510,7 @@ export async function streamChat(opts) {
         const visible = stripTextToolMarkup(text);
         if (visible) onToken(visible);
         if (parsed.length) {
-          const handled = await handleTools(textCallsToStructured(parsed), messages, onTool, reasoningSignatureOf(msg));
+          const handled = await handleTools(textCallsToStructured(parsed), messages, onTool, reasoningSignatureOf(msg), toolSources);
           if (handled) {
             lastToolResult = handled;
             continue;
@@ -531,7 +532,7 @@ export async function streamChat(opts) {
       const merged = [carried, text].filter(Boolean).join("\n\n");
       const finalText = merged || lastToolResult;
       if (finalText && finalText.trim()) {
-        return { text: finalText, model: data.model || model, reasoning, reasoningMs: reasoningMs(reasoningStartedAt, reasoningEndedAt) };
+        return { text: finalText, model: data.model || model, reasoning, reasoningMs: reasoningMs(reasoningStartedAt, reasoningEndedAt), sources: toolSources };
       }
       if (shouldRetryEmpty({ finish: plainFinish, text, calls: false, reasoning, stage: emptyStage })) {
         emptyStage += 1;
@@ -630,7 +631,7 @@ export async function streamChat(opts) {
       const parsed = parseTextToolCalls(text, (tools || []).map((t) => t.function?.name));
       const visible = stripTextToolMarkup(text);
       if (parsed.length) {
-        const handled = await handleTools(textCallsToStructured(parsed), messages, onTool, reasoningSignature);
+        const handled = await handleTools(textCallsToStructured(parsed), messages, onTool, reasoningSignature, toolSources);
         if (handled) {
           lastToolResult = handled;
           narrationNudges = 0;
@@ -656,7 +657,7 @@ export async function streamChat(opts) {
         return call;
       });
       if (silenceErr) throw silenceErr;
-      const handled = await handleTools(calls, messages, onTool, reasoningSignature);
+      const handled = await handleTools(calls, messages, onTool, reasoningSignature, toolSources);
       if (handled) {
         lastToolResult = handled;
         narrationNudges = 0;
@@ -680,7 +681,7 @@ export async function streamChat(opts) {
       /\b(I'll|I will|let me|searching|checking|looking up|fetching)\b/i.test(text);
     const finalText = preambleOnly ? lastToolResult : stripTextToolMarkup(text || carried || lastToolResult);
     if (finalText && finalText.trim()) {
-      return { text: finalText, model: answeredModel, reasoning, reasoningMs: reasoningMs(reasoningStartedAt, reasoningEndedAt) };
+      return { text: finalText, model: answeredModel, reasoning, reasoningMs: reasoningMs(reasoningStartedAt, reasoningEndedAt), sources: toolSources };
     }
     // Empty ladder: thinking may have consumed the whole cap (MAX_TOKENS)
     // or the stream ended reasoning-only. Retry with a bigger cap; last
@@ -709,7 +710,7 @@ export async function streamChat(opts) {
   throw new ChatError("Tool loop exceeded its rounds. Try a more specific question, or tap Retry.", { kind: "tools" });
 }
 
-async function handleTools(calls, messages, onTool, reasoningSignature = "") {
+async function handleTools(calls, messages, onTool, reasoningSignature = "", sourcesOut = null) {
   if (!calls.length) return "";
   const assistantMsg = {
     role: "assistant",
@@ -739,6 +740,13 @@ async function handleTools(calls, messages, onTool, reasoningSignature = "") {
       }
     } catch (err) {
       result = { error: err && err.message === "tool timeout" ? "Tool timed out after 20s." : String((err && err.message) || err) };
+    }
+    // Citation sources (Perplexity pattern): web_search results carry the
+    // numbered sources answers cite as [n]. Collect them in chronological
+    // order (all searches concatenated oldest-first) so the UI can linkify
+    // after the turn ends; the wire array stays the only tool carrier.
+    if (sourcesOut && call.function.name === "web_search" && result && Array.isArray(result.results) && result.results.length) {
+      for (const r of result.results) sourcesOut.push(r);
     }
     messages.push({
       role: "tool",

@@ -796,6 +796,26 @@ export function parseChatImport(raw) {
         msg.failMsg = String(m.failMsg ?? "Request failed.").slice(0, 500);
         msg.failKind = String(m.failKind ?? "http").slice(0, 20);
       }
+      // Citation sources (Perplexity pattern) ride on assistant messages.
+      // Whitelisted like every other field: an http(s) url is required (the
+      // Sources row href is not scheme-checked at render time), counts and
+      // lengths are capped, and invalid entries are dropped — an imported
+      // file can smuggle nothing. Missing/invalid n falls back to position.
+      if (m.role === "assistant" && Array.isArray(m.sources)) {
+        const srcs = [];
+        for (const s of m.sources.slice(0, 16)) {
+          if (!s || typeof s !== "object") continue;
+          const url = String(s.url ?? "").slice(0, 2000);
+          if (!/^https?:\/\//i.test(url)) continue;
+          srcs.push({
+            n: Number.isInteger(s.n) && s.n > 0 ? s.n : srcs.length + 1,
+            title: String(s.title ?? "").slice(0, 300),
+            url,
+            snippet: String(s.snippet ?? "").slice(0, 300),
+          });
+        }
+        if (srcs.length) msg.sources = srcs;
+      }
       if (Array.isArray(m.attachments)) {
         const atts = [];
         for (const a of m.attachments.slice(0, 4)) {
