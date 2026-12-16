@@ -24,6 +24,7 @@ const LS = {
   jump: "fc-jump",
   onboard: "fc-onboarded",
   customThemes: "fc-custom-themes",
+  customFont: "fc-custom-font",
 };
 
 // One-time move from the KeylessChat keys so returning users keep chats,
@@ -2667,12 +2668,269 @@ state.customThemes = loadCustomThemes();
 
 const FONTS = ["default", "typewriter", "pixel", "terminal", "book", "rounded", "condensed", "handwritten", "slab", "mono-pro", "grotesk", "humanist", "elegant", "novel", "workspace", "display", "google-sans", "google-sans-flex", "silly"];
 const FONT_ALIASES = { "microsoft-mono": "default" };
-function applyFont(f) {
+export function applyFont(f) {
   f = FONT_ALIASES[f] || f;
+  // Choosing a curated style ends a custom-font override: the picker is the
+  // honest place to switch back, and the custom family should not linger.
+  if (customFont) dropCustomFontState();
   document.documentElement.setAttribute("data-font", f);
   localStorage.setItem(LS.font, f);
   const sel = $("#fontstyle");
   if (sel) sel.value = f;
+}
+
+// ---------- custom Google Font (full catalog browser) ----------
+// The curated [data-font] styles ride the one css2 <link> in index.html.
+// "Browse Google Fonts…" goes further: the whole Google Fonts catalog is
+// fetched on demand (session cache only — never at boot, never bundled) and
+// the picked family loads through its own css2 <link> whose stack is set as
+// inline custom properties on <html> — inline styles outrank the [data-font]
+// rules, so the custom family wins over the curated pick until it is cleared
+// (or a curated style is chosen, which also clears it).
+// Catalog source: api.fontsource.org — the keyless, CORS-clean mirror of the
+// Google Fonts catalog. fonts.google.com/metadata/fonts serves the same data
+// but sends no Access-Control-Allow-Origin, so a browser cannot read it.
+const FONT_CATALOG_URL = "https://api.fontsource.org/v1/fonts";
+const FONT_UI_WEIGHTS = [400, 500, 600]; // mirror the curated link's weight pattern
+const FONT_RESULT_CAP = 200; // never render the whole catalog as DOM nodes
+const FONT_SPEC_RE = /^wght@\d{3}(?:;\d{3})*$/; // only shapes this builder emits
+const FONT_PREVIEW_TEXT = "The quick brown fox jumps over 13 lazy dogs — 0123456789";
+let customFont = null; // {family, spec} while a custom font is active
+let customFontLink = null; // managed <link> for the active family
+let fontCatalog = null; // session cache of normalized google-font rows
+let fontCatalogLoading = null; // in-flight fetch dedupe
+let fontSearchTimer = 0;
+
+// Names travel to three sinks (DOM, css2 URL, CSS stack): strip control
+// chars and quote/backslash, collapse whitespace, cap length. Per-sink
+// escaping still happens at render time (escapeHtml/escapeAttr/encodeURIComponent).
+function sanitizeFontName(s, cap) {
+  if (typeof s !== "string") return "";
+  return s.replace(/["\\]/g, "").replace(/[\u0000-\u001f\u007f]/g, "").replace(/\s+/g, " ").trim().slice(0, cap);
+}
+function customFontHref(family, spec) {
+  return `https://fonts.googleapis.com/css2?family=${encodeURIComponent(family)}:${spec}&display=swap`;
+}
+export function loadCustomFont() {
+  const raw = store.get(LS.customFont);
+  if (raw === null || raw === undefined || raw === "") return null;
+  let parsed;
+  try { parsed = JSON.parse(raw); } catch { parsed = null; }
+  const family = sanitizeFontName(parsed && parsed.family, 80);
+  const spec = typeof (parsed && parsed.spec) === "string" ? parsed.spec : "";
+  if (!family || !FONT_SPEC_RE.test(spec)) {
+    console.warn("FreeChat: custom font storage was corrupt — reset to none.");
+    store.remove(LS.customFont);
+    return null;
+  }
+  return { family, spec };
+}
+function injectCustomFontLink(href) {
+  if (customFontLink) {
+    customFontLink.href = href;
+    return;
+  }
+  const el = document.createElement("link");
+  el.rel = "stylesheet";
+  el.id = "fc-custom-font";
+  el.href = href;
+  // css2 answers HTTP 400 for unknown families / missing weights: the stack
+  // then falls back to its system tail, so say so instead of failing silent.
+  el.addEventListener("error", () => {
+    toast(`Couldn't load “${customFont ? customFont.family : "that font"}” — falling back to the system font.`, "error", 6000);
+  });
+  (document.head || document.body)?.appendChild(el);
+  customFontLink = el;
+}
+function setCustomFontTokens(family) {
+  // Inline custom properties on <html> outrank the [data-font] stylesheet
+  // rules; the tail mirrors the curated stacks (system-ui/sans-serif).
+  const stack = `"${family}", system-ui, sans-serif`;
+  for (const tok of ["--font-display", "--font-ui", "--font-mono"]) {
+    document.documentElement.style.setProperty(tok, stack);
+  }
+}
+function syncFontPickerCustom(family) {
+  const sel = $("#fontstyle");
+  if (!sel) return;
+  const existing = sel.querySelector("option[value='__custom__']");
+  if (!family) {
+    if (existing) existing.remove();
+    return;
+  }
+  if (existing) existing.textContent = `Custom: ${family}`;
+  else {
+    const opt = document.createElement("option");
+    opt.value = "__custom__";
+    opt.textContent = `Custom: ${family}`; // textContent: catalog data is never HTML
+    sel.appendChild(opt);
+  }
+  sel.value = "__custom__";
+}
+function renderFontPreview(family) {
+  const p = $("#font-preview");
+  if (!p) return;
+  if (!family) {
+    p.hidden = true;
+    p.innerHTML = "";
+    return;
+  }
+  p.hidden = false;
+  p.style.fontFamily = `"${family}", sans-serif`;
+  p.innerHTML = `<strong>${escapeHtml(family)}</strong> ${FONT_PREVIEW_TEXT}`;
+}
+export function applyCustomFont(family, spec, opts = {}) {
+  family = sanitizeFontName(family, 80);
+  if (!family) return null;
+  if (!FONT_SPEC_RE.test(String(spec ?? ""))) spec = "wght@400";
+  customFont = { family, spec };
+  if (opts.persist !== false) store.set(LS.customFont, JSON.stringify(customFont));
+  injectCustomFontLink(customFontHref(family, spec));
+  setCustomFontTokens(family);
+  // Drop the curated per-style body quirks (sizes/weights): the custom
+  // family now owns the three tokens; the curated pick stays in fc-font.
+  document.documentElement.setAttribute("data-font", "default");
+  syncFontPickerCustom(family);
+  renderFontPreview(family);
+  updateFontBrowserCustomUI();
+  refreshFontResultsIfOpen();
+  if (!opts.silent) toast(`Font “${family}” applied.`, "ok", 2600);
+  return customFont;
+}
+function dropCustomFontState() {
+  // Remove every trace of an active custom font without applying anything
+  // (applyFont continues right after; clearCustomFont re-applies the curated).
+  customFont = null;
+  store.remove(LS.customFont);
+  if (customFontLink) {
+    customFontLink.remove();
+    customFontLink = null;
+  }
+  for (const tok of ["--font-display", "--font-ui", "--font-mono"]) {
+    document.documentElement.style.removeProperty?.(tok);
+  }
+  syncFontPickerCustom(null);
+  renderFontPreview(null);
+  updateFontBrowserCustomUI();
+  refreshFontResultsIfOpen();
+}
+export function clearCustomFont() {
+  if (!customFont) return; // nothing active: no-op
+  dropCustomFontState();
+  applyFont(store.get(LS.font) || "default"); // the curated pick underneath takes over
+  toast("Custom font cleared — back to the curated styles.", "info", 2600);
+}
+function restoreCustomFont() {
+  // Boot: re-inject the saved family's css2 link (CDN + display=swap, the
+  // same graceful fallback the curated families rely on). Offline → system tail.
+  const saved = loadCustomFont();
+  if (!saved) return;
+  applyCustomFont(saved.family, saved.spec, { silent: true, persist: false });
+}
+
+// ---------- Google Fonts catalog (on-demand browser) ----------
+function normalizeFontCatalogEntry(e) {
+  if (!e || typeof e !== "object" || e.type !== "google") return null; // the catalog mirrors Google Fonts plus extras
+  const family = sanitizeFontName(e.family, 80);
+  const category = typeof e.category === "string" ? e.category.trim().slice(0, 30) : "";
+  if (!family || category === "icons") return null; // icon fonts are not UI text fonts
+  const weights = Array.isArray(e.weights)
+    ? [...new Set(e.weights.filter((w) => Number.isInteger(w) && w >= 100 && w <= 900))]
+    : [];
+  return { family, category, weights };
+}
+export async function loadFontCatalog() {
+  if (fontCatalog) return fontCatalog;
+  if (fontCatalogLoading) return fontCatalogLoading;
+  fontCatalogLoading = (async () => {
+    const res = await fetch(FONT_CATALOG_URL);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    if (!Array.isArray(data)) throw new Error("unexpected catalog shape");
+    const rows = [];
+    for (const e of data) {
+      const row = normalizeFontCatalogEntry(e);
+      if (row) rows.push(row);
+    }
+    if (!rows.length) throw new Error("no usable families in catalog");
+    return rows;
+  })();
+  try {
+    fontCatalog = await fontCatalogLoading;
+    return fontCatalog;
+  } finally {
+    fontCatalogLoading = null;
+  }
+}
+export function customFontSpecFor(entry) {
+  // Lean UI-usage weights from what the family actually ships; families
+  // without 400/500/600 fall back to 400 and css2 has the final say (a 400
+  // answer fires the link's error toast above).
+  const have = new Set(entry && entry.weights);
+  const pick = FONT_UI_WEIGHTS.filter((w) => have.has(w));
+  return `wght@${pick.length ? pick.join(";") : "400"}`;
+}
+function refreshFontResultsIfOpen() {
+  const panel = $("#font-browser");
+  if (panel && !panel.hidden) renderFontResults($("#font-search") ? $("#font-search").value : "");
+}
+export function renderFontResults(query) {
+  const box = $("#font-results");
+  const status = $("#font-browser-status");
+  if (!box || !fontCatalog) return; // the loading/error states own the panel meanwhile
+  const q = String(query || "").trim().toLowerCase();
+  const matches = q ? fontCatalog.filter((r) => r.family.toLowerCase().includes(q)) : fontCatalog;
+  const shown = matches.slice(0, FONT_RESULT_CAP);
+  const active = customFont ? customFont.family : "";
+  box.innerHTML = shown
+    .map((r) => `<button type="button" class="font-row${r.family === active ? " is-active" : ""}" data-font-family="${escapeAttr(r.family)}">
+      <span class="f-name">${escapeHtml(r.family)}</span>
+      ${r.category ? `<span class="f-cat">${escapeHtml(r.category)}</span>` : ""}
+    </button>`)
+    .join("");
+  if (!status) return;
+  if (!matches.length) status.textContent = "No families match — try another search.";
+  else if (matches.length > shown.length) status.textContent = `Showing ${shown.length} of ${matches.length} families — refine your search.`;
+  else if (q) status.textContent = `${matches.length} ${matches.length === 1 ? "family" : "families"} match.`;
+  else status.textContent = `${fontCatalog.length} Google Fonts families — search to filter.`;
+}
+function updateFontBrowserCustomUI() {
+  const clearBtn = $("#font-custom-clear");
+  if (clearBtn) clearBtn.hidden = !customFont;
+}
+async function refreshFontCatalog() {
+  const status = $("#font-browser-status");
+  const box = $("#font-results");
+  const retry = $("#font-retry");
+  if (retry) retry.hidden = true;
+  if (fontCatalog) {
+    renderFontResults($("#font-search") ? $("#font-search").value : "");
+    return;
+  }
+  if (status) status.textContent = "Loading the Google Fonts catalog…";
+  if (box) box.innerHTML = "";
+  try {
+    await loadFontCatalog();
+    renderFontResults($("#font-search") ? $("#font-search").value : "");
+  } catch (err) {
+    if (status) status.textContent = "Couldn't load the Google Fonts catalog — check your connection and retry.";
+    if (retry) retry.hidden = false;
+    toast(`Font catalog failed to load (${err && err.message ? err.message : "network error"}).`, "error", 6000);
+  }
+}
+export function openFontBrowser() {
+  const panel = $("#font-browser");
+  if (!panel) return;
+  panel.hidden = false;
+  updateFontBrowserCustomUI();
+  renderFontPreview(customFont ? customFont.family : "");
+  const search = $("#font-search");
+  if (search) search.focus();
+  refreshFontCatalog();
+}
+function closeFontBrowser() {
+  const panel = $("#font-browser");
+  if (panel) panel.hidden = true;
 }
 
 // ---------- sidebar ----------
@@ -2990,6 +3248,21 @@ function wire() {
   $("#ct-save")?.addEventListener("click", saveCustomThemeFromEditor);
   $("#ct-base")?.addEventListener("change", applyCtBase);
   $("#fontstyle")?.addEventListener("change", (e) => applyFont(e.target.value));
+  $("#font-browse")?.addEventListener("click", openFontBrowser);
+  $("#font-browser-close")?.addEventListener("click", closeFontBrowser);
+  $("#font-retry")?.addEventListener("click", refreshFontCatalog);
+  $("#font-custom-clear")?.addEventListener("click", clearCustomFont);
+  $("#font-search")?.addEventListener("input", (e) => {
+    const v = e.target.value;
+    clearTimeout(fontSearchTimer);
+    fontSearchTimer = setTimeout(() => renderFontResults(v), 180);
+  });
+  $("#font-results")?.addEventListener("click", (e) => {
+    const row = e.target && e.target.closest ? e.target.closest("[data-font-family]") : null;
+    const family = row && row.dataset ? row.dataset.fontFamily : "";
+    const entry = (fontCatalog || []).find((r) => r.family === family);
+    if (entry) applyCustomFont(entry.family, customFontSpecFor(entry));
+  });
   $("#mascot-toggle")?.addEventListener("change", (e) => applyMascot(e.target.value));
   $("#jump-toggle")?.addEventListener("change", (e) => applyJump(e.target.value));
   $("#composer").addEventListener("submit", (e) => {
@@ -3190,6 +3463,7 @@ async function boot() {
   renderCustomThemeList();
   applyTheme(resolveThemeId(localStorage.getItem(LS.theme) || "default"));
   applyFont(localStorage.getItem(LS.font) || "default");
+  restoreCustomFont();
   applyMascot(store.get(LS.mascot) || "on");
   applyJump(store.get(LS.jump) || "on");
   // Phones always start with the drawer closed; a stored "open" is a desktop

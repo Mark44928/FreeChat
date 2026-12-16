@@ -177,6 +177,22 @@
           <option value="google-sans-flex">Google Sans Flex</option>
           <option value="silly">Silly 🤪 (Comic Sans)</option>
         </select></label>
+        <div class="set-actions">
+          <button class="btn-import" id="font-browse">Browse Google Fonts…</button>
+        </div>
+        <div class="font-browser" id="font-browser" hidden>
+          <label class="set-row"><span>Search</span><input type="search" id="font-search" maxlength="80" placeholder="Search all Google Fonts…" aria-label="Search Google Fonts" autocomplete="off"></label>
+          <div class="font-browser-bar">
+            <span class="set-hint" id="font-browser-status">Loading the Google Fonts catalog…</span>
+            <button class="mini" id="font-retry" hidden>Retry</button>
+          </div>
+          <div class="font-results" id="font-results" aria-label="Google Fonts results"></div>
+          <p class="font-preview" id="font-preview" hidden></p>
+          <div class="set-actions">
+            <button class="mini" id="font-custom-clear" hidden>Clear custom font</button>
+            <button class="mini" id="font-browser-close">Close</button>
+          </div>
+        </div>
         <label class="set-row"><span>Mascot</span><select id="mascot-toggle"><option value="on">On</option><option value="off">Off</option></select></label>
         <label class="set-row"><span>Jump to latest button</span><select id="jump-toggle"><option value="on">On</option><option value="off">Off</option></select></label>
       </section>

@@ -481,7 +481,7 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .key-row { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
 .key-row label { font-size: 13px; color: var(--ink-soft); }
 .key-row input[type="password"] { width: 100%; }
-.key-row input:focus, .settings-body textarea:focus, .set-row select:focus, .custom-theme-editor input:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 3px var(--accent-tint); }
+.key-row input:focus, .settings-body textarea:focus, .set-row select:focus, .custom-theme-editor input:focus, .font-browser input:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 3px var(--accent-tint); }
 .settings-foot { padding-top: 2px; }
 /* Custom themes (settings): saved-theme list + inline editor card. */
 .custom-theme-list { display: flex; flex-direction: column; gap: 8px; margin: 0 0 12px; }
@@ -493,6 +493,20 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .ct-colors { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
 .ct-color { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; font-size: 12px; color: var(--ink-soft); }
 .ct-color input[type="color"] { inline-size: 44px; block-size: 30px; flex: 0 0 auto; padding: 2px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--paper); cursor: pointer; }
+/* Google Fonts browser (settings): inline expandable catalog panel under the
+   font-style picker — same card pattern as the custom-theme editor. */
+.font-browser { display: flex; flex-direction: column; gap: 10px; margin: 12px 0 0; padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+.font-browser .set-row input[type="search"] { flex: 1; min-width: 0; width: auto; background: var(--paper); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; color: var(--ink); font-size: 16px; }
+.font-browser-bar { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.font-browser-bar .set-hint { margin: 0; }
+.font-results { display: flex; flex-direction: column; gap: 6px; max-height: 264px; overflow-y: auto; }
+.font-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; width: 100%; text-align: left; border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; background: var(--paper); color: var(--ink); font-size: 13.5px; cursor: pointer; }
+.font-row:hover { border-color: var(--accent); }
+.font-row:active { transform: scale(0.99); }
+.font-row.is-active { border-color: var(--accent); background: var(--accent-tint); }
+.font-row .f-name { overflow-wrap: anywhere; }
+.font-row .f-cat { color: var(--muted); font-size: 11.5px; white-space: nowrap; }
+.font-preview { margin: 0; padding: 10px 12px; border: 1px dashed var(--line-strong); border-radius: 8px; color: var(--ink); font-size: 17px; line-height: 1.5; overflow-wrap: anywhere; }
 .label-mono {
   font-family: var(--font-mono); font-size: 10px; text-transform: uppercase;
   letter-spacing: 0.14em; color: var(--muted);
