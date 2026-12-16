@@ -1,7 +1,7 @@
 // FreeChat service worker.
 // Code (JS/CSS/HTML) is network-first so deployments take effect immediately;
 // the cache is the offline fallback. Media/icons stay cache-first.
-const VERSION = "freechat-v12";
+const VERSION = "freechat-v13";
 const MODELS_DEV_CACHE = "freechat-modelsdev-v1";
 const SHELL = [
   "./",
@@ -85,13 +85,31 @@ self.addEventListener("fetch", (e) => {
 
   const isCode = /\.(js|css|html|webmanifest)$/.test(url.pathname) || url.pathname.endsWith("/");
 
-  // Cache-first with background revalidate (VERSION bumps purge stale shells).
   e.respondWith(
     (async () => {
       const cache = await caches.open(VERSION);
+      if (isCode) {
+        // Network-first for code (JS/CSS/HTML/manifest + directory
+        // navigations): deploys apply immediately; the cache is the
+        // offline fallback. VERSION bumps purge stale shells.
+        try {
+          const res = await fetch(req);
+          if (res && res.ok) cache.put(req, res.clone()).catch(() => {});
+          return res;
+        } catch {
+          const hit = await cache.match(req);
+          if (hit) return hit;
+          if (req.mode === "navigate") {
+            const offline = await cache.match("./offline.html");
+            if (offline) return offline;
+          }
+          throw new Error("offline and not cached");
+        }
+      }
+      // Cache-first with background revalidate for static assets (icons
+      // etc): serve instantly, refresh in the background for next load.
       const hit = await cache.match(req);
       if (hit) {
-        // Serve instantly; refresh in background for next load.
         fetch(req).then((res) => { if (res && res.ok) cache.put(req, res.clone()).catch(() => {}); }).catch(() => {});
         return hit;
       }
@@ -100,8 +118,8 @@ self.addEventListener("fetch", (e) => {
         if (res && res.ok) cache.put(req, res.clone()).catch(() => {});
         return res;
       } catch {
-        const hit = await cache.match(req);
-        if (hit) return hit;
+        const hit2 = await cache.match(req);
+        if (hit2) return hit2;
         if (req.mode === "navigate") {
           const offline = await cache.match("./offline.html");
           if (offline) return offline;

@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import * as core from "../js/core.js";
-import { toWire, explainError, summariseTool, buildMessages, extractReasoning, parseTextToolCalls, stripTextToolMarkup, looksLikeTextToolCall, looksLikeNarrationOnly, narrationNudge, shouldRetryEmpty, isLengthFinish, EMPTY_RETRY_CAPS, zaiOverloadCode, overloadBackoffMs } from "../js/chat.js";
+import { toWire, explainError, summariseTool, buildMessages, extractReasoning, parseTextToolCalls, stripTextToolMarkup, looksLikeTextToolCall, looksLikeNarrationOnly, narrationNudge, shouldRetryEmpty, isLengthFinish, EMPTY_RETRY_CAPS, zaiOverloadCode, overloadBackoffMs, textCallsToStructured, streamChat } from "../js/chat.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 let passed = 0;
@@ -142,7 +142,7 @@ const missing = [...used].filter((id) => !ids.has(id));
 check(`all ${used.size} JS ids exist in HTML`, missing.length === 0, missing.join(","));
 
 // ---------- element contract: classes the JS relies on ----------
-for (const cls of ["model-row", "chat-row", "copy-btn"]) {
+for (const cls of ["model-row", "chat-row", "copy-btn", "msg-error", "msg-count", "onboard-card", "btn-import"]) {
   const inCss = readFileSync(join(ROOT, "css/styles.css"), "utf8").includes("." + cls);
   check(`css styles .${cls}`, inCss);
 }
@@ -303,7 +303,7 @@ check("mascot pivots use fill-box (no view-box px origin, no d:path morph)", rea
 check("mini mascot persists + disable toggle", html.includes("mascot-mini") && html.includes('id="mascot-toggle"') && appSrc.includes("applyMascot") && readFileSync(join(ROOT, "css/styles.css"), "utf8").includes('[data-mascot="off"]'));
 check("success tail guards undefined out (truncated-stream break)", appSrc.includes("if (out) {") && appSrc.includes("assistant.content = out.text || assistant.content") && appSrc.indexOf("let out;") < appSrc.indexOf("for (;;)") && appSrc.indexOf("let out;") > appSrc.indexOf("failoverTried = 0"));
 check("boot JSON-safe + store non-recursive", appSrc.includes("parseJsonSafe") && appSrc.includes("return localStorage.getItem(k)") && !appSrc.includes("return store.get(k)"));
-check("no duplicate attachments on normal sends", appSrc.includes("const wireFiles = presetFiles ? files : []"));
+check("no duplicate attachments on any send (history always carries them)", appSrc.includes("const wireFiles = [];") && !appSrc.includes("presetFiles ? files : []"));
 check("reasoning paints via rAF queue", appSrc.includes("Painted by queuePaint (rAF)"));
 check("failover prefers other gateways, context prefers bigger ctx", appSrc.includes("sameIdOther") && appSrc.includes('state._failoverKind === "context"') && appSrc.includes('"http", "context"'));
 check("picker paints stale rows before fetches settle", appSrc.includes("First paint from whatever is already mapped"));
@@ -366,6 +366,66 @@ check("markdown exports renderMarkdown", mdSrc.includes("export function renderM
 // ---------- chonky guards ----------
 check("file size guard present", /MAX_FILE/.test(appSrc));
 check("context warn banner wired", appSrc.includes("ctx-warn"));
+
+// ---------- chat import (pure, hardened) ----------
+const impOne = core.parseChatImport(JSON.stringify({ title: "Trip", messages: [{ role: "user", content: "hi" }, { role: "assistant", content: "hello" }] }));
+check("import single chat", impOne.error === "" && impOne.chats.length === 1 && impOne.chats[0].title === "Trip" && impOne.chats[0].messages.length === 2 && impOne.chats[0].id.startsWith("ci") && impOne.chats[0].secret === false && impOne.chats[0].shared === false);
+check("import accepts arrays of chats", core.parseChatImport('[{"title":"A","messages":[{"role":"user","content":"a"}]},{"title":"B","messages":[{"role":"user","content":"b"}]}]').chats.length === 2);
+check("import rejects garbage", core.parseChatImport("not json").error !== "" && core.parseChatImport("42").error !== "" && core.parseChatImport('{"messages":[]}').error !== "" && core.parseChatImport("").error !== "");
+check("import drops tool turns and unknown fields (nothing smuggled in)", (() => { const r = core.parseChatImport(JSON.stringify({ title: "T", apiKey: "sk-secret", messages: [{ role: "user", content: "q", apiKey: "x" }, { role: "tool", content: "{}" }, { role: "assistant", content: "a" }] })); const c = r.chats[0]; return r.error === "" && c.apiKey === undefined && c.messages.length === 2 && c.messages[0].apiKey === undefined && !c.messages.some((m) => m.role === "tool"); })());
+check("import whitelists attachments (text capped, big image dropped, data:image only)", (() => { const big = "data:image/jpeg;base64," + "A".repeat(2100000); const r = core.parseChatImport(JSON.stringify({ title: "T", messages: [{ role: "user", content: "", attachments: [{ name: "a.txt", kind: "text", text: "x".repeat(9000) }, { name: "b.png", kind: "image", dataUrl: big }, { name: "c.png", kind: "image", thumbDataUrl: "data:image/png;base64,AAA" }, { name: "d", kind: "weird" }] }] })); const atts = r.chats[0].messages[0].attachments || []; return atts.length === 2 && atts[0].text.length === 8000 && atts[1].name === "c.png"; })());
+check("import keeps failed flags for retry, drops empty assistant noise", (() => { const r = core.parseChatImport(JSON.stringify({ messages: [{ role: "assistant", content: "", failed: true, failMsg: "boom", failKind: "rate" }, { role: "assistant", content: "" }] })); const ms = r.chats[0].messages; return ms.length === 1 && ms[0].failed === true && ms[0].failKind === "rate"; })());
+check("import round-trips an exported chat (title + ts)", (() => { const chat = { title: "RT", messages: [{ role: "user", content: "q" }, { role: "assistant", content: "a", ts: 123456 }] }; const r = core.parseChatImport(JSON.stringify(chat)); return r.error === "" && r.chats[0].title === "RT" && r.chats[0].messages[1].ts === 123456; })());
+check("import ids stay unique across rapid imports", (() => { const mk = () => core.parseChatImport('[{"messages":[{"role":"user","content":"1"}]}]').chats[0].id; const ids = new Set(Array.from({ length: 20 }, mk)); return ids.size === 20; })());
+
+// ---------- overhaul contracts: message actions, failed turns, import, onboarding ----------
+check("message delete wired with undo", appSrc.includes("function deleteMessage") && appSrc.includes('data-del-msg="${idx}"') && appSrc.includes("toastWithUndo"));
+check("failed turns persist with retry + kind hints", appSrc.includes("assistant.failed = true") && appSrc.includes("FAIL_HINTS") && appSrc.includes("msg-error") && appSrc.includes("data-open-keys"));
+check("failed turns excluded from wire history", appSrc.includes("!m.failed"));
+check("offline send guard in send()", appSrc.includes("navigator.onLine === false"));
+check("chat import wired end-to-end", appSrc.includes("core.parseChatImport") && appSrc.includes("function importChatsFromFile") && html.includes('id="import-chats"') && html.includes('id="import-input"'));
+check("first-run onboarding card + dismissal", html.includes('id="onboard-card"') && html.includes('id="onboard-dismiss"') && appSrc.includes("fc-onboarded") && appSrc.includes("state.onboarded"));
+check("per-message token counts mirror the meter", appSrc.includes("function msgTokens") && appSrc.includes("msg-count") && appSrc.includes("chars += 3600"));
+check("deleteMessage + importChatsFromFile defined", (() => { const defined = new Set([...appSrc.matchAll(/(?:async\s+)?function\s+([A-Za-z_$][\w$]*)/g)].map((m) => m[1])); return defined.has("deleteMessage") && defined.has("importChatsFromFile") && defined.has("msgTokens") && defined.has("countHtml"); })());
+
+// ---------- audit regressions: body-less SSE TDZ (behavioral) ----------
+{
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async () => ({
+    ok: true,
+    status: 200,
+    headers: { get: (h) => (String(h).toLowerCase() === "content-type" ? "text/event-stream" : null) },
+    body: null, // body-less: this path used to assign text/toolCalls before their declarations (TDZ ReferenceError)
+    json: async () => ({ choices: [{ message: { content: "hello from a body-less stream" }, finish_reason: "stop" }], model: "test-model" }),
+  });
+  try {
+    const out = await streamChat({ gateway: core.GATEWAYS.kilo, model: "test-model", messages: [{ role: "user", content: "hi" }], effort: "" });
+    check("body-less SSE returns its JSON text (no TDZ ReferenceError)", !!out && out.text === "hello from a body-less stream", out ? String(out.text) : "no result");
+  } catch (err) {
+    check("body-less SSE returns its JSON text (no TDZ ReferenceError)", false, String((err && err.message) || err));
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+}
+check("textCallsToStructured shapes parsed calls for the wire", (() => { const c = textCallsToStructured([{ name: "get_weather", args: { city: "Manila" } }]); return c.length === 1 && c[0].type === "function" && c[0].function.name === "get_weather" && JSON.parse(c[0].function.arguments).city === "Manila" && String(c[0].id).startsWith("textcall_"); })());
+
+// ---------- audit regressions: retry safety, shared links, SW strategy ----------
+check("shared pre-send validator used by send + retries", appSrc.includes("function checkSendReady(files)") && appSrc.includes("if (checkSendReady(lastUser.attachments || [])) return;") && appSrc.includes("if (checkSendReady(m.attachments || [])) return;") && appSrc.includes("if (checkSendReady(presetFiles && presetFiles.length ? presetFiles : state.files)) return;"));
+check("regenerate validates before mutating history", /function regenerate\(index\) \{[\s\S]*?if \(checkSendReady\(lastUser\.attachments \|\| \[\]\)\) return;[\s\S]*?current\.messages = current\.messages\.slice\(0, index\);/.test(appSrc));
+check("attachment-only retry keeps its turn (presetFiles counts, composer text never leaks in)", appSrc.includes("!(presetFiles && presetFiles.length)") && appSrc.includes('typeof text === "string" ? text : $("#input").value'));
+check("edit-resend preserves attachments", appSrc.includes("send(text, m.attachments || []);"));
+check("shared-link load whitelists roles and caps payload", appSrc.includes('.filter((m) => m && (m.role === "user" || m.role === "assistant"))') && appSrc.includes(".slice(0, 500)") && appSrc.includes(".slice(0, 100000)") && appSrc.includes("if (!messages.length) return false;"));
+check("failure hints cover the full error taxonomy", /FAIL_HINTS = \{[\s\S]*?\bparse:[\s\S]*?\btools:[\s\S]*?\bempty:[\s\S]*?\};/.test(appSrc));
+check("auto/router penalty regex consistent across both rankers", (appSrc.match(/\(\^\|\\\//g) || []).length >= 2 && !appSrc.includes("|router/"));
+check("undo toast is not a nested live region", !appSrc.includes('el.setAttribute("role", "status")'));
+check("no detached liveStatus vestige", !appSrc.includes("liveStatus"));
+check("blankChat has no dead parameter", appSrc.includes("function blankChat() {") && !appSrc.includes("blankChat(secret"));
+check("import refuses mid-stream + guarded storage write", appSrc.includes("Wait for the current reply to finish before importing.") && appSrc.includes("store.set(LS.active, state.activeId)") && /function importChatsFromFile\([\s\S]*?store\.set\(LS\.active, state\.activeId\);[\s\S]*?\}/.test(appSrc));
+check("rename commit runs once (Enter then blur)", appSrc.includes("if (done.done) return;"));
+check("message time chip guards corrupt ts", appSrc.includes("function msgTimeHtml(ts)") && !appSrc.includes('datetime="${new Date(m.ts).toISOString()}"'));
+const swSrc = readFileSync(join(ROOT, "sw.js"), "utf8");
+check("service worker: code network-first, static assets cache-first", swSrc.includes("if (isCode)") && (swSrc.match(/isCode/g) || []).length >= 2 && swSrc.includes("Network-first for code"));
+check("dead selectors removed (c-del/tool-head/chat-tab)", !cssText.includes(".c-del") && !cssText.includes(".tool-head") && !cssText.includes(".chat-tab"));
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

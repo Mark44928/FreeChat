@@ -37,6 +37,8 @@
     </div>
     <div class="chat-search"><input id="chat-search" type="search" placeholder="Search chats…" aria-label="Search chats"></div>
     <button class="btn-new" id="new-chat">+ New chat</button>
+    <button class="btn-import" id="import-chats">Import chats…</button>
+    <input type="file" id="import-input" accept=".json,application/json" hidden aria-label="Import chats from a JSON file">
     <button class="btn-clear" id="clear-all">Clear saved</button>
     <div class="chat-list" id="chat-list"></div>
     <button class="btn-settings" id="settings-open" type="button">⚙ Settings<span class="set-chev">›</span></button>
@@ -71,6 +73,16 @@
         <p class="kicker">Free · No login · Keyless models + your free keys</p>
         <h1>Ask anything. <em>No login.</em></h1>
         <p class="lede">Free models in one dropdown — attachments, weather tool and reasoning effort included. Your chats stay in this browser.</p>
+        <div class="onboard-card" id="onboard-card" hidden>
+          <button class="icon-btn icon-sm onboard-x" id="onboard-dismiss" aria-label="Dismiss intro" title="Dismiss">×</button>
+          <strong class="onboard-title">New here? Three steps.</strong>
+          <ol class="onboard-steps">
+            <li><b>Pick a model</b> — tap the pill in the top bar; everything listed is free.</li>
+            <li><b>Ask anything</b> — or tap one of the suggestion cards below.</li>
+            <li><b>Go further</b> — attach a file, ask about the weather, or paste your own free key in Settings.</li>
+          </ol>
+          <p class="onboard-note">No account and no server of ours: chats stay in this browser, and any key you paste never leaves it.</p>
+        </div>
         <div class="suggestions" id="suggestions"></div>
       </section>
       <div class="messages" id="messages"></div>

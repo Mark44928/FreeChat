@@ -756,6 +756,84 @@ export function sharePayload(chat) {
   };
 }
 
+// --- Chat import (pure, hardened) ---
+// Accepts one chat object or an array of them (the shape exportChatMenu
+// writes as JSON). Fields are whitelisted, not spread: a crafted file can
+// smuggle nothing in — no keys exist in chat objects, and unknown or
+// oversized fields are dropped. Tool turns are refused (they reference
+// tool_calls we cannot reconstruct), image payloads must be small data:image
+// URLs, and every string is capped.
+const IMPORT_MAX_CHATS = 50;
+const IMPORT_MAX_MSGS = 500;
+const IMPORT_MAX_IMAGE_CHARS = 2_000_000;
+let importSeq = 0; // guarantees unique ids even for same-millisecond imports
+
+export function parseChatImport(raw) {
+  let data;
+  try {
+    data = JSON.parse(String(raw ?? ""));
+  } catch {
+    return { chats: [], error: "not valid JSON" };
+  }
+  const list = Array.isArray(data) ? data : [data];
+  const chats = [];
+  const stamp = Date.now().toString(36);
+  for (const c of list.slice(0, IMPORT_MAX_CHATS)) {
+    if (!c || typeof c !== "object" || !Array.isArray(c.messages)) continue;
+    const messages = [];
+    for (const m of c.messages.slice(0, IMPORT_MAX_MSGS)) {
+      if (!m || typeof m !== "object") continue;
+      if (m.role !== "user" && m.role !== "assistant") continue;
+      const content = String(m.content ?? "").slice(0, 100000);
+      // An empty assistant bubble is noise unless it is a kept failed turn.
+      if (!content && m.role === "assistant" && m.failed !== true) continue;
+      const msg = { role: m.role, content };
+      if (typeof m.ts === "number" && Number.isFinite(m.ts)) msg.ts = m.ts;
+      if (m.stopped === true) msg.stopped = true;
+      if (m.interrupted === true) msg.interrupted = true;
+      if (m.failed === true) {
+        msg.failed = true;
+        msg.failMsg = String(m.failMsg ?? "Request failed.").slice(0, 500);
+        msg.failKind = String(m.failKind ?? "http").slice(0, 20);
+      }
+      if (Array.isArray(m.attachments)) {
+        const atts = [];
+        for (const a of m.attachments.slice(0, 4)) {
+          if (!a || typeof a !== "object") continue;
+          const name = String(a.name ?? "file").slice(0, 120);
+          if (a.kind === "text") {
+            atts.push({ name, kind: "text", text: String(a.text ?? "").slice(0, 8000) });
+          } else if (a.kind === "image") {
+            const url = String(a.thumbDataUrl || a.dataUrl || "");
+            if (url.length <= IMPORT_MAX_IMAGE_CHARS && /^data:image\//i.test(url)) {
+              atts.push({ name, kind: "image", dataUrl: url, thumbDataUrl: url });
+            }
+          } else if (a.kind === "pdf") {
+            atts.push({ name, kind: "pdf" });
+          }
+        }
+        if (atts.length) msg.attachments = atts;
+      }
+      messages.push(msg);
+    }
+    if (!messages.length) continue;
+    chats.push({
+      id: "ci" + stamp + (importSeq++).toString(36),
+      title: String(c.title ?? "").trim().slice(0, 80) || "Imported chat",
+      messages,
+      model: "",
+      custom: "",
+      secret: false,
+      shared: false,
+      updated: typeof c.updated === "number" && Number.isFinite(c.updated) ? c.updated : Date.now(),
+    });
+  }
+  if (!chats.length) {
+    return { chats: [], error: "no importable chats (need messages with role user or assistant)" };
+  }
+  return { chats, error: "" };
+}
+
 // --- Web search: keyless browser sources ---
 // Wikipedia opensearch plus full-text extract; DuckDuckGo Instant Answer as
 // a bonus. Browser-blocked HTML/search endpoints are not used.
@@ -1016,7 +1094,7 @@ export function contextState(used, limit) {
 // time with IANA zone + weekday + UTC in the volatile per-turn block. The
 // model has no clock; without this it answers "I don't have access to a clock".
 export function dateLine(date = new Date()) {
-  // Device-local "now": the browser clock + this visitor's IANA zone, so a
+  // Device-local "now": the browser clock + this visitor's IANA zone, so
   // every visitor gets their own device-local time, wherever they are.
   // (No server exists to disagree with.) Date fields are LOCAL calendar
   // fields; UTC is stated separately to keep cross-zone talk unambiguous.

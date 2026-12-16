@@ -22,6 +22,7 @@ const LS = {
   font: "fc-font",
   mascot: "fc-mascot",
   jump: "fc-jump",
+  onboard: "fc-onboarded",
 };
 
 // One-time move from the KeylessChat keys so returning users keep chats,
@@ -67,6 +68,7 @@ const state = {
   search: "",
   filterFree: true,
   keys: {},
+  onboarded: store.get(LS.onboard) === "1",
 };
 
 try {
@@ -268,7 +270,7 @@ function saveChats() {
 function activeChat() {
   return state.chats.find((c) => c.id === state.activeId) || null;
 }
-function blankChat(secret = false) {
+function blankChat() {
   return state.chats.find((c) => !c.messages || !c.messages.length) || null;
 }
 function newChat(secret = false) {
@@ -807,6 +809,8 @@ function renderChat() {
   if (!current || !current.messages.length) {
     $("#welcome").hidden = false;
     rollSuggestions(current);
+    const card = $("#onboard-card");
+    if (card) card.hidden = state.onboarded;
     box.innerHTML = "";
     renderContext();
     return;
@@ -891,6 +895,40 @@ function toolSummaryHtml(m) {
   return `<details class="tool-block"><summary>${escapeHtml(label)}</summary><pre>${escapeHtml(m.content)}</pre></details>`;
 }
 
+// One-line next step per failure kind for kept failed turns. The full
+// provider message already rides in failMsg (explainError output); these
+// hints say what the user can DO about it.
+const FAIL_HINTS = {
+  auth: "Set a free key in Settings → API keys, or pick another model.",
+  rate: "The provider is rate-limiting. Wait a minute, then retry.",
+  network: "Network trouble. Check your connection, then retry.",
+  context: "Context is full. Clear the chat or pick a bigger-context model.",
+  server: "The gateway had a server error. Retry in a moment.",
+  model: "That model is unavailable. Pick another one from the model menu.",
+  timeout: "The request timed out. Retry, or pick a faster model.",
+  parse: "The gateway sent an unexpected reply. Retry, or pick another model.",
+  tools: "The tool loop ran out of rounds. Ask a more specific question, or retry.",
+  empty: "The model replied with nothing. Retry, or pick another model.",
+  default: "Retry, or pick another model.",
+};
+
+// Cheap per-message size estimate mirroring core.estimateTokens (~4
+// chars/token; images count as 900 tokens each) so bubble counts and the
+// context meter always agree.
+function msgTokens(m) {
+  let chars = String(m.content || "").length;
+  for (const a of m.attachments || []) {
+    if (a.kind === "image") chars += 3600;
+    else chars += String(a.text || "").length;
+  }
+  return chars ? Math.ceil(chars / 4) : 0;
+}
+function countHtml(m) {
+  const tok = msgTokens(m);
+  if (!tok) return "";
+  return `<span class="msg-count" title="Estimated size (~4 chars/token)">~${formatNum(tok)} tok</span>`;
+}
+
 function messageHtml(m, idx) {
   // idx is the true message index (Edit/Copy/Regen target it). The stagger
   // delay uses it mod 6 inline so indices never wrap back to old messages.
@@ -933,11 +971,25 @@ function messageHtml(m, idx) {
       })
       .join("");
     const body = m.content ? `<div class="u-text">${escapeHtml(m.content)}</div>` : "";
-    const when = m.ts ? `<time class="msg-time" datetime="${new Date(m.ts).toISOString()}">${formatTime(m.ts)}</time>` : "";
-    return `<div class="msg msg-user" style="--i:${i}" data-msg="${idx}"><div class="bubble">${atts}${body}</div>${when}<div class="msg-tools"><button class="mini" data-edit-msg="${idx}">Edit</button><button class="mini" data-copy-msg="${idx}">Copy</button></div></div>`;
+    const when = msgTimeHtml(m.ts);
+    return `<div class="msg msg-user" style="--i:${i}" data-msg="${idx}"><div class="bubble">${atts}${body}</div>${when}${countHtml(m)}<div class="msg-tools"><button class="mini" data-edit-msg="${idx}">Edit</button><button class="mini" data-copy-msg="${idx}">Copy</button><button class="mini is-danger" data-del-msg="${idx}">Delete</button></div></div>`;
   }
   const listen = "speechSynthesis" in window ? `<button class="mini" data-listen="${idx}">Listen</button>` : "";
-  const whenA = m.ts ? `<time class="msg-time" datetime="${new Date(m.ts).toISOString()}">${formatTime(m.ts)}</time>` : "";
+  const whenA = msgTimeHtml(m.ts);
+  if (m.failed) {
+    // A turn that never produced a reply stays visible as an actionable
+    // error bubble (Retry + kind-specific hint) instead of vanishing.
+    // failKind may come from an imported file: own-property lookup only,
+    // so prototype names can never leak into the hint.
+    const kind = Object.prototype.hasOwnProperty.call(FAIL_HINTS, m.failKind) ? m.failKind : "default";
+    const hint = FAIL_HINTS[kind];
+    const gw = core.GATEWAYS[state.gateway];
+    const keyBtn =
+      m.failKind === "auth" && gw && gw.keyed
+        ? `<button class="mini" data-open-keys>Add key</button>`
+        : "";
+    return `<div class="msg msg-assistant" style="--i:${i}"><div class="bubble msg-error"><span class="err-head"><span class="err-ico" aria-hidden="true">⚠</span><span class="err-msg">${escapeHtml(m.failMsg || "Request failed.")}</span></span><span class="err-hint">${escapeHtml(hint)}</span><span class="err-actions"><button class="mini" data-regen="${idx}">Retry</button>${keyBtn}</span></div>${whenA}<div class="msg-tools"><button class="mini is-danger" data-del-msg="${idx}">Delete</button></div></div>`;
+  }
   const flag = m.stopped
     ? `<span class="turn-flag">Stopped</span>`
     : m.interrupted
@@ -955,7 +1007,8 @@ function messageHtml(m, idx) {
       <button class="mini" data-copy-msg="${idx}">Copy</button>
       <button class="mini" data-regen="${idx}">${m.stopped || m.interrupted ? "Retry" : "Regenerate"}</button>
       ${listen}
-    </div>${whenA}</div>`;
+      <button class="mini is-danger" data-del-msg="${idx}">Delete</button>
+    </div>${whenA}${countHtml(m)}</div>`;
 }
 
 // ---------- attachment previews ----------
@@ -1176,6 +1229,12 @@ function wireMessageExtras() {
   $$("[data-edit-msg]").forEach((b) =>
     b.addEventListener("click", () => editMessage(Number(b.dataset.editMsg)))
   );
+  $$("[data-del-msg]").forEach((b) =>
+    b.addEventListener("click", () => deleteMessage(Number(b.dataset.delMsg)))
+  );
+  $$("[data-open-keys]").forEach((b) =>
+    b.addEventListener("click", () => openKeySettings(state.gateway))
+  );
   $$("[data-listen]").forEach((b) =>
     b.addEventListener("click", () => listenTo(Number(b.dataset.listen)))
   );
@@ -1199,11 +1258,15 @@ function editMessage(index) {
   editor.querySelector("[data-save]").addEventListener("click", () => {
     const text = ta.value.trim();
     if (!text) return;
-    // truncate the future (like ChatGPT edit), replace text, resend as a fresh turn
+    // Validate before truncating: a blocked resend (offline, key needed…)
+    // must not delete the future and then fail to send anything.
+    if (checkSendReady(m.attachments || [])) return;
+    // truncate the future (like ChatGPT edit), replace text, resend as a
+    // fresh turn; attachments ride along instead of being silently dropped.
     current.messages = current.messages.slice(0, index);
     saveChats();
     renderChat();
-    send(text);
+    send(text, m.attachments || []);
   });
 }
 
@@ -1381,7 +1444,9 @@ function failoverCandidates(filesWanted) {
     if ((m.caps || []).includes("reasoning")) sc += 1;
     if (m.ctx >= 262144) sc += 2;
     else if (m.ctx >= 131072) sc += 1;
-    if (/(^|\/)auto|router/.test(m.id || "")) sc -= 3;
+    // Same boundary/case rules as the rebuildModels picker score: routers
+    // and auto-rows are penalized identically wherever they are ranked.
+    if (/(^|\/)(auto|router)([-/]|$)/i.test(m.id || "")) sc -= 3;
     return sc;
   };
   const pool = state.models.filter((m) => !(m.gate === state.gateway && m.id === state.model) && eligible(m));
@@ -1399,18 +1464,16 @@ function failoverCandidates(filesWanted) {
   return ordered.slice(0, 3);
 }
 
-async function send(text, presetFiles) {
-  if (state.streaming) return;
-  // let in-flight file reads land before capturing attachments
-  for (let i = 0; i < 40 && state.staging > 0; i++) {
-    await new Promise((r) => setTimeout(r, 100));
+// Shared pre-send validation for fresh sends AND retries. Returns "" when
+// the turn may proceed, else a blocker id (the toast already fired).
+// regenerate()/editMessage() run this BEFORE mutating history, so a blocked
+// retry can never eat the user turn. `files` is whatever attachments the
+// turn would carry (staged files, or preset ones for retries).
+function checkSendReady(files) {
+  if (navigator.onLine === false) {
+    toast("You're offline — reconnect to send.", "error", 4000);
+    return "offline";
   }
-  if (state.staging > 0) {
-    toast("Still loading that attachment…", "info", 2500);
-    return;
-  }
-  const content = (text || $("#input").value || "").trim();
-  if (!content && !state.files.length) return;
   const activeGw = core.GATEWAYS[state.gateway];
   if (activeGw && core.needsKey(activeGw, state.keys[activeGw.id])) {
     toast(
@@ -1421,15 +1484,15 @@ async function send(text, presetFiles) {
       6000
     );
     promptForKey(activeGw);
-    return;
+    return "key";
   }
   if (!currentModelMeta()) {
     toast("No free model available yet — wait for the catalog or check your network.", "error");
-    return;
+    return "nomodel";
   }
   // Send-time backstop: an image staged before a model switch must not go
   // to a model that cannot see it. Block before anything is pushed.
-  if (state.files.some((f) => f.kind === "image")) {
+  if ((files || []).some((f) => f.kind === "image")) {
     const meta = currentModelMeta();
     if (meta && !(meta.caps || []).includes("vision")) {
       toast(
@@ -1437,9 +1500,40 @@ async function send(text, presetFiles) {
         "error",
         6000
       );
-      return;
+      return "vision";
     }
   }
+  return "";
+}
+
+async function send(text, presetFiles) {
+  if (state.streaming) return;
+  // Graceful offline: say why nothing happens instead of failing silently
+  // (the send button is also disabled while offline, but Enter still submits).
+  // Checked before the staging wait so an offline tap fails instantly;
+  // checkSendReady re-checks it for retry callers.
+  if (navigator.onLine === false) {
+    toast("You're offline — reconnect to send.", "error", 4000);
+    return;
+  }
+  // let in-flight file reads land before capturing attachments
+  for (let i = 0; i < 40 && state.staging > 0; i++) {
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  if (state.staging > 0) {
+    toast("Still loading that attachment…", "info", 2500);
+    return;
+  }
+  // `text` wins when it is a string (even ""): attachment-only retries pass
+  // "" explicitly and must never pick up whatever sits in the composer.
+  const content = (typeof text === "string" ? text : $("#input").value || "").trim();
+  if (!content && !state.files.length && !(presetFiles && presetFiles.length)) return;
+  if (!state.onboarded) {
+    // First real send: the intro card has done its job.
+    state.onboarded = true;
+    store.set(LS.onboard, "1");
+  }
+  if (checkSendReady(presetFiles && presetFiles.length ? presetFiles : state.files)) return;
   if (!current) current = newChat();
   if (current.shared) {
     // Shared-link chats are read-only copies: sending forks a normal chat
@@ -1464,9 +1558,10 @@ async function send(text, presetFiles) {
     renderChatList();
   }
   const files = presetFiles ? presetFiles.slice() : state.files.slice();
-  // History already carries these attachments (pushed above); only pass
-  // files separately for preset (regenerate) turns to avoid duplicates.
-  const wireFiles = presetFiles ? files : [];
+  // History always carries the attachments (pushed below, then expanded by
+  // buildMessages), so never fold `files` a second time into the wire —
+  // that duplicated image/text parts on regenerate/edit-resend turns.
+  const wireFiles = [];
   // Attachments live on the message so they render in the conversation and
   // survive reloads. Text bodies ride along for the wire format only.
   current.messages.push({
@@ -1521,12 +1616,6 @@ async function send(text, presetFiles) {
   assistant._thinkT0 = thinkT0;
   const bubble = $("#messages").lastElementChild?.querySelector(".bubble");
   bubble?.classList.add("is-streaming");
-  // Tool status lives in the thinking header (single indicator); create the
-  // detached node only so the existing remove() calls stay harmless no-ops.
-  const liveStatus = document.createElement("div");
-  liveStatus.className = "live-status";
-  liveStatus.hidden = true;
-
   state.streaming = true;
   setMascot("thinking");
   $("#send").disabled = true;
@@ -1537,7 +1626,7 @@ async function send(text, presetFiles) {
   let reqMessages = [
     { role: "system", content: core.composeSystem([state.custom, current.custom || ""]) },
     ...buildMessages(
-      current.messages.filter((m) => m !== assistant),
+      current.messages.filter((m) => m !== assistant && !m.failed),
       wireFiles
     ),
   ];
@@ -1579,7 +1668,7 @@ async function send(text, presetFiles) {
     reqMessages = [
       { role: "system", content: core.composeSystem([state.custom, current.custom || ""]) },
       ...buildMessages(
-        current.messages.filter((m) => m !== assistant),
+        current.messages.filter((m) => m !== assistant && !m.failed),
         wireFiles
       ),
     ];
@@ -1598,7 +1687,6 @@ async function send(text, presetFiles) {
         // Painted by queuePaint (rAF) — no per-chunk layout reads.
         thinkEl.open = true;
         thinkLabel.textContent = `Thinking… ${Math.max(1, Math.round((Date.now() - thinkT0) / 1000))}s`;
-        if (liveStatus) liveStatus.textContent = "";
         queuePaint();
       },
       onToken: (tok) => {
@@ -1608,7 +1696,6 @@ async function send(text, presetFiles) {
           thinkEl.open = false;
           thinkLabel.textContent = formatThinkMs(assistant.reasoningMs) || "Thought";
         }
-        if (liveStatus) liveStatus.textContent = "";
         setMascot("speaking");
         queuePaint();
       },
@@ -1653,7 +1740,6 @@ async function send(text, presetFiles) {
     }
     delete assistant._thinkT0;
     bubble?.classList.remove("is-streaming");
-    liveStatus.remove();
     thinkEl.remove();
     saveChats();
     renderChat();
@@ -1663,7 +1749,6 @@ async function send(text, presetFiles) {
     maybeRefocusComposer();
   } catch (err) {
     bubble?.classList.remove("is-streaming");
-    liveStatus?.remove();
     thinkEl?.remove();
     if (err.name === "AbortError") {
       // Keep whatever streamed so far (marked stopped), like other chat apps.
@@ -1689,7 +1774,14 @@ async function send(text, presetFiles) {
         saveChats();
         renderChat();
       } else {
-        current.messages.pop();
+        // A total failure stays as a visible error bubble with Retry and a
+        // kind-specific hint (auth/rate/network/…) — an actionable dead end
+        // beats a reply that vanished. The !m.failed wire filter keeps it
+        // out of the next request's history.
+        assistant.failed = true;
+        assistant.failMsg = msg;
+        assistant.failKind = (err && err.kind) || "http";
+        saveChats();
         renderChat();
       }
       setMascot("error");
@@ -1718,20 +1810,45 @@ function regenerate(index) {
   if (!current || state.streaming) return;
   const m = current.messages[index];
   if (!m || m.role !== "assistant") return;
-  // drop this assistant + everything after, resend the preceding user turn
-  const cut = current.messages.slice(index);
   const lastUser = current.messages.slice(0, index).filter((x) => x.role === "user").pop();
-  current.messages = current.messages.slice(0, index);
-  if (lastUser) {
-    current.messages.pop();
-    saveChats();
-    renderChat();
-    // Preserve attachments (images/text) from the original turn.
-    send(lastUser.content, lastUser.attachments || []);
-  } else {
-    current.messages.push(...cut);
+  if (!lastUser || (!String(lastUser.content || "").trim() && !(lastUser.attachments || []).length)) {
     toast("Nothing to regenerate from.", "info");
+    return;
   }
+  // Validate the same preconditions send() enforces BEFORE dropping the
+  // user turn — a blocked retry (offline, key needed, vision mismatch…)
+  // must never eat history.
+  if (checkSendReady(lastUser.attachments || [])) return;
+  // drop this assistant + everything after, resend the preceding user turn
+  current.messages = current.messages.slice(0, index);
+  current.messages.pop();
+  saveChats();
+  renderChat();
+  // Preserve attachments (images/text) from the original turn.
+  send(lastUser.content, lastUser.attachments || []);
+}
+
+// Delete one message — really its whole turn: the message plus everything
+// after it up to the next user message, so no orphaned assistant/tool rows
+// are left behind. Undo restores the exact slice into the same chat.
+function deleteMessage(index) {
+  if (!current || state.streaming) return;
+  const chat = current;
+  const m = chat.messages[index];
+  if (!m) return;
+  let end = index + 1;
+  while (end < chat.messages.length && chat.messages[end].role !== "user") end += 1;
+  const removed = chat.messages.splice(index, end - index);
+  saveChats();
+  renderChat();
+  toastWithUndo(
+    removed.length === 1 ? "Message deleted." : `${removed.length} messages deleted.`,
+    () => {
+      chat.messages.splice(Math.min(index, chat.messages.length), 0, ...removed);
+      saveChats();
+      if (state.activeId === chat.id) renderChat();
+    }
+  );
 }
 
 // ---------- chat list ----------
@@ -1832,6 +1949,46 @@ function exportChatMenu(id) {
   toast("Exported.", "ok", 1600);
 }
 
+// Import chats back from an exported JSON file (or an array of them).
+// Parsing/validation lives in core.parseChatImport (pure + whitelisted);
+// this only reads the file and merges. Nothing is uploaded anywhere.
+function importChatsFromFile(file) {
+  if (!file) return;
+  if (state.streaming) {
+    // Swapping `current` mid-stream would orphan the live turn's paint;
+    // let it finish first.
+    toast("Wait for the current reply to finish before importing.", "info", 3000);
+    return;
+  }
+  if (file.size > 20 * 1024 * 1024) {
+    toast("That file is too large to import (20 MB max).", "error");
+    return;
+  }
+  file
+    .text()
+    .then((raw) => {
+      const res = core.parseChatImport(raw);
+      if (res.error) {
+        toast(`Import failed: ${res.error}`, "error", 6000);
+        return;
+      }
+      state.chats.unshift(...res.chats);
+      state.activeId = res.chats[0].id;
+      store.set(LS.active, state.activeId);
+      current = activeChat();
+      saveChats();
+      renderChatList();
+      renderChat();
+      closeSidebarMobile();
+      toast(
+        `Imported ${res.chats.length} chat${res.chats.length === 1 ? "" : "s"} — everything stayed on this device.`,
+        "ok",
+        3500
+      );
+    })
+    .catch(() => toast("Could not read that file.", "error"));
+}
+
 async function shareChat(id) {
   const chat = state.chats.find((c) => c.id === id) || current;
   if (!chat) return;
@@ -1856,10 +2013,17 @@ function loadSharedFromHash() {
     const raw = decodeURIComponent(escape(atob(location.hash.slice(6))));
     const data = JSON.parse(raw);
     if (!data || !Array.isArray(data.messages)) return false;
+    // A shared link is attacker-craftable: whitelist the two chat roles
+    // (no system/tool injection), cap the payload, and refuse empties.
+    const messages = data.messages
+      .slice(0, 500)
+      .filter((m) => m && (m.role === "user" || m.role === "assistant"))
+      .map((m) => ({ role: m.role, content: String(m.content || "").slice(0, 100000) }));
+    if (!messages.length) return false;
     const chat = {
       id: "shared-" + Date.now().toString(36),
-      title: data.title || "Shared chat",
-      messages: data.messages.map((m) => ({ role: m.role, content: String(m.content || "") })),
+      title: String(data.title || "Shared chat").slice(0, 80),
+      messages,
       model: state.model,
       custom: "",
       secret: true,
@@ -1893,6 +2057,10 @@ function renameChatInline(id) {
   input.focus();
   input.select();
   const done = (save) => {
+    // Enter fires done(), then removing the input can fire blur → done()
+    // again; only the first call may save/rerender/refocus.
+    if (done.done) return;
+    done.done = true;
     const v = input.value.trim();
     if (save && v) chat.title = v.slice(0, 80);
     saveChats();
@@ -1946,7 +2114,8 @@ function deleteChat(id) {
 function toastWithUndo(message, onUndo, ms = 5000) {
   const el = document.createElement("div");
   el.className = "toast toast-action";
-  el.setAttribute("role", "status");
+  // No role here: #toasts is already a polite live region; nesting another
+  // would double-announce on screen readers.
   const span = document.createElement("span");
   span.textContent = message;
   const btn = document.createElement("button");
@@ -2263,6 +2432,13 @@ function formatTime(ts) {
     return "";
   }
 }
+// Timestamp chip: only finite positive numbers are safe — a corrupted or
+// legacy storage row can carry junk ts, and new Date(junk).toISOString()
+// throws and kills the whole message render.
+function msgTimeHtml(ts) {
+  if (typeof ts !== "number" || !Number.isFinite(ts) || ts <= 0) return "";
+  return `<time class="msg-time" datetime="${new Date(ts).toISOString()}">${formatTime(ts)}</time>`;
+}
 
 function thinkBlockHtml(reasoning, ms, open) {
   if (!reasoning) return "";
@@ -2425,6 +2601,18 @@ function wire() {
     renderChatList();
   });
   $("#new-chat").addEventListener("click", () => startChat(false));
+  $("#import-chats")?.addEventListener("click", () => $("#import-input")?.click());
+  $("#import-input")?.addEventListener("change", (e) => {
+    const f = e.target.files && e.target.files[0];
+    e.target.value = "";
+    importChatsFromFile(f);
+  });
+  $("#onboard-dismiss")?.addEventListener("click", () => {
+    state.onboarded = true;
+    store.set(LS.onboard, "1");
+    const card = $("#onboard-card");
+    if (card) card.hidden = true;
+  });
   $("#temp-toggle").addEventListener("click", () => {
     if (current && current.secret) {
       exitTemporary();

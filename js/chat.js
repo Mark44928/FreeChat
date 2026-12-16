@@ -203,10 +203,9 @@ export function parseTextToolCalls(text, knownNames) {
   return calls;
 }
 
-// Remove any textual tool markup (and the open tail of an unterminated
-// block) so it can never render, even when parsing/execution fails.
-export 
-function textCallsToStructured(parsed) {
+// Convert parsed textual tool calls into structured tool_calls objects the
+// wire format accepts (same shape as native calls, random ids).
+export function textCallsToStructured(parsed) {
   return parsed.map((c, i) => ({
     id: "textcall_" + i + "_" + Math.random().toString(36).slice(2, 8),
     type: "function",
@@ -233,6 +232,8 @@ export function narrationNudge(toolNames) {
   return names ? `${NARRATION_NUDGE} Tools available: ${names}.` : NARRATION_NUDGE;
 }
 
+// Remove any textual tool markup (and the open tail of an unterminated
+// block) so it can never render, even when parsing/execution fails.
 export function stripTextToolMarkup(text) {
   let t = String(text || "");
   t = t.replace(/<[^>]*tool_calls[\s\S]*?<\/[^>]*tool_calls\s*>/gi, " ");
@@ -543,8 +544,16 @@ export async function streamChat(opts) {
       });
     }
 
+    const reader = res.body && typeof res.body.getReader === "function" ? res.body.getReader() : null;
+    const dec = new TextDecoder();
+    let buf = "";
+    let text = "";
+    let reasoningSignature = "";
+    const toolCalls = new Map();
     if (!res.body || typeof res.body.getReader !== "function") {
       // Body-less responses (204/proxied empty): treat as plain JSON text.
+      // Declared above — this block assigns text/toolCalls before the read
+      // loop, so touching them here would hit the temporal dead zone.
       const data = await res.json().catch(() => ({}));
       const msg = data.choices?.[0]?.message;
       if (msg?.content) {
@@ -557,12 +566,6 @@ export async function streamChat(opts) {
         }
       }
     }
-    const reader = res.body && typeof res.body.getReader === "function" ? res.body.getReader() : null;
-    const dec = new TextDecoder();
-    let buf = "";
-    let text = "";
-    let reasoningSignature = "";
-    const toolCalls = new Map();
     let answeredModel = model;
     let finishReason = "";
 
