@@ -694,10 +694,10 @@ a.cite:hover { text-decoration: underline; }
 .mascot .m-eye { fill: var(--paper); }
 .mascot .m-cheek { fill: var(--paper); opacity: 0.35; }
 .mascot .m-mouth, .mascot .m-brow { fill: none; stroke: var(--paper); stroke-width: 2.4; stroke-linecap: round; }
-.mascot .m-dots circle { fill: var(--accent); opacity: 0; }
+.mascot .m-dots circle { fill: var(--accent); opacity: 0; transform-box: fill-box; transform-origin: center; }
 .mascot .m-exclaim { stroke: var(--err); stroke-width: 3.2; stroke-linecap: round; opacity: 0; }
 .mascot .m-shadow { fill: var(--ink); opacity: 0.12; }
-.mascot .m-body { transform-origin: 60px 76px; animation: m-breathe 3s ease-in-out infinite; }
+.mascot .m-body { transform-box: fill-box; transform-origin: 50% 88%; animation: m-breathe 3s ease-in-out infinite; }
 @keyframes m-breathe { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-2.5px); } }
 .mascot[data-mood="thinking"] .m-body { animation: m-think 1.6s ease-in-out infinite; }
 @keyframes m-think { 0%,100% { transform: translateY(0) rotate(0deg); } 50% { transform: translateY(-3px) rotate(-2deg); } }
@@ -707,17 +707,17 @@ a.cite:hover { text-decoration: underline; }
 @keyframes m-dotfloat { 0%,100% { opacity: 0; transform: translateY(2px); } 35%,65% { opacity: 1; transform: translateY(-2px); } }
 .mascot[data-mood="working"] .m-body { animation: m-work .7s ease-in-out infinite; }
 @keyframes m-work { 0%,100% { transform: translateY(0) scaleY(1); } 50% { transform: translateY(-1.5px) scaleY(0.985); } }
-.mascot[data-mood="working"] .m-eye { transform: scaleY(0.35); }
+.mascot[data-mood="working"] .m-eye { transform-box: fill-box; transform-origin: center; transform: scaleY(0.35); }
 .mascot[data-mood="speaking"] .m-body { animation: m-talk .5s ease-in-out infinite; }
 @keyframes m-talk { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-1px); } }
-.mascot[data-mood="speaking"] .m-mouth { animation: m-mouth .5s ease-in-out infinite; }
-@keyframes m-mouth { 0%,100% { d: path("M52 60 Q60 66 68 60"); } 50% { d: path("M53 62 Q60 58 67 62"); } }
+.mascot[data-mood="speaking"] .m-mouth { transform-box: fill-box; transform-origin: center; animation: m-mouth .5s ease-in-out infinite; }
+@keyframes m-mouth { 0%,100% { transform: scaleY(1); } 50% { transform: scaleY(0.45); } }
 .mascot[data-mood="happy"] .m-body { animation: m-hop .6s var(--ease-spring) 2; }
 @keyframes m-hop { 0%,100% { transform: translateY(0) scale(1,1); } 30% { transform: translateY(-7px) scale(0.97,1.05); } 55% { transform: translateY(0) scale(1.03,0.95); } }
 .mascot[data-mood="error"] .m-body { animation: m-shake .45s ease-in-out 2; }
 @keyframes m-shake { 0%,100% { transform: translateX(0); } 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
 .mascot[data-mood="error"] .m-exclaim { opacity: 1; }
-.mascot[data-mood="error"] .m-mouth { d: path("M53 64 Q60 59 67 64"); }
+.mascot[data-mood="error"] .m-mouth { transform-box: fill-box; transform-origin: center; transform: translateY(2px) scaleY(0.7); }
 @media (prefers-reduced-motion: reduce) {
   .mascot .m-body, .mascot .m-dots circle, .mascot .m-mouth { animation: none !important; }
 }
