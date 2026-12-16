@@ -1613,11 +1613,15 @@ async function send(text, presetFiles) {
       continue;
     }
     }
-    assistant.content = out.text || assistant.content;
-    if (out.reasoning) assistant.reasoning = out.reasoning;
-    if (out.reasoningMs) assistant.reasoningMs = out.reasoningMs;
-    if (out.model && attemptGw.id === state.gateway && out.model !== modelId) current.servedBy = out.model;
-    else if (attemptGw.id !== state.gateway) current.servedBy = attemptGw.id + "/" + modelId;
+    // `break` after a truncated stream can land here with out unset:
+    // keep whatever already streamed instead of dereferencing undefined.
+    if (out) {
+      assistant.content = out.text || assistant.content;
+      if (out.reasoning) assistant.reasoning = out.reasoning;
+      if (out.reasoningMs) assistant.reasoningMs = out.reasoningMs;
+      if (out.model && attemptGw.id === state.gateway && out.model !== modelId) current.servedBy = out.model;
+      else if (attemptGw.id !== state.gateway) current.servedBy = attemptGw.id + "/" + modelId;
+    }
     delete assistant._thinkT0;
     bubble?.classList.remove("is-streaming");
     liveStatus.remove();
