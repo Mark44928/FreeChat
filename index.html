@@ -176,6 +176,7 @@
           <option value="google-sans">Google Sans</option>
           <option value="google-sans-flex">Google Sans Flex</option>
           <option value="silly">Silly 🤪 (Comic Sans)</option>
+          <optgroup id="fontstyle-custom-group" label="Custom fonts"></optgroup>
         </select></label>
         <div class="set-actions">
           <button class="btn-import" id="font-browse">Browse Google Fonts…</button>
@@ -195,6 +196,7 @@
         </div>
         <label class="set-row"><span>Mascot</span><select id="mascot-toggle"><option value="on">On</option><option value="off">Off</option></select></label>
         <label class="set-row"><span>Jump to latest button</span><select id="jump-toggle"><option value="on">On</option><option value="off">Off</option></select></label>
+        <label class="set-row"><span>Thinking preview</span><select id="think-preview-toggle"><option value="on">On</option><option value="off">Off</option></select></label>
       </section>
       <section class="set-group" aria-labelledby="set-custom-themes">
         <h2 id="set-custom-themes">Custom themes <small>on-device</small></h2>
@@ -212,6 +214,15 @@
             <button class="mini" id="ct-cancel">Cancel</button>
           </div>
         </div>
+      </section>
+      <section class="set-group" aria-labelledby="set-custom-fonts">
+        <h2 id="set-custom-fonts">Custom fonts <small>on-device</small></h2>
+        <p class="set-hint">Save the font you picked in Browse Google Fonts under a name, then switch between presets from Font style. Up to 20. They live only in this browser and are never part of chat exports.</p>
+        <label class="set-row cf-save-row"><span>Name</span><input type="text" id="cf-name" maxlength="40" placeholder="e.g. Desk serif"></label>
+        <div class="set-actions">
+          <button class="btn-import" id="cf-save">Save current font</button>
+        </div>
+        <div class="custom-theme-list" id="custom-font-list"></div>
       </section>
       <section class="set-group" aria-labelledby="set-instructions">
         <h2 id="set-instructions">Custom instructions</h2>

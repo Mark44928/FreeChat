@@ -4,8 +4,10 @@
 // css2 link injection contract (family encoded, weights present), boot
 // restore, clear/custom-pick revert, per-row preview lazy-loading (observer
 // wiring, concurrency cap, dedupe, silent failure, cleanup), hostile-storage
-// degradation, escaping contract, catalog-failure toast + retry, and the
-// doc/version pins — run
+// degradation, escaping contract, catalog-failure toast + retry, the
+// doc/version pins, and the saved-font library (save flow, cap, hostile
+// storage, export isolation, boot precedence, and the selectedness-honest
+// picker under a real-<select>-emulating stub) — run
 // under DOM stubs like boot-smoke (markdown-it is stubbed via
 // tests/loader.mjs). Each scenario gets its own module instance (cache-busted
 // query import) seeded through localStorage before the app loads, following
@@ -419,6 +421,339 @@ modI.renderFontResults("Bad");
 check("the preview style attribute escapes hostile catalog names",
   rowHtml().includes('--row-font:&quot;Bad Name &lt;b&gt;x&lt;/b&gt;&quot;') && !rowHtml().includes("<b>"),
   rowHtml().slice(0, 200));
+
+// ---------- scenario J: saved-font library — the save flow ----------
+reset();
+const modJ = await import(new URL("js/app.js?sfJ=1", root).href);
+await new Promise((r) => setTimeout(r, 50));
+check("J/fresh: the saved-font list shows the empty-state hint",
+  getEl("#custom-font-list").innerHTML.includes("No custom fonts yet."));
+let beforeJ = created.length;
+check("J/save without an active custom font is refused with the browse hint (no silent no-op)",
+  modJ.saveCurrentFont() === null && !store["fc-custom-fonts"]
+  && textsSince(beforeJ).some((e) => /Pick a custom font first — open Browse Google Fonts/.test(e.textContent)),
+  textsSince(beforeJ).map((e) => e.textContent).join("|"));
+modJ.applyCustomFont("Lora", "wght@400;500");
+getEl("#cf-name").value = "  Desk   serif  ";
+const jEntry = modJ.saveCurrentFont();
+check("J/save captures the ACTIVE font under a sanitized name",
+  !!jEntry && jEntry.id === "desk-serif" && jEntry.name === "Desk serif"
+  && jEntry.family === "Lora" && jEntry.spec === "wght@400;500", JSON.stringify(jEntry));
+check("J/save persists to fc-custom-fonts",
+  JSON.parse(store["fc-custom-fonts"] || "[]").some((f) => f.id === "desk-serif" && f.family === "Lora" && f.spec === "wght@400;500"));
+check("J/list row shows name + family + delete affordance",
+  getEl("#custom-font-list").innerHTML.includes("Desk serif")
+  && getEl("#custom-font-list").innerHTML.includes("Lora")
+  && getEl("#custom-font-list").innerHTML.includes('data-cf-del="desk-serif"'));
+check("J/picker optgroup lists the entry and selects it (active matches saved)",
+  getEl("#fontstyle-custom-group").innerHTML.includes('value="saved:desk-serif"')
+  && getEl("#fontstyle").value === "saved:desk-serif",
+  `${getEl("#fontstyle-custom-group").innerHTML} / ${getEl("#fontstyle").value}`);
+check("J/name input clears after a successful save", getEl("#cf-name").value === "");
+getEl("#cf-name").value = "Desk serif";
+const jDup = modJ.saveCurrentFont();
+check("J/duplicate names are allowed — ids stay unique (-2 suffix)",
+  !!jDup && jDup.id === "desk-serif-2" && jDup.name === "Desk serif", JSON.stringify(jDup && jDup.id));
+getEl("#cf-name").value = "Reading face";
+const jSameFam = modJ.saveCurrentFont();
+check("J/duplicate families under different names are allowed",
+  !!jSameFam && jSameFam.id === "reading-face" && jSameFam.family === "Lora");
+beforeJ = created.length;
+check("J/empty name refused with the give-a-name hint",
+  modJ.saveCurrentFont() === null && textsSince(beforeJ).some((e) => /Give the font a name first/.test(e.textContent)));
+getEl("#cf-name").value = "x".repeat(60);
+const jLong = modJ.saveCurrentFont();
+check("J/names cap at 40 chars (slugs at 32)",
+  !!jLong && jLong.name.length === 40 && jLong.id.length <= 32, `${jLong && jLong.name.length}/${jLong && jLong.id.length}`);
+modJ.clearCustomFont();
+beforeJ = created.length;
+check("J/after clearing the custom font, saving is refused again (library untouched)",
+  modJ.saveCurrentFont() === null && textsSince(beforeJ).some((e) => /Pick a custom font first/.test(e.textContent))
+  && JSON.parse(store["fc-custom-fonts"]).length === 4);
+
+// ---------- scenario K: cap + hostile-storage degradation ----------
+reset();
+const modK = await import(new URL("js/app.js?sfK=1", root).href);
+await new Promise((r) => setTimeout(r, 50));
+modK.applyCustomFont("Roboto", "wght@400");
+for (let i = 0; i < 20; i++) {
+  getEl("#cf-name").value = `Face ${i}`;
+  if (!modK.saveCurrentFont()) break;
+}
+check("K/cap fills to 20", modK.loadSavedFonts().length === 20 && JSON.parse(store["fc-custom-fonts"]).length === 20);
+let beforeK = created.length;
+getEl("#cf-name").value = "One too many";
+check("K/21st saved font refused with an honest toast",
+  modK.saveCurrentFont() === null && textsSince(beforeK).some((e) => /capped at 20/.test(e.textContent)),
+  textsSince(beforeK).map((e) => e.textContent).join("|"));
+check("K/refused save leaves storage untouched", JSON.parse(store["fc-custom-fonts"]).length === 20);
+const hostileK = [
+  { id: "good", name: "Good entry", family: "Lora", spec: "wght@400" },
+  { id: "Bad Id", name: "Uppercase slug", family: "Lora", spec: "wght@400" },            // slug regex rejects
+  { id: 'x"][data-theme="evil', name: "Injection id", family: "Lora", spec: "wght@400" }, // attribute-injection slug
+  { id: "bad-spec", name: "Bad spec", family: "Lora", spec: "wght@400; url(evil)" },      // spec regex rejects
+  { id: "no-family", name: "No family", family: "   ", spec: "wght@400" },                // empty family drops
+  { id: 42, name: "Numeric id", family: "Lora", spec: "wght@400" },                       // wrong type
+  { id: "arr", name: "Array entry", family: [], spec: {} },                               // wrong types
+  { id: "dup", name: "First dup", family: "Lora", spec: "wght@400" },
+  { id: "dup", name: "Second dup", family: "Noto Sans", spec: "wght@500" },               // duplicate id
+  { id: "longname", name: "N".repeat(200), family: "Lora", spec: "wght@400" },            // name cap
+  { id: "longfam", name: "Long family", family: "F".repeat(500), spec: "wght@400" },      // family cap
+  { id: "quoted", name: 'Quote "Name', family: 'Bad "Name <b>x</b>', spec: "wght@400" },  // hostile strings
+  null, 42, "junk", [],
+];
+reset({ "fc-custom-fonts": JSON.stringify(hostileK) });
+const warnsK = [];
+const realWarnK = console.warn;
+console.warn = (...a) => warnsK.push(a.map(String).join(" "));
+const modK2 = await import(new URL("js/app.js?sfK2=1", root).href);
+console.warn = realWarnK;
+await new Promise((r) => setTimeout(r, 50));
+const loadedK = modK2.loadSavedFonts();
+check("K/hostile entries degrade: only valid ones survive",
+  loadedK.map((f) => f.id).join(",") === "good,dup,longname,longfam,quoted",
+  loadedK.map((f) => f.id).join(","));
+check("K/hostile oversized name is capped, not rejected",
+  loadedK.find((f) => f.id === "longname")?.name.length === 40);
+check("K/hostile oversized family is capped",
+  loadedK.find((f) => f.id === "longfam")?.family.length === 80);
+check("K/quoted family never keeps quotes (css2 + CSS-stack safe)",
+  loadedK.find((f) => f.id === "quoted")?.family === "Bad Name <b>x</b>",
+  loadedK.find((f) => f.id === "quoted")?.family);
+check("K/injection-style ids never survive", !loadedK.some((f) => /[^a-z0-9-]/.test(f.id)));
+check("K/hostile name/family are escaped into the list + optgroup, never raw",
+  getEl("#custom-font-list").innerHTML.includes("Quote &quot;Name")
+  && getEl("#custom-font-list").innerHTML.includes("Bad Name &lt;b&gt;x&lt;/b&gt;")
+  && !getEl("#custom-font-list").innerHTML.includes("<b>")
+  && !getEl("#fontstyle-custom-group").innerHTML.includes("<b>"),
+  getEl("#custom-font-list").innerHTML.slice(0, 200));
+reset({ "fc-custom-fonts": "{corrupt: not json" });
+const warnsK2 = [];
+console.warn = (...a) => warnsK2.push(a.map(String).join(" "));
+const modK3 = await import(new URL("js/app.js?sfK3=1", root).href);
+console.warn = realWarnK;
+await new Promise((r) => setTimeout(r, 50));
+check("K/corrupt saved-font blob warns and degrades to none",
+  warnsK2.some((w) => /saved font/i.test(w)) && modK3.loadSavedFonts().length === 0
+  && store["fc-custom-fonts"] === undefined,
+  warnsK2.join("|") + " / " + String(store["fc-custom-fonts"]));
+reset({ "fc-custom-fonts": JSON.stringify(Array.from({ length: 30 }, (_, i) => ({ id: `f${i}`, name: `F${i}`, family: "Lora", spec: "wght@400" }))) });
+const modK4 = await import(new URL("js/app.js?sfK4=1", root).href);
+await new Promise((r) => setTimeout(r, 50));
+check("K/oversized blob is capped at 20 on load", modK4.loadSavedFonts().length === 20);
+
+// ---------- scenario L: the library never enters chat exports ----------
+reset({
+  "fc-chats": JSON.stringify([{ id: "cx1", title: "Export probe", messages: [{ role: "user", content: "hi" }, { role: "assistant", content: "hello" }], secret: false, updated: 1 }]),
+  "fc-custom-fonts": JSON.stringify([{ id: "lib-only", name: "Library secret", family: "Lora", spec: "wght@400" }]),
+});
+const modL = await import(new URL("js/app.js?sfL=1", root).href);
+await new Promise((r) => setTimeout(r, 50));
+const expL = modL.buildAllChatsExport();
+check("L/export keeps chats but excludes the saved-font library entirely",
+  expL.count === 1 && expL.json.includes("Export probe")
+  && !expL.json.includes("Library secret") && !expL.json.includes("Lora") && !expL.json.includes("lib-only"),
+  expL.json.slice(0, 140));
+
+// ---------- scenario M: boot restore + picker precedence + applying a preset ----------
+reset({
+  "fc-font": "book",
+  "fc-custom-fonts": JSON.stringify([
+    { id: "lora-one", name: "Lora one", family: "Lora", spec: "wght@400" },
+    { id: "lora-two", name: "Lora two", family: "Lora", spec: "wght@400" },
+    { id: "noto", name: "Noto", family: "Noto Sans", spec: "wght@500" },
+  ]),
+  "fc-custom-font": JSON.stringify({ family: "Lora", spec: "wght@400" }),
+});
+const modM = await import(new URL("js/app.js?sfM=1", root).href);
+await new Promise((r) => setTimeout(r, 50));
+check("M/boot: the active font still loads its css2 link (restore behavior unchanged)",
+  linkEls().at(-1)?.href === "https://fonts.googleapis.com/css2?family=Lora:wght@400&display=swap",
+  linkEls().at(-1)?.href);
+check("M/boot: picker selects the FIRST matching saved entry (documented precedence)",
+  getEl("#fontstyle").value === "saved:lora-one" && getEl("#fontstyle-custom-group").innerHTML.includes('value="saved:lora-one"'),
+  getEl("#fontstyle").value);
+check("M/boot: the library is listed in the manage list",
+  getEl("#custom-font-list").innerHTML.includes("Lora one") && getEl("#custom-font-list").innerHTML.includes("Noto Sans"));
+reset({
+  "fc-font": "book",
+  "fc-custom-fonts": JSON.stringify([{ id: "noto", name: "Noto", family: "Noto Sans", spec: "wght@500" }]),
+  "fc-custom-font": JSON.stringify({ family: "Lora", spec: "wght@400" }),
+});
+const modM2 = await import(new URL("js/app.js?sfM2=1", root).href);
+await new Promise((r) => setTimeout(r, 50));
+check("M/active font matching no entry keeps the honest __custom__ selection",
+  getEl("#fontstyle").value === "__custom__" && docAttrs["data-font"] === "default",
+  getEl("#fontstyle").value);
+reset({ "fc-custom-fonts": JSON.stringify([{ id: "noto", name: "Noto", family: "Noto Sans", spec: "wght@500;600" }]) });
+const modM3 = await import(new URL("js/app.js?sfM3=1", root).href);
+await new Promise((r) => setTimeout(r, 50));
+modM3.applyFont("saved:noto");
+check("M/applying a saved entry goes through the custom-font path (persist + link + tokens + picker)",
+  JSON.parse(store["fc-custom-font"]).family === "Noto Sans" && JSON.parse(store["fc-custom-font"]).spec === "wght@500;600"
+  && linkEls().at(-1)?.href.includes("family=Noto%20Sans:wght@500;600")
+  && rootStyles["--font-ui"] === '"Noto Sans", system-ui, sans-serif'
+  && getEl("#fontstyle").value === "saved:noto",
+  `${String(store["fc-custom-font"])} / ${getEl("#fontstyle").value}`);
+modM3.applyFont("saved:ghost");
+check("M/a stale saved id applies nothing",
+  JSON.parse(store["fc-custom-font"]).family === "Noto Sans" && getEl("#fontstyle").value === "saved:noto");
+
+// ---------- scenario N: real-browser selectedness (rebuild fallback) ----------
+// The plain stubs above don't model <select> semantics, so they can't see the
+// classic innerHTML-rebuild defect (the theme-picker bug this mirrors):
+// recreating <option> nodes destroys their selectedness, and a real <select>
+// whose selected option was destroyed falls back to its FIRST option in tree
+// order. This scenario swaps in a #fontstyle stub that emulates those
+// semantics (option parse on innerHTML set, first-option reset when the
+// selected option is destroyed), an optgroup stub with remove/re-insert, and
+// asserts the picker stays honest across all save/delete/apply combos.
+reset({
+  "fc-font": "book",
+  "fc-custom-fonts": JSON.stringify([
+    { id: "alpha", name: "Alpha", family: "Lora", spec: "wght@400" },
+    { id: "beta", name: "Beta", family: "Noto Sans", spec: "wght@500" },
+  ]),
+  "fc-custom-font": JSON.stringify({ family: "Lora", spec: "wght@400" }),
+});
+const htmlN = readFileSync(new URL("index.html", root), "utf8");
+const fontBlockN = (htmlN.match(/<select id="fontstyle">([\s\S]*?)<\/select>/) || ["", ""])[1];
+const builtinOptsN = [...fontBlockN.matchAll(/<option value="([\w-]+)">/g)]
+  .map((m) => ({ tag: "option", value: m[1], textContent: m[1], selected: m[1] === "book" }));
+const fontSelN = {
+  tag: "select",
+  listeners: {}, children: [], // children = runtime option/optgroup nodes, tree order
+  addEventListener(t, fn) { (fontSelN.listeners[t] ||= []).push(fn); },
+  fire(t, ev) { for (const fn of fontSelN.listeners[t] || []) fn(ev || {}); },
+  appendChild(c) { c.parentElement = fontSelN; fontSelN.children.push(c); if (c.tag === "optgroup") c._sel = fontSelN; return c; },
+  insertBefore(c, ref) {
+    c.parentElement = fontSelN;
+    const i = fontSelN.children.indexOf(ref);
+    if (i >= 0) fontSelN.children.splice(i, 0, c); else fontSelN.children.push(c);
+    if (c.tag === "optgroup") c._sel = fontSelN;
+    return c;
+  },
+  allOptions() {
+    const out = [];
+    for (const n of [...builtinOptsN, ...fontSelN.children]) {
+      if (n.tag === "optgroup") out.push(...n.options);
+      else out.push(n);
+    }
+    return out;
+  },
+  // Real select: when the selected option is destroyed, selection resets to
+  // the first option in tree order.
+  selectFirst() {
+    for (const o of fontSelN.allOptions()) o.selected = false;
+    const first = fontSelN.allOptions()[0];
+    if (first) first.selected = true;
+  },
+  querySelector(selStr) {
+    const m = /^option\[value='([^']+)'\]$/.exec(String(selStr));
+    if (m) return fontSelN.allOptions().find((o) => o.value === m[1]) || null;
+    return null;
+  },
+  querySelectorAll: () => [],
+};
+Object.defineProperty(fontSelN, "value", {
+  get() { const s = fontSelN.allOptions().find((o) => o.selected); return s ? s.value : ""; },
+  set(v) { for (const o of fontSelN.allOptions()) o.selected = o.value === v; },
+});
+// The optgroup stub: innerHTML parses options on set (selectedness does not
+// survive a rebuild), remove() unregisters it from the select.
+const mkFontGroupN = () => {
+  const g = {
+    tag: "optgroup", id: "fontstyle-custom-group", label: "", removed: false, options: [], _sel: null,
+    addEventListener() {},
+    set innerHTML(html) {
+      const hadSelected = g.options.some((o) => o.selected);
+      // Option nodes are destroyed and recreated: selectedness does not survive.
+      g.options = [...html.matchAll(/<option value="([^"]*)">([^<]*)<\/option>/g)]
+        .map(([, value, textContent]) => ({ tag: "option", value, textContent, selected: false }));
+      if (hadSelected && g._sel) g._sel.selectFirst();
+    },
+    get innerHTML() { return g.options.map((o) => `<option value="${o.value}">${o.textContent}</option>`).join(""); },
+    remove() {
+      g.removed = true;
+      if (g.options.some((o) => o.selected) && g._sel) g._sel.selectFirst();
+      if (g._sel) g._sel.children = g._sel.children.filter((x) => x !== g);
+    },
+  };
+  return g;
+};
+const groupN = mkFontGroupN();
+groupN._sel = fontSelN;
+fontSelN.children.push(groupN);
+els.set("#fontstyle", fontSelN);
+els.set("#fontstyle-custom-group", groupN);
+// document.querySelector/createElement must respect the group's removal and
+// re-creation (a removed <optgroup> is no longer findable by id).
+const docN = globalThis.document;
+const realQueryN = docN.querySelector;
+const realCreateN = docN.createElement;
+docN.querySelector = (sel) => {
+  if (sel === "#fontstyle-custom-group") {
+    return fontSelN.children.find((n) => n.tag === "optgroup" && n.id === "fontstyle-custom-group") || null;
+  }
+  return realQueryN(sel);
+};
+docN.createElement = (tag) => {
+  if (tag === "optgroup") {
+    const g = mkFontGroupN();
+    created.push(g);
+    return g;
+  }
+  return realCreateN(tag);
+};
+const modN = await import(new URL("js/app.js?sfN=1", root).href);
+await new Promise((r) => setTimeout(r, 50));
+check("N/boot: the saved custom font is selected in the picker at boot",
+  fontSelN.value === "saved:alpha", fontSelN.value);
+// The discriminating checks: with a saved entry selected, rebuilding the
+// optgroup must not move the picker. Pre-fix these read "default".
+getEl("#cf-name").value = "Gamma";
+modN.saveCurrentFont();
+check("N/active-saved + save: the rebuild keeps the selected entry (no snap to first option)",
+  fontSelN.value === "saved:alpha", fontSelN.value);
+fontSelN.value = "saved:beta";
+fontSelN.fire("change", { target: fontSelN });
+check("N/apply: picking a saved entry applies it (fc-custom-font + picker + link)",
+  JSON.parse(store["fc-custom-font"]).family === "Noto Sans" && JSON.parse(store["fc-custom-font"]).spec === "wght@500"
+  && fontSelN.value === "saved:beta" && linkEls().at(-1)?.href.includes("family=Noto%20Sans:wght@500"),
+  `${String(store["fc-custom-font"])} / ${fontSelN.value}`);
+modN.deleteSavedFont("alpha");
+check("N/delete-other: picker keeps the selected entry across the rebuild",
+  fontSelN.value === "saved:beta", fontSelN.value);
+modN.deleteSavedFont("beta");
+check("N/delete-self: picker falls to __custom__ — deleting a preset never clears the ACTIVE font",
+  fontSelN.value === "__custom__" && JSON.parse(store["fc-custom-font"]).family === "Noto Sans"
+  && !fontSelN.allOptions().some((o) => o.value === "saved:beta"),
+  `picker=${fontSelN.value} active=${String(store["fc-custom-font"])}`);
+modN.applyFont("pixel");
+check("N/builtin: picking a curated style drops the custom font + picker",
+  fontSelN.value === "pixel" && store["fc-custom-font"] === undefined && docAttrs["data-font"] === "pixel",
+  `${fontSelN.value} / ${docAttrs["data-font"]}`);
+modN.deleteSavedFont("gamma");
+check("N/builtin + delete-last: group removed, builtin selection untouched (no over-restore)",
+  groupN.removed === true && fontSelN.value === "pixel" && getEl("#custom-font-list").innerHTML.includes("No custom fonts yet."),
+  `picker=${fontSelN.value} removed=${groupN.removed}`);
+// Re-creation path: the group was removed; a fresh save re-inserts it AHEAD
+// of the runtime "__custom__" option (tree-order contract).
+modN.applyCustomFont("Lora", "wght@400");
+getEl("#cf-name").value = "Alpha again";
+const reN = modN.saveCurrentFont();
+const groupIdxN = fontSelN.children.findIndex((n) => n.tag === "optgroup");
+const customIdxN = fontSelN.children.findIndex((n) => n.value === "__custom__");
+check("N/re-create: the fresh group lands after builtins and before __custom__",
+  !!reN && reN.id === "alpha-again" && groupIdxN >= 0 && customIdxN > groupIdxN,
+  `group=${groupIdxN} custom=${customIdxN}`);
+check("N/re-create: the group is labeled + lists the entry, picker selects it",
+  fontSelN.children[groupIdxN]?.label === "Custom fonts"
+  && fontSelN.children[groupIdxN]?.innerHTML.includes('value="saved:alpha-again"')
+  && fontSelN.value === "saved:alpha-again",
+  `label=${fontSelN.children[groupIdxN]?.label} picker=${fontSelN.value}`);
+docN.querySelector = realQueryN;
+docN.createElement = realCreateN;
 
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);

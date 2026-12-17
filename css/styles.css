@@ -485,7 +485,7 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .key-row { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
 .key-row label { font-size: 13px; color: var(--ink-soft); }
 .key-row input[type="password"] { width: 100%; }
-.key-row input:focus, .settings-body textarea:focus, .set-row select:focus, .custom-theme-editor input:focus, .font-browser input:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 3px var(--accent-tint); }
+.key-row input:focus, .settings-body textarea:focus, .set-row select:focus, .custom-theme-editor input:focus, .cf-save-row input:focus, .font-browser input:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 3px var(--accent-tint); }
 .settings-foot { padding-top: 2px; }
 /* Custom themes (settings): saved-theme list + inline editor card. */
 .custom-theme-list { display: flex; flex-direction: column; gap: 8px; margin: 0 0 12px; }
@@ -499,6 +499,10 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .ct-color input[type="color"] { inline-size: 44px; block-size: 30px; flex: 0 0 auto; padding: 2px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--paper); cursor: pointer; }
 /* Sticky: Save/Cancel must stay reachable when the 13-swatch grid overflows a small screen. */
 .custom-theme-editor .set-actions { position: sticky; bottom: 0; background: var(--surface); }
+/* Custom fonts (settings): the save row mirrors the theme editor's name
+   field; the saved list reuses .custom-theme-list/.custom-theme-row. */
+.cf-save-row input[type="text"] { flex: 1; min-width: 0; width: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; color: var(--ink); font-size: 16px; }
+.custom-theme-row .cf-family { flex: 1; min-width: 0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
 /* Google Fonts browser (settings): inline expandable catalog panel under the
    font-style picker — same card pattern as the custom-theme editor. */
 .font-browser { display: flex; flex-direction: column; gap: 10px; margin: 12px 0 0; padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }

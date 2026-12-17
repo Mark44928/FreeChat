@@ -22,9 +22,11 @@ const LS = {
   font: "fc-font",
   mascot: "fc-mascot",
   jump: "fc-jump",
+  thinkPreview: "fc-think-preview",
   onboard: "fc-onboarded",
   customThemes: "fc-custom-themes",
   customFont: "fc-custom-font",
+  savedFonts: "fc-custom-fonts",
 };
 
 // One-time move from the KeylessChat keys so returning users keep chats,
@@ -72,6 +74,7 @@ const state = {
   keys: {},
   onboarded: store.get(LS.onboard) === "1",
   customThemes: [], // filled by the custom-theme section below (const TDZ)
+  savedFonts: [], // filled by the saved-font section below (const TDZ)
 };
 
 try {
@@ -656,6 +659,20 @@ function applyJump(on) {
   if (sel) sel.value = v;
   if (v === "off" && jumpBtn) jumpBtn.hidden = true;
   else paintJump();
+}
+
+// Thinking preview: display-only gate for the live per-chunk reasoning
+// paint. The flag is read at chunk time (and at paint time), so toggling
+// mid-stream takes effect on the next chunk — never a boot-time snapshot.
+// OFF suppresses streaming paint only: reasoning still accumulates and the
+// completed turn (collapsed block, history, exports) is identical to ON.
+let thinkPreviewOn = true;
+function applyThinkPreview(on) {
+  const v = on === false || on === "off" ? "off" : "on";
+  store.set(LS.thinkPreview, v);
+  thinkPreviewOn = v === "on";
+  const sel = $("#think-preview-toggle");
+  if (sel) sel.value = v;
 }
 
 function currentModelMeta() {
@@ -1657,16 +1674,21 @@ async function send(text, presetFiles) {
       requestAnimationFrame(() => {
         paintQueued = false;
         if (bubble) paintStreamBubble(bubble, assistant.content, streamPaintState);
-        if (assistant.reasoning) {
+        // Preview OFF: skip the live think-body paint entirely (the block
+        // stays open with its static "Thinking…" label; the reasoning still
+        // accumulates and the final collapsed block is identical).
+        if (thinkPreviewOn && assistant.reasoning) {
           const stick =
             thinkBody.scrollHeight - thinkBody.scrollTop - thinkBody.clientHeight < 40;
           paintStreamBubble(thinkBody, assistant.reasoning, thinkPaintState);
           if (stick) thinkBody.scrollTop = thinkBody.scrollHeight;
         }
         thinkEl.open = true;
-        thinkLabel.textContent = assistant.reasoning
-          ? `Thinking… ${Math.max(1, Math.round((Date.now() - thinkT0) / 1000))}s`
-          : thinkLabel.textContent;
+        if (thinkPreviewOn) {
+          thinkLabel.textContent = assistant.reasoning
+            ? `Thinking… ${Math.max(1, Math.round((Date.now() - thinkT0) / 1000))}s`
+            : thinkLabel.textContent;
+        }
         scrollToBottom();
       });
     };
@@ -1691,7 +1713,8 @@ async function send(text, presetFiles) {
         if (!assistant.reasoningMs) assistant.reasoningMs = Date.now() - thinkT0;
         // Painted by queuePaint (rAF) — no per-chunk layout reads.
         thinkEl.open = true;
-        thinkLabel.textContent = `Thinking… ${Math.max(1, Math.round((Date.now() - thinkT0) / 1000))}s`;
+        // Chunk-time read: a mid-stream toggle flip lands on the next chunk.
+        if (thinkPreviewOn) thinkLabel.textContent = `Thinking… ${Math.max(1, Math.round((Date.now() - thinkT0) / 1000))}s`;
         queuePaint();
       },
       onToken: (tok) => {
@@ -2689,6 +2712,14 @@ state.customThemes = loadCustomThemes();
 const FONTS = ["default", "typewriter", "pixel", "terminal", "book", "rounded", "condensed", "handwritten", "slab", "mono-pro", "grotesk", "humanist", "elegant", "novel", "workspace", "display", "google-sans", "google-sans-flex", "silly"];
 const FONT_ALIASES = { "microsoft-mono": "default" };
 export function applyFont(f) {
+  // The picker also lists saved-font presets ("saved:<id>"): resolve them
+  // here so the curated path never sees one — a preset pick flows through
+  // the custom-font path (fc-custom-font stays the source of the active
+  // font; fc-font is never touched by it).
+  if (typeof f === "string" && f.startsWith("saved:")) {
+    applySavedFont(f.slice(6));
+    return;
+  }
   f = FONT_ALIASES[f] || f;
   // Choosing a curated style ends a custom-font override: the picker is the
   // honest place to switch back, and the custom family should not linger.
@@ -2796,7 +2827,19 @@ function syncFontPickerCustom(family) {
     opt.textContent = `Custom: ${family}`; // textContent: catalog data is never HTML
     sel.appendChild(opt);
   }
-  sel.value = "__custom__";
+  syncFontPickerSelection();
+}
+// Picker selection precedence: a saved preset matching the active family+spec
+// owns the selection (first match in save order); else the runtime "Custom:
+// <family>" option; else the builtin pick (applyFont sets that). fc-custom-
+// font stays the single source of the active font — the library is presets.
+function syncFontPickerSelection() {
+  const sel = $("#fontstyle");
+  if (!sel || !customFont) return;
+  const match = state.savedFonts.find(
+    (f) => f.family === customFont.family && f.spec === customFont.spec
+  );
+  sel.value = match ? `saved:${match.id}` : "__custom__";
 }
 function renderFontPreview(family) {
   const p = $("#font-preview");
@@ -2858,6 +2901,170 @@ function restoreCustomFont() {
   if (!saved) return;
   applyCustomFont(saved.family, saved.spec, { silent: true, persist: false });
 }
+
+// ---------- saved fonts (named presets; on-device only) ----------
+// The browser applies one family at a time; this is the small library on
+// top of it: name the active pick, switch between saved presets from the
+// Font style picker. fc-custom-font stays the single source of the ACTIVE
+// font — entries are presets, never a second source of truth. Cap 20, name
+// cap 40 (sanitize + slice like theme names); ids are slugs + unique -2/-3
+// suffixes. Storage is a trust boundary: every entry is re-validated on
+// load (bad id/name/family/spec degrade to dropping that entry, the whole
+// blob resets to []), names/families/ids are escaped into every DOM sink,
+// and the set never enters chat exports.
+const CUSTOM_FONT_CAP = 20;
+const CUSTOM_FONT_NAME_CAP = 40;
+function sanitizeSavedFontName(name) {
+  return String(name ?? "").replace(/\s+/g, " ").trim().slice(0, CUSTOM_FONT_NAME_CAP);
+}
+function slugifySavedFontName(name) {
+  const slug = String(name ?? "").toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "")
+    .slice(0, 32).replace(/-+$/g, "");
+  return slug || "font";
+}
+function uniqueSavedFontId(base, taken) {
+  let id = base;
+  let n = 2;
+  while (taken.has(id)) id = `${base}-${n++}`;
+  return id;
+}
+function normalizeSavedFont(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  if (typeof raw.id !== "string" || raw.id.length > 40 || !CUSTOM_SLUG_RE.test(raw.id)) return null;
+  const name = sanitizeSavedFontName(raw.name);
+  if (!name) return null;
+  const family = sanitizeFontName(raw.family, 80);
+  const spec = typeof raw.spec === "string" ? raw.spec : "";
+  if (!family || !FONT_SPEC_RE.test(spec)) return null;
+  return { id: raw.id, name, family, spec };
+}
+export function loadSavedFonts() {
+  const raw = store.get(LS.savedFonts);
+  if (raw === null || raw === undefined || raw === "") return [];
+  let parsed;
+  try { parsed = JSON.parse(raw); } catch { parsed = null; }
+  if (!Array.isArray(parsed)) {
+    console.warn("FreeChat: saved font storage was corrupt — reset to none.");
+    store.remove(LS.savedFonts);
+    return [];
+  }
+  const seen = new Set();
+  const out = [];
+  for (const entry of parsed) {
+    const f = normalizeSavedFont(entry);
+    if (!f || seen.has(f.id)) continue;
+    seen.add(f.id);
+    out.push(f);
+    if (out.length >= CUSTOM_FONT_CAP) break;
+  }
+  return out;
+}
+function saveSavedFonts() {
+  // One setItem of the whole serialized set: atomic enough for
+  // localStorage, and a refused write (private mode) keeps the old value.
+  store.set(LS.savedFonts, JSON.stringify(state.savedFonts));
+}
+function renderSavedFontList() {
+  const list = $("#custom-font-list");
+  if (!list) return;
+  if (!state.savedFonts.length) {
+    list.innerHTML = `<p class="side-note">No custom fonts yet.</p>`;
+    return;
+  }
+  list.innerHTML = state.savedFonts
+    .map((f) => `<div class="custom-theme-row">
+      <span class="ct-name">${escapeHtml(f.name)}</span>
+      <span class="cf-family">${escapeHtml(f.family)}</span>
+      <button class="mini is-danger" data-cf-del="${escapeAttr(f.id)}" aria-label="Delete saved font ${escapeAttr(f.name)}">Delete</button>
+    </div>`)
+    .join("");
+  $$("[data-cf-del]", list).forEach((b) =>
+    b.addEventListener("click", () => deleteSavedFont(b.dataset.cfDel))
+  );
+}
+function syncSavedFontPicker() {
+  const sel = $("#fontstyle");
+  if (!sel) return;
+  let group = $("#fontstyle-custom-group");
+  if (!state.savedFonts.length) {
+    // No dangling "Custom fonts" header in the picker when nothing is saved.
+    if (group) group.remove();
+    return;
+  }
+  if (!group) {
+    group = document.createElement("optgroup");
+    group.id = "fontstyle-custom-group";
+    // Tree-order contract: builtins, then saved fonts, then the runtime
+    // "__custom__" option — re-insert ahead of it when it already exists.
+    const customOpt = sel.querySelector("option[value='__custom__']");
+    if (customOpt && typeof sel.insertBefore === "function") sel.insertBefore(group, customOpt);
+    else sel.appendChild(group);
+  }
+  group.label = "Custom fonts";
+  // Selection honesty (mirror of the theme-picker fix): rebuilding the
+  // optgroup destroys its <option> nodes; capture the selection and restore
+  // it when that saved entry survives, so a rebuild can never snap the
+  // picker away from the active state.
+  const prev = sel.value;
+  group.innerHTML = state.savedFonts
+    .map((f) => `<option value="${escapeAttr(`saved:${f.id}`)}">${escapeHtml(f.name)}</option>`)
+    .join("");
+  if (prev && state.savedFonts.some((f) => `saved:${f.id}` === prev)) sel.value = prev;
+}
+export function saveCurrentFont() {
+  if (!customFont) {
+    toast("Pick a custom font first — open Browse Google Fonts", "error", 4200);
+    return null;
+  }
+  if (state.savedFonts.length >= CUSTOM_FONT_CAP) {
+    toast(`Custom fonts are capped at ${CUSTOM_FONT_CAP} — delete one first.`, "error", 4200);
+    return null;
+  }
+  const nameEl = $("#cf-name");
+  const cleanName = sanitizeSavedFontName(nameEl ? nameEl.value : "");
+  if (!cleanName) {
+    toast("Give the font a name first.", "error", 3000);
+    return null;
+  }
+  const taken = new Set(state.savedFonts.map((f) => f.id));
+  // Duplicate families and duplicate names are allowed (ids stay unique);
+  // the entry captures the ACTIVE font exactly as fc-custom-font holds it.
+  const entry = {
+    id: uniqueSavedFontId(slugifySavedFontName(cleanName), taken),
+    name: cleanName,
+    family: customFont.family,
+    spec: customFont.spec,
+  };
+  state.savedFonts.push(entry);
+  saveSavedFonts();
+  if (nameEl) nameEl.value = "";
+  renderSavedFontList();
+  syncSavedFontPicker();
+  syncFontPickerSelection(); // the fresh entry matches the active font
+  toast(`Font "${cleanName}" saved.`, "ok", 2600);
+  return entry;
+}
+export function deleteSavedFont(id) {
+  const idx = state.savedFonts.findIndex((f) => f.id === id);
+  if (idx === -1) return;
+  const [removed] = state.savedFonts.splice(idx, 1);
+  saveSavedFonts();
+  renderSavedFontList();
+  syncSavedFontPicker();
+  // The library is presets: deleting an entry never clears the ACTIVE font
+  // (fc-custom-font stays), so the picker re-syncs to the next matching
+  // entry, to "Custom: <family>", or stays on the builtin pick.
+  syncFontPickerSelection();
+  toast(`Font "${removed.name}" deleted.`, "info", 2600);
+}
+function applySavedFont(id) {
+  const entry = state.savedFonts.find((f) => f.id === id);
+  if (!entry) return null; // stale selection: nothing to apply
+  return applyCustomFont(entry.family, entry.spec);
+}
+
+state.savedFonts = loadSavedFonts();
 
 // ---------- Google Fonts catalog (on-demand browser) ----------
 function normalizeFontCatalogEntry(e) {
@@ -3349,6 +3556,7 @@ function wire() {
   $("#font-browser-close")?.addEventListener("click", closeFontBrowser);
   $("#font-retry")?.addEventListener("click", refreshFontCatalog);
   $("#font-custom-clear")?.addEventListener("click", clearCustomFont);
+  $("#cf-save")?.addEventListener("click", saveCurrentFont);
   $("#font-search")?.addEventListener("input", (e) => {
     const v = e.target.value;
     clearTimeout(fontSearchTimer);
@@ -3362,6 +3570,7 @@ function wire() {
   });
   $("#mascot-toggle")?.addEventListener("change", (e) => applyMascot(e.target.value));
   $("#jump-toggle")?.addEventListener("change", (e) => applyJump(e.target.value));
+  $("#think-preview-toggle")?.addEventListener("change", (e) => applyThinkPreview(e.target.value));
   $("#composer").addEventListener("submit", (e) => {
     e.preventDefault();
     send();
@@ -3560,9 +3769,15 @@ async function boot() {
   renderCustomThemeList();
   applyTheme(resolveThemeId(localStorage.getItem(LS.theme) || "default"));
   applyFont(localStorage.getItem(LS.font) || "default");
+  // Saved-font presets must exist (and be listed) BEFORE the active-font
+  // restore so the picker can show the matching saved entry, never a
+  // dangling "Custom" state.
+  renderSavedFontList();
+  syncSavedFontPicker();
   restoreCustomFont();
   applyMascot(store.get(LS.mascot) || "on");
   applyJump(store.get(LS.jump) || "on");
+  applyThinkPreview(store.get(LS.thinkPreview) || "on");
   // Phones always start with the drawer closed; a stored "open" is a desktop
   // preference and would cover the whole screen on a phone.
   const storedSidebar = localStorage.getItem(LS.sidebar);
