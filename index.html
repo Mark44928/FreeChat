@@ -12,6 +12,8 @@
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400..600;1,9..144,400..600&family=Inter:wght@400;500;600&family=VT323&family=IBM+Plex+Sans:wght@400;600&family=Share+Tech&family=Special+Elite&family=Merriweather:wght@400;700&family=Nunito:wght@400;600;800&family=Oswald:wght@400;500&family=Caveat:wght@500;600&family=Zilla+Slab:wght@400;600&family=Fira+Sans:wght@400;500;600&family=Space+Grotesk:wght@400;500;600&family=Manrope:wght@400;600&family=Cormorant+Garamond:wght@500;600&family=Lora:wght@400;600&family=Work+Sans:wght@400;600&family=Archivo:wght@400;600;800&family=Google+Sans:wght@400;500;600;700&family=Google+Sans+Flex:opsz,wght@1..144,400..700&family=Comic+Neue:wght@400;700&display=swap" rel="stylesheet">
 <link rel="canonical" href="https://mark44928.github.io/KeylessChat/">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="FreeChat">
 <link rel="manifest" href="manifest.webmanifest">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Mark44928">
@@ -97,7 +99,7 @@
           <button type="button" class="stop" id="stop" hidden aria-label="Stop">Stop</button>
         </div>
         <div class="composer-foot">
-          <span class="hint"><kbd>Ctrl</kbd>+<kbd>K</kbd> models · <kbd>Esc</kbd> close</span>
+          <span class="hint" id="composer-hint"><kbd>Enter</kbd> send · <kbd>Ctrl</kbd>+<kbd>K</kbd> models · <kbd>Esc</kbd> close</span>
           <span id="error-actions" hidden><button type="button" class="mini" id="clear-chat-2">Clear chat</button></span>
         </div>
         <input type="file" id="file-input" accept="image/*,text/*,.md,.txt,.json,.js,.mjs,.ts,.py,.c,.cpp,.h,.css,.html,.yml,.yaml,.sh,.toml,.ini,.log,.csv" multiple hidden>
@@ -197,6 +199,7 @@
         <label class="set-row"><span>Mascot</span><select id="mascot-toggle"><option value="on">On</option><option value="off">Off</option></select></label>
         <label class="set-row"><span>Jump to latest button</span><select id="jump-toggle"><option value="on">On</option><option value="off">Off</option></select></label>
         <label class="set-row"><span>Thinking preview</span><select id="think-preview-toggle"><option value="on">On</option><option value="off">Off</option></select></label>
+        <label class="set-row"><span>Send with Enter</span><select id="enter-send-toggle"><option value="on">On</option><option value="off">Off</option></select></label>
       </section>
       <section class="set-group" aria-labelledby="set-custom-themes">
         <h2 id="set-custom-themes">Custom themes <small>on-device</small></h2>
@@ -277,12 +280,29 @@
       </section>
       <section class="set-group" aria-labelledby="set-chats">
         <h2 id="set-chats">Chats <small>backup · restore</small></h2>
-        <p class="set-hint">Export every saved chat as one JSON file, or import a previously exported file back in. Secret chats are never included, and nothing is uploaded anywhere.</p>
+        <p class="set-hint">Export every saved chat as one JSON file, or import one back in — secret chats are never included there. Download Markdown saves the current chat alone as a readable .md file (secret chats included — your own explicit export). Nothing is uploaded anywhere.</p>
         <div class="set-actions">
           <button class="btn-import" id="export-all-chats">Export all chats…</button>
+          <button class="btn-import" id="export-md-chat">Download Markdown</button>
           <button class="btn-import" id="import-chats">Import chats…</button>
         </div>
         <input type="file" id="import-input" accept=".json,application/json" hidden aria-label="Import chats from a JSON file">
+      </section>
+      <section class="set-group" id="app-group" aria-labelledby="set-app" hidden>
+        <h2 id="set-app">App</h2>
+        <div class="install-row" id="install-row" hidden>
+          <p class="set-hint">Adds FreeChat to your home screen — one tap, full screen, works offline.</p>
+          <button class="btn-import" id="install-btn" hidden>Install FreeChat</button>
+        </div>
+        <div class="ios-install" id="ios-install" hidden>
+          <p class="set-hint">On iPhone or iPad there is no install button — Safari does it in three steps:</p>
+          <ol>
+            <li>Tap the <b>Share</b> button (the square with the up arrow).</li>
+            <li>Scroll down and tap <b>Add to Home Screen</b>.</li>
+            <li>Tap <b>Add</b> — FreeChat then opens like any app.</li>
+          </ol>
+          <div class="set-actions"><button class="mini" id="ios-install-dismiss">Dismiss</button></div>
+        </div>
       </section>
       <p class="side-note settings-foot">No login. Free models by default; chats stay in this browser.</p>
     </div>

@@ -23,10 +23,12 @@ const LS = {
   mascot: "fc-mascot",
   jump: "fc-jump",
   thinkPreview: "fc-think-preview",
+  enterSend: "fc-enter-send",
   onboard: "fc-onboarded",
   customThemes: "fc-custom-themes",
   customFont: "fc-custom-font",
   savedFonts: "fc-custom-fonts",
+  installDismissed: "fc-install-dismissed",
 };
 
 // One-time move from the KeylessChat keys so returning users keep chats,
@@ -675,6 +677,41 @@ function applyThinkPreview(on) {
   if (sel) sel.value = v;
 }
 
+// Enter-to-send: like the think preview, the flag is read at keydown time,
+// so a mid-session flip lands on the very next keypress. OFF keeps Enter a
+// native newline (IME-safe) and sends on Ctrl/Cmd+Enter; every send gate
+// still runs because the key path only ever calls the same send().
+let enterSendOn = true;
+function applyEnterSend(on) {
+  const v = on === false || on === "off" ? "off" : "on";
+  store.set(LS.enterSend, v);
+  enterSendOn = v === "on";
+  const sel = $("#enter-send-toggle");
+  if (sel) sel.value = v;
+  paintComposerHints();
+}
+// Placeholder + kbd hint follow the mode (and stay quiet about Enter on
+// coarse pointers, where Enter is already a newline and the button sends).
+function paintComposerHints() {
+  const coarse = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
+  const ta = $("#input");
+  if (ta) {
+    ta.placeholder = coarse
+      ? "Message FreeChat… (Enter for newline)"
+      : enterSendOn
+        ? "Message FreeChat… (Enter to send, Shift+Enter for newline)"
+        : "Message FreeChat… (Ctrl+Enter to send)";
+  }
+  const hint = $("#composer-hint");
+  if (hint) {
+    hint.innerHTML = coarse
+      ? `<kbd>Ctrl</kbd>+<kbd>K</kbd> models · <kbd>Esc</kbd> close`
+      : enterSendOn
+        ? `<kbd>Enter</kbd> send · <kbd>Ctrl</kbd>+<kbd>K</kbd> models · <kbd>Esc</kbd> close`
+        : `<kbd>Ctrl</kbd>+<kbd>Enter</kbd> send · <kbd>Ctrl</kbd>+<kbd>K</kbd> models · <kbd>Esc</kbd> close`;
+  }
+}
+
 function currentModelMeta() {
   // Exact gate+id match only: ids collide across gateways (a paid router
   // id can equal a free row elsewhere), and a cross-gate fallback silently
@@ -869,16 +906,19 @@ function sourcesForMessage(idx) {
 // linkifyCitations + sourcesRowHtml are exported for the node test suite
 // (citation behavior contract); the browser entry script never imports them.
 export function linkifyCitations(html, sources) {
-  if (!sources.length) return html;
   const okUrl = (u) => /^https?:\/\//i.test(String(u || ""));
-  // Skip code/pre segments so [n] inside code is never linkified.
+  const list = Array.isArray(sources) ? sources : [];
+  // Skip code/pre segments so [n] inside code is never linkified or stripped.
   const parts = String(html || "").split(/(<pre[\s\S]*?<\/pre>|<code[\s\S]*?<\/code>)/gi);
   return parts
     .map((part) => {
       if (/^<(pre|code)[\s>]/i.test(part)) return part;
       return part.replace(/\[(\d+)\]/g, (match, nStr) => {
-        const src = sources[Number(nStr) - 1];
-        if (!src || !okUrl(src.url)) return match;
+        const src = list[Number(nStr) - 1];
+        // Orphan markers are stripped silently: a number without its source
+        // row is meaningless junk in prose (old chats whose tool results
+        // were never persisted), and a muted placeholder would be the same.
+        if (!src || !okUrl(src.url)) return "";
         const label = escapeHtml(src.title || src.url);
         return `<a class="cite" href="${escapeAttr(src.url)}" target="_blank" rel="noopener noreferrer" title="${escapeAttr(src.title || src.url)}" aria-label="Source ${escapeHtml(nStr)}: ${label}">[${escapeHtml(nStr)}]</a>`;
       });
@@ -2016,6 +2056,51 @@ export function exportAllChats() {
   }
 }
 
+// Single-chat Markdown export: the CURRENT chat as a readable .md file.
+// Raw text only — no re-rendering, no escaping (it is a .md file, not DOM).
+// Deliberate exception to the secret-chat rule: exporting one chat is the
+// user's own explicit action, so secret chats may export here (bulk export
+// still never includes them). Empty chats toast instead of downloading.
+export function chatToMarkdown(chat) {
+  const title = String((chat && chat.title) || "").replace(/\s+/g, " ").trim() || "Chat";
+  const out = [`# ${title}`, ""];
+  for (const m of (chat && chat.messages) || []) {
+    if (!m || (m.role !== "user" && m.role !== "assistant")) continue;
+    out.push(`## ${m.role === "user" ? "You" : "FreeChat"}`, "");
+    // Timestamp line only for finite positive ts (corrupt rows skip it,
+    // same guard as msgTimeHtml).
+    if (typeof m.ts === "number" && Number.isFinite(m.ts) && m.ts > 0) {
+      out.push(`*${new Date(m.ts).toISOString()}*`, "");
+    }
+    const names = (m.attachments || []).map((a) => a && a.name).filter(Boolean);
+    if (names.length) out.push(names.map((n) => `- Attachment: ${n}`).join("\n"), "");
+    out.push(String(m.content || ""), "");
+    if (m.role === "assistant" && Array.isArray(m.sources) && m.sources.length) {
+      out.push(
+        "Sources:",
+        ...m.sources.map((s, i) => `- [${(s && s.n) || i + 1}] ${(s && (s.title || s.url)) || "Source"} — ${(s && s.url) || ""}`),
+        ""
+      );
+    }
+  }
+  while (out.length > 1 && out[out.length - 1] === "") out.pop();
+  return out.join("\n") + "\n";
+}
+
+export function chatMarkdownFilename(chat) {
+  return `${slugifyThemeName((chat && chat.title) || "chat", "chat")}.md`;
+}
+
+export function exportCurrentChatMarkdown() {
+  const chat = current;
+  if (!chat || !Array.isArray(chat.messages) || !chat.messages.length) {
+    toast("Nothing to export — the chat is empty.", "info", 3000);
+    return;
+  }
+  downloadText(chatMarkdownFilename(chat), chatToMarkdown(chat), "text/markdown");
+  toast("Markdown exported.", "ok", 2000);
+}
+
 // Import chats back from an exported JSON file (or an array of them).
 // Parsing/validation lives in core.parseChatImport (pure + whitelisted);
 // this only reads the file and merges. Nothing is uploaded anywhere.
@@ -2439,11 +2524,11 @@ const DEFAULT_THEME_TOKENS = {
 function sanitizeThemeName(name) {
   return String(name ?? "").replace(/\s+/g, " ").trim().slice(0, CUSTOM_THEME_NAME_CAP);
 }
-function slugifyThemeName(name) {
+function slugifyThemeName(name, fallback = "theme") {
   const slug = String(name ?? "").toLowerCase()
     .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "")
     .slice(0, 32).replace(/-+$/g, "");
-  return slug || "theme";
+  return slug || fallback;
 }
 function uniqueThemeId(base, taken) {
   let id = base;
@@ -3443,11 +3528,91 @@ function openSettingsSheet(focusId) {
   if (!sheet) return;
   openSheet(sheet, document.activeElement);
   renderKeyFields();
+  paintIosInstall(); // engagement point: re-evaluate the strip on every open
+  paintInstallGroup();
   const target = (focusId && keyField(focusId)) || $("#custom-instr");
   setTimeout(() => target?.focus(), 60);
 }
 function closeSettingsSheet() {
   closeSheet($("#settings-sheet"));
+}
+
+// ---------- PWA install (Chromium beforeinstallprompt; iOS manual steps) ----------
+// beforeinstallprompt is Chromium-only (Firefox/Safari never fire it, so the
+// button simply stays hidden there); prompt() is once per event instance, so
+// every path resets the stash + hides the button — a dismissed prompt needs a
+// future event. The new <install> element / Navigator.install() are skipped
+// (draft-stage, not Baseline). iOS has no install API at all: only a
+// dismissible Share → Add to Home Screen strip, evaluated when Settings opens
+// (engagement, never first paint) and remembered once dismissed.
+let installEvt = null;
+let installedThisSession = false;
+function isStandalone() {
+  try {
+    return !!(window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
+  } catch { return false; }
+}
+function paintInstallGroup() {
+  const group = $("#app-group");
+  if (!group) return;
+  const row = $("#install-row");
+  const strip = $("#ios-install");
+  group.hidden = !((row && !row.hidden) || (strip && !strip.hidden));
+}
+function paintIosInstall() {
+  const strip = $("#ios-install");
+  if (!strip) return;
+  const ios = /iPad|iPhone|iPod/.test(String(navigator.userAgent || ""));
+  strip.hidden = !(ios && !isStandalone() && store.get(LS.installDismissed) !== "1");
+}
+function hideInstallRow() {
+  const btn = $("#install-btn");
+  const row = $("#install-row");
+  if (btn) btn.hidden = true;
+  if (row) row.hidden = true;
+  paintInstallGroup();
+}
+function wireInstall() {
+  const btn = $("#install-btn");
+  const row = $("#install-row");
+  // The row is visible only while a fresh beforeinstallprompt is stashed;
+  // the iOS strip is engagement-only (painted when Settings opens, never on
+  // first paint), so nothing here reveals it at boot.
+  if (btn) btn.hidden = true;
+  if (row) row.hidden = true;
+  if (isStandalone()) {
+    // Already running as an installed app: no install affordance anywhere.
+    paintIosInstall();
+    paintInstallGroup();
+    return;
+  }
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    if (installedThisSession) return;
+    installEvt = e;
+    if (btn) btn.hidden = false;
+    if (row) row.hidden = false;
+    paintInstallGroup();
+  });
+  window.addEventListener("appinstalled", () => {
+    installedThisSession = true; // hide for good this session
+    installEvt = null;
+    hideInstallRow();
+  });
+  btn?.addEventListener("click", async () => {
+    const evt = installEvt;
+    if (!evt || typeof evt.prompt !== "function") return;
+    try { await evt.prompt(); } catch { /* dismissed or unsupported */ }
+    installEvt = null;
+    hideInstallRow();
+  });
+  $("#ios-install-dismiss")?.addEventListener("click", () => {
+    store.set(LS.installDismissed, "1");
+    const strip = $("#ios-install");
+    if (strip) strip.hidden = true;
+    paintInstallGroup();
+  });
+  paintInstallGroup();
 }
 
 // ---------- model sheet ----------
@@ -3487,6 +3652,7 @@ function wire() {
   });
   $("#new-chat").addEventListener("click", () => startChat(false));
   $("#export-all-chats")?.addEventListener("click", exportAllChats);
+  $("#export-md-chat")?.addEventListener("click", exportCurrentChatMarkdown);
   $("#import-chats")?.addEventListener("click", () => $("#import-input")?.click());
   $("#import-input")?.addEventListener("change", (e) => {
     const f = e.target.files && e.target.files[0];
@@ -3571,6 +3737,7 @@ function wire() {
   $("#mascot-toggle")?.addEventListener("change", (e) => applyMascot(e.target.value));
   $("#jump-toggle")?.addEventListener("change", (e) => applyJump(e.target.value));
   $("#think-preview-toggle")?.addEventListener("change", (e) => applyThinkPreview(e.target.value));
+  $("#enter-send-toggle")?.addEventListener("change", (e) => applyEnterSend(e.target.value));
   $("#composer").addEventListener("submit", (e) => {
     e.preventDefault();
     send();
@@ -3580,14 +3747,22 @@ function wire() {
   });
   // Detect touch-primary device (the cross-browser standard for "mobile").
   // On mobile: Enter = newline, Send button always visible.
-  // On desktop: Enter = send, Shift+Enter = newline.
+  // On desktop: Enter = send (or Ctrl/Cmd+Enter when Send with Enter is off).
   const isMobile = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
-  // Hint matches behavior: mobile Enter = newline (button sends).
-  $("#input").placeholder = isMobile
-    ? "Message FreeChat… (Enter for newline)"
-    : "Message FreeChat… (Enter to send, Shift+Enter for newline)";
+  // Hint + placeholder match behavior; repaint them on every toggle change.
+  paintComposerHints();
   $("#input").addEventListener("keydown", (e) => {
     const isPlainEnter = e.key === "Enter" && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.isComposing;
+    const isModEnter = e.key === "Enter" && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.isComposing;
+    if (!enterSendOn) {
+      // OFF: Enter stays a native newline (never sends, IME-safe);
+      // Ctrl/Cmd+Enter sends through the exact same gated send().
+      if (isModEnter) {
+        e.preventDefault();
+        send();
+      }
+      return;
+    }
     if (isMobile) {
       if (isPlainEnter) {
         // Let the textarea handle the newline natively; don't send.
@@ -3677,6 +3852,7 @@ function wire() {
   $("#custom-instr").addEventListener("input", () => persistCustom());
   $("#settings-open")?.addEventListener("click", () => openSettingsSheet());
   $("#settings-close")?.addEventListener("click", closeSettingsSheet);
+  wireInstall();
   $("#settings-sheet")?.addEventListener("click", (e) => {
     if (e.target.id === "settings-sheet") closeSettingsSheet();
   });
@@ -3778,6 +3954,7 @@ async function boot() {
   applyMascot(store.get(LS.mascot) || "on");
   applyJump(store.get(LS.jump) || "on");
   applyThinkPreview(store.get(LS.thinkPreview) || "on");
+  applyEnterSend(store.get(LS.enterSend) || "on");
   // Phones always start with the drawer closed; a stored "open" is a desktop
   // preference and would cover the whole screen on a phone.
   const storedSidebar = localStorage.getItem(LS.sidebar);

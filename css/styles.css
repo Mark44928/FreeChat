@@ -487,6 +487,13 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .key-row input[type="password"] { width: 100%; }
 .key-row input:focus, .settings-body textarea:focus, .set-row select:focus, .custom-theme-editor input:focus, .cf-save-row input:focus, .font-browser input:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 3px var(--accent-tint); }
 .settings-foot { padding-top: 2px; }
+/* PWA install: row/strip stay hidden until beforeinstallprompt (Chromium)
+   or the iOS manual path qualifies; the strip is a dashed card, not a nag. */
+.install-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.install-row .set-hint { flex: 1 1 200px; margin: 0; }
+.ios-install { border: 1px dashed var(--line-strong); border-radius: 10px; padding: 12px 14px; background: var(--surface); }
+.ios-install .set-hint { margin-bottom: 6px; }
+.ios-install ol { margin: 0 0 10px 18px; padding: 0; font-size: 12.5px; color: var(--ink-soft); line-height: 1.6; }
 /* Custom themes (settings): saved-theme list + inline editor card. */
 .custom-theme-list { display: flex; flex-direction: column; gap: 8px; margin: 0 0 12px; }
 .custom-theme-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; background: var(--surface); }

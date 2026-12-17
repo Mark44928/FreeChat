@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // Citation rendering behavior tests: linkifyCitations + sourcesRowHtml from
 // app.js, executed under the same DOM stubs as boot-smoke (markdown-it is
-// stubbed via tests/loader.mjs). Run:
+// stubbed via tests/loader.mjs). Covers the orphan-marker cleanup too:
+// unresolved [n] markers are stripped from prose, code/pre stay untouched.
+// Run:
 //   node --loader ./tests/loader.mjs tests/test_app_citations.mjs
 const mkEl = () => ({
   classList: { add(){}, remove(){}, toggle(){}, contains: () => false },
@@ -60,16 +62,31 @@ const cites = (html) => (html.match(/class="cite"/g) || []).length;
   const html = linkifyCitations("Termux runs [1] on Android [2].", SRC);
   check("citation [n] linkifies within sources", cites(html) === 2 && html.includes('<a class="cite" href="https://termux.dev/"') && html.includes('<a class="cite" href="https://wiki.termux.dev/"') && html.includes(">[1]</a>") && html.includes(">[2]</a>") && html.startsWith("Termux runs ") && html.includes(" on Android "), html);
 }
-check("citation beyond sources stays raw", linkifyCitations("See [9] and [0].", SRC) === "See [9] and [0].");
+// Orphan-citation cleanup: markers that resolve to nothing (or to a
+// non-http(s) url) are stripped from prose, never leaked as literal [n].
+// Pins updated deliberately with the cleanup: the old suite pinned literal
+// passthrough for out-of-range indices, empty sources, and bad urls.
+check("citation beyond sources is stripped (orphan marker)", linkifyCitations("See [9] and [0].", SRC) === "See  and .");
 {
   const html = linkifyCitations("Use <code>[1]</code> then [1].", SRC);
   check("citation inside <code> untouched", html.includes("<code>[1]</code>") && cites(html) === 1, html);
   const pre = linkifyCitations("<pre>[1]</pre> and [1]", SRC);
   check("citation inside <pre> untouched", pre.includes("<pre>[1]</pre>") && cites(pre) === 1, pre);
 }
-check("empty sources leave html unchanged (bail pinned)", linkifyCitations("See [1] and [2][3].", []) === "See [1] and [2][3].");
-check("non-http citation url stays raw", linkifyCitations("Bad [1]", [{ n: 1, title: "x", url: "javascript:alert(1)" }]) === "Bad [1]");
+check("empty sources strip every marker (no literal junk in prose)", linkifyCitations("See [1] and [2][3].", []) === "See  and .");
+check("non-http citation url is stripped too (unresolvable)", linkifyCitations("Bad [1]", [{ n: 1, title: "x", url: "javascript:alert(1)" }]) === "Bad ");
 check("citation title escaped in attributes", linkifyCitations("[1]", [{ n: 1, title: 'q"uote <b>', url: "https://x.example/" }]).includes('title="q&quot;uote &lt;b&gt;"'));
+{
+  const html = linkifyCitations("Use <code>[1]</code> then [1].", []);
+  check("code segment survives even with empty sources", html.includes("<code>[1]</code>") && html === "Use <code>[1]</code> then .", html);
+  const pre = linkifyCitations("<pre>[1]</pre> and [1]", []);
+  check("pre segment survives even with empty sources", pre === "<pre>[1]</pre> and ", pre);
+}
+check("unresolvable index stripped while resolvable ones still linkify", (() => {
+  const h = linkifyCitations("A [1] B [2] C [3]", SRC);
+  return cites(h) === 2 && !h.includes("[3]") && h.includes('<a class="cite" href="https://termux.dev/"') && h.includes('<a class="cite" href="https://wiki.termux.dev/"');
+})());
+check("undefined sources treated as empty (no crash, markers stripped)", linkifyCitations("x [1]", undefined) === "x ");
 
 // ---------- sourcesRowHtml ----------
 {

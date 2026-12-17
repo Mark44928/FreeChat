@@ -26,6 +26,8 @@ test:
 	@node --loader ./tests/loader.mjs tests/test_app_custom_themes.mjs 2>/dev/null || node --experimental-loader ./tests/loader.mjs tests/test_app_custom_themes.mjs
 	@node --loader ./tests/loader.mjs tests/test_app_custom_fonts.mjs 2>/dev/null || node --experimental-loader ./tests/loader.mjs tests/test_app_custom_fonts.mjs
 	@node --loader ./tests/loader.mjs tests/test_app_think_preview.mjs 2>/dev/null || node --experimental-loader ./tests/loader.mjs tests/test_app_think_preview.mjs
+	@node --loader ./tests/loader.mjs tests/test_app_install.mjs 2>/dev/null || node --experimental-loader ./tests/loader.mjs tests/test_app_install.mjs
+	@node --loader ./tests/loader.mjs tests/test_app_enter_send.mjs 2>/dev/null || node --experimental-loader ./tests/loader.mjs tests/test_app_enter_send.mjs
 
 # Local preview (needed for ES modules + service worker; file:// won't work).
 start:

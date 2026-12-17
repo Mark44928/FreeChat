@@ -592,6 +592,21 @@ check("Clear saved stays in the sidebar", sidebarBlock.includes('id="clear-all"'
 check("settings action buttons wrap on narrow screens", /\.set-actions \{[^}]*flex-wrap: wrap/.test(cssText));
 check("export all serializes the saved set (storableChats), never raw state", appSrc.includes("const chats = storableChats();") && /function buildAllChatsExport\(\) \{[^}]*storableChats\(\)/.test(appSrc));
 check("export all toast is honest about secret exclusion", appSrc.includes("(secret chats are never included)") && appSrc.includes("No saved chats to export"));
+// Single-chat Markdown export: deliberate secret-chat allowance (the user's
+// own explicit single-chat action) — the handler must carry no secret filter.
+const mdExportFn = (appSrc.match(/function exportCurrentChatMarkdown\(\) \{[\s\S]*?\n\}/) || [""])[0];
+check("single-chat Markdown export wired (button + handler; secret chats allowed by design)",
+  appSrc.includes("export function chatToMarkdown") && appSrc.includes("export function chatMarkdownFilename")
+  && appSrc.includes('$("#export-md-chat")?.addEventListener("click", exportCurrentChatMarkdown);')
+  && settingsSheet.includes('id="export-md-chat"')
+  && mdExportFn && !mdExportFn.includes("secret") && !mdExportFn.includes("storableChats"));
+check("PWA install row wired (capture + prompt reset + iOS dismissal key)",
+  appSrc.includes('window.addEventListener("beforeinstallprompt"') && appSrc.includes('window.addEventListener("appinstalled"')
+  && appSrc.includes("evt.prompt()") && appSrc.includes('installDismissed: "fc-install-dismissed"')
+  && settingsSheet.includes('id="install-btn"') && settingsSheet.includes('id="ios-install"'));
+check("enter-to-send toggle wired (LS key + boot read + keydown-time flag)",
+  appSrc.includes('enterSend: "fc-enter-send"') && appSrc.includes('applyEnterSend(store.get(LS.enterSend) || "on");')
+  && settingsSheet.includes('id="enter-send-toggle"') && appSrc.includes("if (!enterSendOn) {"));
 check("first-run onboarding card + dismissal", html.includes('id="onboard-card"') && html.includes('id="onboard-dismiss"') && appSrc.includes("fc-onboarded") && appSrc.includes("state.onboarded"));
 check("per-message token counts mirror the meter", appSrc.includes("function msgTokens") && appSrc.includes("msg-count") && appSrc.includes("chars += 3600"));
 check("deleteMessage + importChatsFromFile defined", (() => { const defined = new Set([...appSrc.matchAll(/(?:async\s+)?function\s+([A-Za-z_$][\w$]*)/g)].map((m) => m[1])); return defined.has("deleteMessage") && defined.has("importChatsFromFile") && defined.has("msgTokens") && defined.has("countHtml"); })());
@@ -803,6 +818,10 @@ check("share payload drops sources (share links stay minimal)", (() => {
 check("assistant.sources persisted before the final render (regenerate/edit-resend share the capture point)", /if \(out\) \{[^{}]*assistant\.sources = out\.sources;[^{}]*\}[^{}]*saveChats\(\);/.test(appSrc) && appSrc.includes("send(lastUser.content, lastUser.attachments || []);") && appSrc.includes("send(text, m.attachments || []);"));
 check("messageHtml prefers the message's own sources", appSrc.includes("const sources = (Array.isArray(m.sources) && m.sources.length) ? m.sources : sourcesForMessage(idx);"));
 check("citation render wiring intact (linkify + Sources row)", appSrc.includes("linkifyCitations(renderMarkdown(cleanBody), sources)") && appSrc.includes("${sourcesRowHtml(sources)}"));
+const pngDim = (rel) => { const b = readFileSync(join(ROOT, rel)); return b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) ? b.readUInt32BE(16) + "x" + b.readUInt32BE(20) : "bad-magic"; };
+check("app icons are real PNGs at the pinned sizes", pngDim("assets/icon-192.png") === "192x192" && pngDim("assets/icon-512.png") === "512x512" && pngDim("assets/apple-touch-icon.png") === "180x180");
+check("manifest lists 192px + 512px PNG icons (Android ignores SVG for installability)", (() => { const sizes = JSON.parse(readFileSync(join(ROOT, "manifest.webmanifest"), "utf8")).icons.filter((i) => i.type === "image/png").map((i) => i.sizes); return sizes.includes("192x192") && sizes.includes("512x512"); })());
+check("apple-touch-icon + iOS title meta in head", html.includes('rel="apple-touch-icon"') && html.includes('apple-mobile-web-app-title'));
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

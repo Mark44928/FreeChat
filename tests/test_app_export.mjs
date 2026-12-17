@@ -1,38 +1,89 @@
 #!/usr/bin/env node
-// Export-all behavior tests: buildAllChatsExport + exportAllChats from
-// app.js, executed under the same DOM stubs as boot-smoke (markdown-it is
-// stubbed via tests/loader.mjs). Downloads are mocked (URL.createObjectURL
-// stub + anchor-click capture on created elements); toasts are read back
-// from the elements toast() creates. state.chats is seeded through
-// localStorage before each app instance loads. The empty and oversized
-// scenarios get their own module instances (cache-busted query imports).
+// Export behavior tests: buildAllChatsExport + exportAllChats + the
+// single-chat chatToMarkdown/exportCurrentChatMarkdown from app.js, executed
+// under the same DOM stubs as boot-smoke (markdown-it is stubbed via
+// tests/loader.mjs). Downloads are mocked (URL.createObjectURL stub +
+// anchor-click capture on created elements); toasts are read back from the
+// elements toast() creates. state.chats is seeded through localStorage
+// before each app instance loads. The empty and oversized scenarios get
+// their own module instances (cache-busted query imports). The single-chat
+// scenario drives a real send() through the composer submit handler with an
+// armed one-shot SSE stream + a seeded fc-gatecat free model (no network).
 // Run:
 //   node --loader ./tests/loader.mjs tests/test_app_export.mjs
 const created = [];
+const els = new Map(); // selector -> element (per-selector, like a real DOM)
 const mkEl = () => ({
   classList: { add(){}, remove(){}, toggle(){}, contains: () => false },
-  style: { setProperty(){}, getPropertyValue: () => "" },
+  style: { setProperty(){}, removeProperty(){}, getPropertyValue: () => "" },
   dataset: {}, children: [], childNodes: [],
-  setAttribute(){}, getAttribute: () => null, removeAttribute(){},
-  addEventListener(){}, appendChild(c){ this.children.push(c); return c; }, prepend(){}, remove(){},
-  querySelector: () => null, querySelectorAll: () => [], focus(){}, closest: () => null,
+  setAttribute(k, v) { (this.attrs ||= {})[k] = String(v); },
+  getAttribute(k) { return this.attrs?.[k] ?? null; },
+  removeAttribute(k) { if (this.attrs) delete this.attrs[k]; },
+  listeners: {}, // recorded so scenarios can fire submit/click events
+  addEventListener(t, fn) { (this.listeners[t] ||= []).push(fn); },
+  fire(t, ev) { for (const fn of this.listeners[t] || []) fn(ev || {}); },
+  appendChild(c){ this.children.push(c); return c; }, prepend(){}, remove(){},
+  querySelector(selStr) {
+    if (selStr === ".stream-tail") return this.children.find((c) => c.className === "stream-tail") || null;
+    return this._kids?.[selStr] || null;
+  },
+  querySelectorAll: () => [], focus(){}, closest: () => null,
   click(){ this.clicks = (this.clicks || 0) + 1; },
   innerHTML: "", textContent: "", hidden: false, value: "", checked: false, disabled: false,
   scrollHeight: 0, scrollTop: 0, clientHeight: 0, offsetParent: null, parentElement: null,
   lastElementChild: null, firstElementChild: null,
 });
+const getEl = (sel) => { if (!els.has(sel)) els.set(sel, mkEl()); return els.get(sel); };
 const fakeEl = mkEl();
 Object.defineProperty(globalThis, "document", { value: {
-  querySelector: () => fakeEl, querySelectorAll: () => [], getElementById: () => fakeEl,
-  createElement: (tag) => { const el = mkEl(); el.tag = tag; created.push(el); return el; },
+  querySelector: (sel) => getEl(sel), querySelectorAll: () => [], getElementById: () => fakeEl,
+  createElement: (tag) => {
+    const el = mkEl(); el.tag = tag; created.push(el);
+    // send()'s live think block is a <details> whose children the streaming
+    // paint reaches via querySelector(".think-body"/".think-label") —
+    // materialize persistent stubs or the rAF paint dereferences null.
+    if (tag === "details") el._kids = { ".think-body": mkEl(), ".think-label": mkEl() };
+    return el;
+  },
   createTextNode: (t) => ({ textContent: String(t) }),
-  addEventListener(){}, documentElement: { setAttribute(){}, getAttribute: () => null, style: { setProperty(){}, getPropertyValue: () => "" } },
+  addEventListener(){}, documentElement: { setAttribute(){}, getAttribute: () => null, removeAttribute(){}, style: { setProperty(){}, getPropertyValue: () => "" }, classList: { add(){}, remove(){}, toggle(){}, contains: () => false } },
   body: mkEl(), activeElement: null, hidden: false,
 }, configurable: true });
 const store = {};
 Object.defineProperty(globalThis, "localStorage", { value: { getItem(k){ return store[k] ?? null; }, setItem(k,v){ store[k]=String(v); }, removeItem(k){ delete store[k]; } }, configurable: true });
 globalThis.matchMedia = () => ({ matches: false, addEventListener(){} });
-globalThis.fetch = async () => ({ ok: false, status: 503, headers: { get: () => null }, json: async () => ({}), text: async () => "" });
+// One-shot SSE stream for the single-chat send scenario: armSse() queues a
+// stop chunk; only the kilo chat/completions endpoint sees it while armed,
+// everything else keeps 503-ing exactly as before.
+let sseArmed = false;
+const sseQ = [];
+let sseClosed = false;
+const armSse = (text) => {
+  sseQ.length = 0;
+  sseClosed = false;
+  sseQ.push(new TextEncoder().encode(`data: ${JSON.stringify({ choices: [{ delta: { content: text }, finish_reason: "stop" }] })}\n\n`));
+  sseClosed = true;
+  sseArmed = true;
+};
+globalThis.fetch = async (url) => {
+  const u = String(url || "");
+  if (sseArmed && u.includes("kilo.ai") && u.includes("/chat/completions")) {
+    return {
+      ok: true, status: 200,
+      headers: { get: (h) => (String(h).toLowerCase() === "content-type" ? "text/event-stream" : null) },
+      body: { getReader() { return {
+        read: async () => {
+          if (sseQ.length) return { done: false, value: sseQ.shift() };
+          if (sseClosed) return { done: true, value: undefined };
+          await new Promise((r) => setTimeout(r, 10));
+        },
+        cancel: async () => { sseClosed = true; },
+      }; } },
+    };
+  }
+  return { ok: false, status: 503, headers: { get: () => null }, json: async () => ({}), text: async () => "" };
+};
 globalThis.DOMParser = class { parseFromString() { return { querySelector: () => null }; } };
 globalThis.XMLSerializer = class { serializeToString() { return ""; } };
 globalThis.requestAnimationFrame = (cb) => cb();
@@ -60,6 +111,14 @@ const check = (name, cond, detail = "") => {
 
 const toastsSince = (n) => created.slice(n).filter((e) => e.textContent);
 const anchorsSince = (n) => created.slice(n).filter((e) => e.download !== undefined);
+const waitFor = async (pred, ms = 4000) => {
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms) {
+    if (pred()) return true;
+    await new Promise((r) => setTimeout(r, 5));
+  }
+  return !!pred();
+};
 
 const root = new URL("..", import.meta.url);
 
@@ -83,6 +142,9 @@ const secretChat = { id: "c3", title: "Secret plan", messages: [{ role: "user", 
 const sharedChat = { id: "shared-1", title: "Shared chat", messages: [{ role: "user", content: "hi" }, { role: "assistant", content: "hello" }], secret: true, shared: true, updated: 444 };
 const emptyChat = { id: "c4", title: "New chat", messages: [], secret: false, updated: 555 };
 store["fc-chats"] = JSON.stringify([chatA, chatB, secretChat, sharedChat, emptyChat]);
+// One free kilo model in the gateway cache: the single-chat scenario's real
+// send() passes its model guard offline (bulk-export pins are unaffected).
+store["fc-gatecat"] = JSON.stringify({ kilo: { at: Date.now(), rows: [{ id: "test-model", isFree: true }] } });
 
 const app = await import(new URL("js/app.js", root).href);
 await new Promise((r) => setTimeout(r, 50));
@@ -123,6 +185,63 @@ await new Promise((r) => setTimeout(r, 50));
   const anchors = anchorsSince(before);
   check("export all downloads one dated JSON file (mocked anchor clicked once)", anchors.length === 1 && /^freechat-chats-\d{4}-\d{2}-\d{2}\.json$/.test(anchors[0].download) && anchors[0].clicks === 1 && anchors[0].href === "blob:mock-freechat", anchors[0] && anchors[0].download);
   check("export all toast states count + secret exclusion, ok kind", toasts.length === 1 && toasts[0].textContent === "Exported 2 chats (secret chats are never included)." && toasts[0].className === "toast toast-ok", toasts[0] && toasts[0].textContent);
+}
+
+// ---------- scenario 1b: single-chat Markdown export ----------
+{
+  const md = app.chatToMarkdown({
+    title: "Trip   Ideas",
+    messages: [
+      { role: "user", content: "Plan a trip", ts: 1700000000000, attachments: [{ name: "map.png", kind: "image" }, { name: "notes.txt", kind: "text", text: "x" }] },
+      { role: "assistant", content: "Sure — where? [1]", ts: 1700000001000, sources: [{ n: 1, title: "Guide", url: "https://guide.example/" }, { n: 2, title: "", url: "https://two.example/" }] },
+      { role: "tool", content: "{}" },
+    ],
+  });
+  check("chatToMarkdown: title heading (whitespace collapsed) + role headings + ISO time lines",
+    md.startsWith("# Trip Ideas\n") && md.includes("## You") && md.includes("## FreeChat") && md.includes("*2023-11-14T22:13:20.000Z*") && md.includes("*2023-11-14T22:13:21.000Z*"),
+    md.slice(0, 120));
+  check("chatToMarkdown: attachment names listed, content raw (no re-render/escape), tool turns dropped",
+    md.includes("- Attachment: map.png") && md.includes("- Attachment: notes.txt") && md.includes("Sure — where? [1]") && !md.includes("role") && (md.match(/^## /gm) || []).length === 2,
+    md);
+  check("chatToMarkdown: assistant sources as a [n] title — url list (empty title falls back to url)",
+    md.includes("Sources:") && md.includes("- [1] Guide — https://guide.example/") && md.includes("- [2] https://two.example/"),
+    md.slice(-220));
+  check("chatToMarkdown: empty chat → title only; untitled → Chat",
+    app.chatToMarkdown({ title: "Empty", messages: [] }) === "# Empty\n" && app.chatToMarkdown({}) === "# Chat\n",
+    JSON.stringify(app.chatToMarkdown({ title: "Empty", messages: [] })) + JSON.stringify(app.chatToMarkdown({})));
+  check("chatMarkdownFilename: slugified title + .md (all-symbol titles fall back)",
+    app.chatMarkdownFilename({ title: "Trip   Ideas!!" }) === "trip-ideas.md" && app.chatMarkdownFilename({ title: "🎉 party" }) === "party.md" && app.chatMarkdownFilename({ title: "🎉🎉" }) === "chat.md" && app.chatMarkdownFilename({}) === "chat.md",
+    app.chatMarkdownFilename({ title: "Trip   Ideas!!" }) + "/" + app.chatMarkdownFilename({ title: "🎉 party" }) + "/" + app.chatMarkdownFilename({ title: "🎉🎉" }));
+}
+{
+  // The default instance's current chat is the seeded empty draft (c4):
+  // exporting it toasts instead of downloading.
+  const before = created.length;
+  app.exportCurrentChatMarkdown();
+  const toasts = toastsSince(before);
+  check("single-chat md export: empty current chat toasts, no download",
+    anchorsSince(before).length === 0 && toasts.length === 1 && /Nothing to export/.test(toasts[0].textContent) && toasts[0].className === "toast toast-info",
+    toasts[0] && toasts[0].textContent);
+}
+{
+  // A real send (armed one-shot SSE + seeded free model) populates the
+  // current chat; the Chats-group button then downloads it as slug.md.
+  getEl("#input").value = "Export me";
+  armSse("ok");
+  getEl("#composer").fire("submit", { preventDefault() {} });
+  const done = await waitFor(() => {
+    try { return JSON.parse(store["fc-chats"] || "[]").some((c) => c.messages.some((m) => m.role === "assistant" && m.content === "ok")); } catch { return false; }
+  });
+  const before = created.length;
+  getEl("#export-md-chat").fire("click");
+  const anchors = anchorsSince(before);
+  const toasts = toastsSince(before);
+  check("single-chat md export: the Chats-group button downloads the current chat as slug.md",
+    done && anchors.length === 1 && anchors[0].download === "export-me.md" && anchors[0].clicks === 1 && anchors[0].href === "blob:mock-freechat",
+    `done=${done} anchors=${anchors.length} name=${anchors[0] && anchors[0].download}`);
+  check("single-chat md export: ok toast confirms",
+    toasts.length === 1 && toasts[0].textContent === "Markdown exported." && toasts[0].className === "toast toast-ok",
+    toasts[0] && toasts[0].textContent);
 }
 
 // ---------- scenario 2: only secret chats saved → nothing to export ----------
