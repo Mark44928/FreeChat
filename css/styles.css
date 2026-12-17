@@ -229,6 +229,71 @@
   --accent: #006a6a; --accent-ink: #ffffff; --accent-tint: #cde8e7; --user-card: #cde8e7;
   --shadow-ring: 0 0 0 1px rgba(25, 28, 28, 0.05), 0 2px 6px -2px rgba(25, 28, 28, 0.1);
 }
+/* Glossy Glass — light frosted panels over a vivid aurora backdrop.
+   Glassmorphism recipe (Exa-verified): translucent tint + blur(20px)
+   saturate(1.6) + a 1px white hairline; the glass rides the existing
+   --glass-* tokens, so sheets and composer frost together. Static
+   gradients only — blur is never animated. Shared fallbacks below go
+   opaque without backdrop-filter or under prefers-reduced-transparency. */
+[data-theme="glossy-glass"] {
+  --paper: #eef2fb; --paper-2: #e4eaf7; --surface: #f7f9fe; --surface-2: #edf1fa;
+  --line: #c7d2e8; --line-strong: #a3b1d2; --ink: #1b2338; --ink-soft: #3e4a68; --muted: #68738f;
+  --accent: #2f5fe0; --accent-ink: #ffffff; --accent-tint: #dbe5ff; --user-card: #e2eaff;
+  --glass-bg: color-mix(in srgb, #ffffff 58%, transparent);
+  --glass-blur: blur(20px) saturate(1.6);
+  --glass-border: color-mix(in srgb, #ffffff 75%, transparent);
+  --shadow-ring: 0 0 0 1px rgba(255,255,255,0.55) inset, 0 8px 28px -10px rgba(35,60,140,0.30);
+}
+[data-theme="glossy-glass"] body {
+  background:
+    radial-gradient(60rem 40rem at 12% -8%, rgba(96,140,255,0.40), transparent 62%),
+    radial-gradient(52rem 36rem at 108% 12%, rgba(255,102,178,0.26), transparent 60%),
+    radial-gradient(56rem 44rem at 48% 118%, rgba(56,214,208,0.24), transparent 60%),
+    var(--paper);
+}
+[data-theme="glossy-glass"] .sidebar {
+  background: color-mix(in srgb, #ffffff 52%, transparent);
+  backdrop-filter: blur(20px) saturate(1.6);
+  -webkit-backdrop-filter: blur(20px) saturate(1.6);
+}
+/* Liquid Glass — Apple's 2025 material language (WWDC25 / HIG, Exa-verified):
+   dark adaptive translucency with cool-white hairlines over a deep navy
+   aurora. Per HIG the glass stays on the floating chrome layer (sidebar,
+   sheets, composer) and never on content; message bubbles stay solid so
+   text contrast never rides the blur. */
+[data-theme="liquid-glass"] {
+  --paper: #0a0f1e; --paper-2: #0e1426; --surface: #151d33; --surface-2: #1b2540;
+  --line: #263252; --line-strong: #35456e; --ink: #e9eefb; --ink-soft: #c3cde6; --muted: #7d8bad;
+  --accent: #4cc2ff; --accent-ink: #06121f; --accent-tint: #12314a; --user-card: #1c2a4a;
+  --glass-bg: color-mix(in srgb, #16203a 58%, transparent);
+  --glass-blur: blur(22px) saturate(1.7);
+  --glass-border: color-mix(in srgb, #9fc2ff 24%, transparent);
+  --shadow-ring: 0 0 0 1px rgba(159,194,255,0.08) inset, 0 10px 34px -12px rgba(0,0,0,0.60);
+}
+[data-theme="liquid-glass"] body {
+  background:
+    radial-gradient(60rem 40rem at 18% -10%, rgba(56,130,246,0.20), transparent 62%),
+    radial-gradient(52rem 36rem at 110% 18%, rgba(139,92,246,0.16), transparent 60%),
+    radial-gradient(56rem 44rem at 50% 120%, rgba(34,211,238,0.10), transparent 60%),
+    var(--paper);
+}
+[data-theme="liquid-glass"] .sidebar {
+  background: color-mix(in srgb, #131c33 55%, transparent);
+  backdrop-filter: blur(22px) saturate(1.7);
+  -webkit-backdrop-filter: blur(22px) saturate(1.7);
+}
+/* Shared glass fallbacks: no backdrop-filter support, or the OS asks to
+   reduce transparency (Chromium honors prefers-reduced-transparency) →
+   solid panels, no blur. The hairline border stays as the only visible
+   edge in forced-colors mode. */
+@media (prefers-reduced-transparency: reduce) {
+  [data-theme="glossy-glass"], [data-theme="liquid-glass"] { --glass-bg: var(--surface); --glass-blur: none; }
+  [data-theme="glossy-glass"] .sidebar, [data-theme="liquid-glass"] .sidebar { background: var(--paper-2); backdrop-filter: none; -webkit-backdrop-filter: none; }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  [data-theme="glossy-glass"], [data-theme="liquid-glass"] { --glass-bg: var(--surface); --glass-blur: none; }
+  [data-theme="glossy-glass"] .sidebar, [data-theme="liquid-glass"] .sidebar { background: var(--paper-2); backdrop-filter: none; -webkit-backdrop-filter: none; }
+}
 
 /* Font styles (orthogonal to theme): retarget the three font tokens */
 [data-font="typewriter"] {

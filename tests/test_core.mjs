@@ -170,7 +170,7 @@ const themeIdList = (appSrc.match(/const THEMES = \[([^\]]+)\]/) || [, ""])[1]
 check("THEMES registry has no duplicate ids", new Set(themeIdList).size === themeIdList.length);
 check("picker option count matches THEMES length", selectThemes.size === appThemes.size && selectThemes.size === themeIdList.length, `${selectThemes.size} vs ${appThemes.size} vs ${themeIdList.length}`);
 const cssSrcForThemes = readFileSync(join(ROOT, "css/styles.css"), "utf8");
-for (const t of ["material", "material-you"]) {
+for (const t of ["material", "material-you", "glossy-glass", "liquid-glass"]) {
   check(`theme "${t}" registered exactly once in THEMES + picker + CSS`,
     themeIdList.filter((x) => x === t).length === 1
     && (themeSelectBlock.match(new RegExp(`<option value="${t}">`, "g")) || []).length === 1

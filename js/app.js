@@ -2580,6 +2580,7 @@ const THEMES = [
   "catppuccin-mocha", "catppuccin-latte", "rose-pine", "rose-pine-dawn",
   "tokyo-night", "ayu-dark", "ayu-light", "night-owl", "palenight", "one-dark", "oled",
   "old-computer", "flat", "flat-dark", "material", "material-you",
+  "glossy-glass", "liquid-glass",
 ];
 export function applyTheme(t) {
   document.documentElement.setAttribute("data-theme", t);
