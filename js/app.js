@@ -2836,6 +2836,8 @@ let customFontLink = null; // managed <link> for the active family
 let fontCatalog = null; // session cache of normalized google-font rows
 let fontCatalogLoading = null; // in-flight fetch dedupe
 let fontSearchTimer = 0;
+let fontBrowseCat = ""; // active category chip ("" = all families)
+let fontShown = FONT_RESULT_CAP; // rows paged in; Load more grows it, open/search/category reset it
 // Per-row previews: result rows render their family name in that family via
 // a --row-font custom property; the face itself loads lazily (one lean css2
 // <link> per family, only when the row scrolls into view) so a 200-row render
@@ -3060,7 +3062,7 @@ function renderSavedFontList() {
   list.innerHTML = state.savedFonts
     .map((f) => `<div class="custom-theme-row">
       <span class="ct-name">${escapeHtml(f.name)}</span>
-      <span class="cf-family">${escapeHtml(f.family)}</span>
+      ${f.name === f.family ? "" : `<span class="cf-family">${escapeHtml(f.family)}</span>`}
       <button class="mini is-danger" data-cf-del="${escapeAttr(f.id)}" aria-label="Delete saved font ${escapeAttr(f.name)}">Delete</button>
     </div>`)
     .join("");
@@ -3097,37 +3099,42 @@ function syncSavedFontPicker() {
     .join("");
   if (prev && state.savedFonts.some((f) => `saved:${f.id}` === prev)) sel.value = prev;
 }
-export function saveCurrentFont() {
-  if (!customFont) {
-    toast("Pick a custom font first — open Browse Google Fonts", "error", 4200);
+export function toggleSavedFont(family) {
+  const fam = sanitizeFontName(family, 80);
+  if (!fam) return null;
+  if (state.savedFonts.some((f) => f.family === fam)) {
+    // Heart off: the family leaves the library — matching is by FAMILY, so
+    // legacy duplicate entries for it go together.
+    state.savedFonts = state.savedFonts.filter((f) => f.family !== fam);
+    saveSavedFonts();
+    renderSavedFontList();
+    syncSavedFontPicker();
+    syncFontPickerSelection();
+    refreshFontResultsIfOpen();
+    toast(`Removed "${fam}" from saved fonts.`, "info", 2600);
     return null;
   }
   if (state.savedFonts.length >= CUSTOM_FONT_CAP) {
     toast(`Custom fonts are capped at ${CUSTOM_FONT_CAP} — delete one first.`, "error", 4200);
     return null;
   }
-  const nameEl = $("#cf-name");
-  const cleanName = sanitizeSavedFontName(nameEl ? nameEl.value : "");
-  if (!cleanName) {
-    toast("Give the font a name first.", "error", 3000);
-    return null;
-  }
+  // The heart saves without applying: the spec comes from the catalog row's
+  // real weights (the same spec the row's Apply would use); the family is the name.
+  const catRow = (fontCatalog || []).find((r) => r.family === fam);
   const taken = new Set(state.savedFonts.map((f) => f.id));
-  // Duplicate families and duplicate names are allowed (ids stay unique);
-  // the entry captures the ACTIVE font exactly as fc-custom-font holds it.
   const entry = {
-    id: uniqueSavedFontId(slugifySavedFontName(cleanName), taken),
-    name: cleanName,
-    family: customFont.family,
-    spec: customFont.spec,
+    id: uniqueSavedFontId(slugifySavedFontName(fam), taken),
+    name: sanitizeSavedFontName(fam),
+    family: fam,
+    spec: catRow ? customFontSpecFor(catRow) : "wght@400",
   };
   state.savedFonts.push(entry);
   saveSavedFonts();
-  if (nameEl) nameEl.value = "";
   renderSavedFontList();
   syncSavedFontPicker();
-  syncFontPickerSelection(); // the fresh entry matches the active font
-  toast(`Font "${cleanName}" saved.`, "ok", 2600);
+  syncFontPickerSelection(); // a fresh entry matching the active font owns the picker
+  refreshFontResultsIfOpen(); // the row's heart fills
+  toast(`Font "${entry.name}" saved.`, "ok", 2600);
   return entry;
 }
 export function deleteSavedFont(id) {
@@ -3141,6 +3148,7 @@ export function deleteSavedFont(id) {
   // (fc-custom-font stays), so the picker re-syncs to the next matching
   // entry, to "Custom: <family>", or stays on the builtin pick.
   syncFontPickerSelection();
+  refreshFontResultsIfOpen(); // row hearts reflect the library
   toast(`Font "${removed.name}" deleted.`, "info", 2600);
 }
 function applySavedFont(id) {
@@ -3254,29 +3262,78 @@ function observeFontPreviewRows() {
   fontPreviewObserver = io;
   for (const row of box.querySelectorAll(".font-row")) io.observe(row);
 }
-export function renderFontResults(query) {
+function renderFontCats() {
+  const box = $("#font-cats");
+  if (!box) return;
+  if (!fontCatalog) {
+    box.hidden = true;
+    box.innerHTML = "";
+    return;
+  }
+  // Chips rebuild on every render; keep keyboard focus on the same chip so
+  // filtering never silently drops focus to the top of the page.
+  const focused = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.fontCat : undefined;
+  const counts = new Map();
+  for (const r of fontCatalog) if (r.category) counts.set(r.category, (counts.get(r.category) || 0) + 1);
+  const chip = (cat, label, n) => `<button type="button" class="font-cat${fontBrowseCat === cat ? " is-active" : ""}" data-font-cat="${escapeAttr(cat)}" aria-pressed="${fontBrowseCat === cat}">${escapeHtml(label)} <span class="font-cat-n">${n}</span></button>`;
+  box.innerHTML = chip("", "All", fontCatalog.length)
+    + [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([c, n]) => chip(c, c, n)).join("");
+  box.hidden = false;
+  if (focused !== undefined) {
+    for (const b of box.querySelectorAll(".font-cat")) {
+      if (b.dataset && b.dataset.fontCat === focused) { b.focus?.(); break; }
+    }
+  }
+}
+export function chooseFontCategory(cat) {
+  fontBrowseCat = typeof cat === "string" ? cat : "";
+  fontShown = FONT_RESULT_CAP;
+  renderFontResults($("#font-search") ? $("#font-search").value : "");
+}
+export function loadMoreFontRows() {
+  const prev = fontShown;
+  fontShown += FONT_RESULT_CAP;
+  renderFontResults($("#font-search") ? $("#font-search").value : "", prev);
+}
+export function renderFontResults(query, appendFrom = -1) {
   const box = $("#font-results");
   const status = $("#font-browser-status");
+  const more = $("#font-more");
   if (!box || !fontCatalog) return; // the loading/error states own the panel meanwhile
   const q = String(query || "").trim().toLowerCase();
-  const matches = q ? fontCatalog.filter((r) => r.family.toLowerCase().includes(q)) : fontCatalog;
-  const shown = matches.slice(0, FONT_RESULT_CAP);
+  const pool = fontBrowseCat ? fontCatalog.filter((r) => r.category === fontBrowseCat) : fontCatalog;
+  const matches = q ? pool.filter((r) => r.family.toLowerCase().includes(q)) : pool;
+  const shown = matches.slice(0, fontShown);
   const active = customFont ? customFont.family : "";
-  // --row-font on the row: the name span reads it, so each family name
-  // renders in its own family (display=swap fallback until the lazy preview
-  // <link> lands). Entities keep the hostile-catalog contract: quotes and
-  // markup can never break the style attribute or the CSS string.
-  box.innerHTML = shown
-    .map((r) => `<button type="button" class="font-row${r.family === active ? " is-active" : ""}" data-font-family="${escapeAttr(r.family)}" style="--row-font:&quot;${escapeAttr(r.family)}&quot;, sans-serif">
-      <span class="f-name">${escapeHtml(r.family)}</span>
+  // --row-font on the card: name + sample read it, so both render in the
+  // family's own face (display=swap fallback until the lazy preview <link>
+  // lands). Entities keep the hostile-catalog contract: quotes and markup
+  // can never break the style attribute or the CSS string. The heart follows
+  // the Google Fonts/Adobe convention: one tap saves, no naming ceremony.
+  const faved = new Set(state.savedFonts.map((f) => f.family));
+  const rowHtml = (r) => {
+    const isFav = faved.has(r.family);
+    return `<div class="font-row${r.family === active ? " is-active" : ""}" data-font-family="${escapeAttr(r.family)}" style="--row-font:&quot;${escapeAttr(r.family)}&quot;, sans-serif">
+      <button type="button" class="f-main"><span class="f-name">${escapeHtml(r.family)}</span><span class="f-sample">${FONT_PREVIEW_TEXT}</span></button>
       ${r.category ? `<span class="f-cat">${escapeHtml(r.category)}</span>` : ""}
-    </button>`)
-    .join("");
+      <button type="button" class="f-fav${isFav ? " is-faved" : ""}" data-fav="${escapeAttr(r.family)}" aria-pressed="${isFav}" aria-label="${isFav ? "Remove" : "Save"} ${escapeAttr(r.family)}">${isFav ? "♥" : "♡"}</button>
+    </div>`;
+  };
+  // Load-more APPENDS: rebuilding would reset the results list's scroll to the top.
+  if (appendFrom >= 0) box.insertAdjacentHTML("beforeend", shown.slice(appendFrom).map(rowHtml).join(""));
+  else box.innerHTML = shown.map(rowHtml).join("");
   observeFontPreviewRows();
+  renderFontCats();
+  if (more) {
+    const left = matches.length - shown.length;
+    more.hidden = left <= 0;
+    more.textContent = `Load more (${left})`;
+  }
   if (!status) return;
   if (!matches.length) status.textContent = "No families match — try another search.";
-  else if (matches.length > shown.length) status.textContent = `Showing ${shown.length} of ${matches.length} families — refine your search.`;
+  else if (matches.length > shown.length) status.textContent = `Showing ${shown.length} of ${matches.length} families — refine your search or Load more.`;
   else if (q) status.textContent = `${matches.length} ${matches.length === 1 ? "family" : "families"} match.`;
+  else if (fontBrowseCat) status.textContent = `${matches.length} ${matches.length === 1 ? "family" : "families"} in ${fontBrowseCat}.`;
   else status.textContent = `${fontCatalog.length} Google Fonts families — search to filter.`;
 }
 function updateFontBrowserCustomUI() {
@@ -3310,6 +3367,7 @@ export function openFontBrowser() {
   const panel = $("#font-browser");
   if (!panel) return;
   panel.hidden = false;
+  fontShown = FONT_RESULT_CAP; // a fresh open always starts at page one
   updateFontBrowserCustomUI();
   renderFontPreview(customFont ? customFont.family : "");
   const search = $("#font-search");
@@ -3722,18 +3780,30 @@ function wire() {
   $("#font-browser-close")?.addEventListener("click", closeFontBrowser);
   $("#font-retry")?.addEventListener("click", refreshFontCatalog);
   $("#font-custom-clear")?.addEventListener("click", clearCustomFont);
-  $("#cf-save")?.addEventListener("click", saveCurrentFont);
   $("#font-search")?.addEventListener("input", (e) => {
     const v = e.target.value;
     clearTimeout(fontSearchTimer);
-    fontSearchTimer = setTimeout(() => renderFontResults(v), 180);
+    fontSearchTimer = setTimeout(() => {
+      fontShown = FONT_RESULT_CAP; // a new query starts at page one
+      renderFontResults(v);
+    }, 180);
   });
   $("#font-results")?.addEventListener("click", (e) => {
+    const fav = e.target && e.target.closest ? e.target.closest("[data-fav]") : null;
+    if (fav && fav.dataset) {
+      toggleSavedFont(fav.dataset.fav);
+      return;
+    }
     const row = e.target && e.target.closest ? e.target.closest("[data-font-family]") : null;
     const family = row && row.dataset ? row.dataset.fontFamily : "";
     const entry = (fontCatalog || []).find((r) => r.family === family);
     if (entry) applyCustomFont(entry.family, customFontSpecFor(entry));
   });
+  $("#font-cats")?.addEventListener("click", (e) => {
+    const b = e.target && e.target.closest ? e.target.closest("[data-font-cat]") : null;
+    if (b && b.dataset) chooseFontCategory(b.dataset.fontCat || "");
+  });
+  $("#font-more")?.addEventListener("click", loadMoreFontRows);
   $("#mascot-toggle")?.addEventListener("change", (e) => applyMascot(e.target.value));
   $("#jump-toggle")?.addEventListener("change", (e) => applyJump(e.target.value));
   $("#think-preview-toggle")?.addEventListener("change", (e) => applyThinkPreview(e.target.value));

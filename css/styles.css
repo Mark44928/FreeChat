@@ -485,7 +485,7 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .key-row { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
 .key-row label { font-size: 13px; color: var(--ink-soft); }
 .key-row input[type="password"] { width: 100%; }
-.key-row input:focus, .settings-body textarea:focus, .set-row select:focus, .custom-theme-editor input:focus, .cf-save-row input:focus, .font-browser input:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 3px var(--accent-tint); }
+.key-row input:focus, .settings-body textarea:focus, .set-row select:focus, .custom-theme-editor input:focus, .font-browser input:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 3px var(--accent-tint); }
 .settings-foot { padding-top: 2px; }
 /* PWA install: row/strip stay hidden until beforeinstallprompt (Chromium)
    or the iOS manual path qualifies; the strip is a dashed card, not a nag. */
@@ -506,9 +506,13 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .ct-color input[type="color"] { inline-size: 44px; block-size: 30px; flex: 0 0 auto; padding: 2px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--paper); cursor: pointer; }
 /* Sticky: Save/Cancel must stay reachable when the 13-swatch grid overflows a small screen. */
 .custom-theme-editor .set-actions { position: sticky; bottom: 0; background: var(--surface); }
-/* Custom fonts (settings): the save row mirrors the theme editor's name
-   field; the saved list reuses .custom-theme-list/.custom-theme-row. */
-.cf-save-row input[type="text"] { flex: 1; min-width: 0; width: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; color: var(--ink); font-size: 16px; }
+/* Custom fonts (settings): result rows are cards — name + sample in the
+   family's own face with a heart to save (Google Fonts / Adobe convention:
+   one tap, no naming); the saved list reuses .custom-theme-list/.custom-theme-row. */
+.f-main { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; background: none; border: none; padding: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.f-main .f-sample { font-family: var(--row-font, inherit); font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.f-fav { flex: 0 0 auto; background: none; border: none; padding: 4px 6px; font-size: 17px; line-height: 1; color: var(--muted); cursor: pointer; }
+.f-fav:hover, .f-fav.is-faved { color: var(--accent); }
 .custom-theme-row .cf-family { flex: 1; min-width: 0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
 /* Google Fonts browser (settings): inline expandable catalog panel under the
    font-style picker — same card pattern as the custom-theme editor. */
@@ -517,7 +521,7 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .font-browser-bar { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .font-browser-bar .set-hint { margin: 0; }
 .font-results { display: flex; flex-direction: column; gap: 6px; max-height: 264px; overflow-y: auto; }
-.font-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; width: 100%; text-align: left; border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; background: var(--paper); color: var(--ink); font-size: 13.5px; cursor: pointer; }
+.font-row { display: flex; align-items: center; gap: 10px; width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; background: var(--paper); color: var(--ink); font-size: 13.5px; }
 .font-row:hover { border-color: var(--accent); }
 .font-row:active { transform: scale(0.99); }
 .font-row.is-active { border-color: var(--accent); background: var(--accent-tint); }
@@ -525,6 +529,14 @@ button, input, textarea, select { font: inherit; color: inherit; }
    the row by the browser; the face itself lazy-loads with the row). */
 .font-row .f-name { overflow-wrap: anywhere; font-family: var(--row-font, inherit); }
 .font-row .f-cat { color: var(--muted); font-size: 11.5px; white-space: nowrap; }
+/* Category chips + Load more: chips filter the catalog before paging; the
+   button pages FONT_RESULT_CAP more rows at a time (append keeps scroll). */
+.font-cats { display: flex; flex-wrap: wrap; gap: 6px; }
+.font-cat { border: 1px solid var(--line); background: var(--paper); color: var(--muted); border-radius: 999px; padding: 4px 11px; font-size: 12px; cursor: pointer; }
+.font-cat:hover { border-color: var(--accent); }
+.font-cat.is-active { border-color: var(--accent); background: var(--accent-tint); color: var(--ink); }
+.font-cat .font-cat-n { opacity: 0.75; font-size: 11px; }
+.font-more { align-self: center; }
 .font-preview { margin: 0; padding: 10px 12px; border: 1px dashed var(--line-strong); border-radius: 8px; color: var(--ink); font-size: 17px; line-height: 1.5; overflow-wrap: anywhere; }
 .label-mono {
   font-family: var(--font-mono); font-size: 10px; text-transform: uppercase;

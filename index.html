@@ -189,8 +189,12 @@
             <span class="set-hint" id="font-browser-status">Loading the Google Fonts catalog…</span>
             <button class="mini" id="font-retry" hidden>Retry</button>
           </div>
+          <div class="font-cats" id="font-cats" role="group" aria-label="Filter by category" hidden></div>
           <div class="font-results" id="font-results" aria-label="Google Fonts results"></div>
+          <button type="button" class="mini font-more" id="font-more" hidden>Load more</button>
           <p class="font-preview" id="font-preview" hidden></p>
+          <p class="set-hint">Saved fonts (up to 20, on-device only, never in chat exports) — tap the ♡ on any family card to save it, ♥ to remove. Saved fonts also appear in the Font style picker.</p>
+          <div class="custom-theme-list" id="custom-font-list"></div>
           <div class="set-actions">
             <button class="mini" id="font-custom-clear" hidden>Clear custom font</button>
             <button class="mini" id="font-browser-close">Close</button>
@@ -217,15 +221,6 @@
             <button class="mini" id="ct-cancel">Cancel</button>
           </div>
         </div>
-      </section>
-      <section class="set-group" aria-labelledby="set-custom-fonts">
-        <h2 id="set-custom-fonts">Custom fonts <small>on-device</small></h2>
-        <p class="set-hint">Save the font you picked in Browse Google Fonts under a name, then switch between presets from Font style. Up to 20. They live only in this browser and are never part of chat exports.</p>
-        <label class="set-row cf-save-row"><span>Name</span><input type="text" id="cf-name" maxlength="40" placeholder="e.g. Desk serif"></label>
-        <div class="set-actions">
-          <button class="btn-import" id="cf-save">Save current font</button>
-        </div>
-        <div class="custom-theme-list" id="custom-font-list"></div>
       </section>
       <section class="set-group" aria-labelledby="set-instructions">
         <h2 id="set-instructions">Custom instructions</h2>

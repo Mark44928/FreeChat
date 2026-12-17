@@ -54,6 +54,8 @@ const mkEl = (tag) => ({
     }
     return [];
   },
+  // No HTML parser: Load-more paging appends via string concat (beforeend).
+  insertAdjacentHTML(pos, html) { if (String(pos) === "beforeend") this.innerHTML += String(html); },
   focus(){}, closest: () => null,
   click(){ this.clicks = (this.clicks || 0) + 1; },
   innerHTML: "", textContent: "", hidden: false, value: "", checked: false, disabled: false,
@@ -346,7 +348,10 @@ check("row names render in their own family via the --row-font token",
 check("per-row previews lazy-load under a concurrency cap with a lean wght@400 spec",
   appSrc.includes("FONT_PREVIEW_CONCURRENCY = 4") && appSrc.includes('customFontHref(family, "wght@400")') && appSrc.includes("new IntersectionObserver"));
 check("picker + panel ids exist in the HTML shell",
-  ["font-browse", "font-browser", "font-search", "font-browser-status", "font-retry", "font-results", "font-preview", "font-custom-clear", "font-browser-close"].every((id) => html.includes(`id="${id}"`)));
+  ["font-browse", "font-browser", "font-search", "font-browser-status", "font-retry", "font-cats", "font-results", "font-more", "font-preview", "font-custom-clear", "font-browser-close"].every((id) => html.includes(`id="${id}"`)));
+check("browse + save are merged into one panel (heart-save rows, saved list inside #font-browser, no naming bar, no separate section)",
+  !html.includes("set-custom-fonts") && !html.includes('id="cf-name"') && !html.includes('id="cf-save"') && !html.includes('id="cf-target"')
+  && html.indexOf('id="custom-font-list"') > html.indexOf('id="font-browser"') && html.indexOf('id="custom-font-list"') < html.indexOf('id="font-browser-close"'));
 check("the browser affordance is labeled and obvious", html.includes("Browse Google Fonts…"));
 check("font browser styles exist in the stylesheet", cssSrc.includes(".font-browser") && cssSrc.includes(".font-row") && cssSrc.includes(".font-preview"));
 const swVer = Number((swSrc.match(/freechat-v(\d+)/) || [, "0"])[1]);
@@ -422,69 +427,60 @@ check("the preview style attribute escapes hostile catalog names",
   rowHtml().includes('--row-font:&quot;Bad Name &lt;b&gt;x&lt;/b&gt;&quot;') && !rowHtml().includes("<b>"),
   rowHtml().slice(0, 200));
 
-// ---------- scenario J: saved-font library — the save flow ----------
+// ---------- scenario J: saved-font library — heart-save flow ----------
 reset();
+fetchImpl = okFixtureFetch();
 const modJ = await import(new URL("js/app.js?sfJ=1", root).href);
 await new Promise((r) => setTimeout(r, 50));
+await modJ.loadFontCatalog();
 check("J/fresh: the saved-font list shows the empty-state hint",
   getEl("#custom-font-list").innerHTML.includes("No custom fonts yet."));
-let beforeJ = created.length;
-check("J/save without an active custom font is refused with the browse hint (no silent no-op)",
-  modJ.saveCurrentFont() === null && !store["fc-custom-fonts"]
-  && textsSince(beforeJ).some((e) => /Pick a custom font first — open Browse Google Fonts/.test(e.textContent)),
-  textsSince(beforeJ).map((e) => e.textContent).join("|"));
-modJ.applyCustomFont("Lora", "wght@400;500");
-getEl("#cf-name").value = "  Desk   serif  ";
-const jEntry = modJ.saveCurrentFont();
-check("J/save captures the ACTIVE font under a sanitized name",
-  !!jEntry && jEntry.id === "desk-serif" && jEntry.name === "Desk serif"
-  && jEntry.family === "Lora" && jEntry.spec === "wght@400;500", JSON.stringify(jEntry));
-check("J/save persists to fc-custom-fonts",
-  JSON.parse(store["fc-custom-fonts"] || "[]").some((f) => f.id === "desk-serif" && f.family === "Lora" && f.spec === "wght@400;500"));
-check("J/list row shows name + family + delete affordance",
-  getEl("#custom-font-list").innerHTML.includes("Desk serif")
-  && getEl("#custom-font-list").innerHTML.includes("Lora")
-  && getEl("#custom-font-list").innerHTML.includes('data-cf-del="desk-serif"'));
-check("J/picker optgroup lists the entry and selects it (active matches saved)",
-  getEl("#fontstyle-custom-group").innerHTML.includes('value="saved:desk-serif"')
-  && getEl("#fontstyle").value === "saved:desk-serif",
-  `${getEl("#fontstyle-custom-group").innerHTML} / ${getEl("#fontstyle").value}`);
-check("J/name input clears after a successful save", getEl("#cf-name").value === "");
-getEl("#cf-name").value = "Desk serif";
-const jDup = modJ.saveCurrentFont();
-check("J/duplicate names are allowed — ids stay unique (-2 suffix)",
-  !!jDup && jDup.id === "desk-serif-2" && jDup.name === "Desk serif", JSON.stringify(jDup && jDup.id));
-getEl("#cf-name").value = "Reading face";
-const jSameFam = modJ.saveCurrentFont();
-check("J/duplicate families under different names are allowed",
-  !!jSameFam && jSameFam.id === "reading-face" && jSameFam.family === "Lora");
-beforeJ = created.length;
-check("J/empty name refused with the give-a-name hint",
-  modJ.saveCurrentFont() === null && textsSince(beforeJ).some((e) => /Give the font a name first/.test(e.textContent)));
-getEl("#cf-name").value = "x".repeat(60);
-const jLong = modJ.saveCurrentFont();
-check("J/names cap at 40 chars (slugs at 32)",
-  !!jLong && jLong.name.length === 40 && jLong.id.length <= 32, `${jLong && jLong.name.length}/${jLong && jLong.id.length}`);
-modJ.clearCustomFont();
-beforeJ = created.length;
-check("J/after clearing the custom font, saving is refused again (library untouched)",
-  modJ.saveCurrentFont() === null && textsSince(beforeJ).some((e) => /Pick a custom font first/.test(e.textContent))
-  && JSON.parse(store["fc-custom-fonts"]).length === 4);
+const jEntry = modJ.toggleSavedFont("Font 007");
+check("J/heart: saving names the entry after the family with the catalog spec",
+  !!jEntry && jEntry.id === "font-007" && jEntry.name === "Font 007" && jEntry.family === "Font 007"
+  && jEntry.spec === "wght@400;500;600", JSON.stringify(jEntry));
+check("J/heart: persists to fc-custom-fonts + the list row shows it with Delete",
+  JSON.parse(store["fc-custom-fonts"] || "[]").some((f) => f.id === "font-007" && f.family === "Font 007")
+  && getEl("#custom-font-list").innerHTML.includes("Font 007")
+  && getEl("#custom-font-list").innerHTML.includes('data-cf-del="font-007"'),
+  getEl("#custom-font-list").innerHTML.slice(0, 160));
+getEl("#font-search").value = "Font 007";
+modJ.renderFontResults("Font 007");
+check("J/heart: the row's heart is filled and the picker optgroup lists the entry",
+  rowHtml().includes('class="f-fav is-faved" data-fav="Font 007" aria-pressed="true"')
+  && getEl("#fontstyle-custom-group").innerHTML.includes('value="saved:font-007"'),
+  rowHtml().slice(0, 200));
+const jOff = modJ.toggleSavedFont("Font 007");
+check("J/heart: toggling a saved family removes it (no duplicates, heart empties)",
+  jOff === null && modJ.loadSavedFonts().length === 0
+  && rowHtml().includes('class="f-fav" data-fav="Font 007" aria-pressed="false"')
+  && getEl("#custom-font-list").innerHTML.includes("No custom fonts yet."),
+  String(jOff));
+modJ.toggleSavedFont("Font 008");
+modJ.toggleSavedFont("Font 009");
+modJ.toggleSavedFont("A B");
+const jSlug = modJ.toggleSavedFont("A-B");
+check("J/heart: slug collisions still get unique ids",
+  !!jSlug && jSlug.id === "a-b-2" && modJ.loadSavedFonts().length === 4, JSON.stringify(jSlug && jSlug.id));
+modJ.applyCustomFont("Lora", "wght@400");
+modJ.toggleSavedFont("Font 010");
+check("J/heart: saving never changes the ACTIVE font (apply stays a separate tap)",
+  JSON.parse(store["fc-custom-font"]).family === "Lora" && modJ.loadSavedFonts().length === 5,
+  String(store["fc-custom-font"]));
 
 // ---------- scenario K: cap + hostile-storage degradation ----------
 reset();
+fetchImpl = okFixtureFetch();
 const modK = await import(new URL("js/app.js?sfK=1", root).href);
 await new Promise((r) => setTimeout(r, 50));
-modK.applyCustomFont("Roboto", "wght@400");
+await modK.loadFontCatalog();
 for (let i = 0; i < 20; i++) {
-  getEl("#cf-name").value = `Face ${i}`;
-  if (!modK.saveCurrentFont()) break;
+  if (!modK.toggleSavedFont(`Font ${String(i).padStart(3, "0")}`)) break;
 }
 check("K/cap fills to 20", modK.loadSavedFonts().length === 20 && JSON.parse(store["fc-custom-fonts"]).length === 20);
 let beforeK = created.length;
-getEl("#cf-name").value = "One too many";
 check("K/21st saved font refused with an honest toast",
-  modK.saveCurrentFont() === null && textsSince(beforeK).some((e) => /capped at 20/.test(e.textContent)),
+  modK.toggleSavedFont("Font 020") === null && textsSince(beforeK).some((e) => /capped at 20/.test(e.textContent)),
   textsSince(beforeK).map((e) => e.textContent).join("|"));
 check("K/refused save leaves storage untouched", JSON.parse(store["fc-custom-fonts"]).length === 20);
 const hostileK = [
@@ -711,9 +707,8 @@ check("N/boot: the saved custom font is selected in the picker at boot",
   fontSelN.value === "saved:alpha", fontSelN.value);
 // The discriminating checks: with a saved entry selected, rebuilding the
 // optgroup must not move the picker. Pre-fix these read "default".
-getEl("#cf-name").value = "Gamma";
-modN.saveCurrentFont();
-check("N/active-saved + save: the rebuild keeps the selected entry (no snap to first option)",
+modN.toggleSavedFont("Gamma");
+check("N/active-saved + heart-save: the rebuild keeps the selected entry (no snap to first option)",
   fontSelN.value === "saved:alpha", fontSelN.value);
 fontSelN.value = "saved:beta";
 fontSelN.fire("change", { target: fontSelN });
@@ -740,20 +735,135 @@ check("N/builtin + delete-last: group removed, builtin selection untouched (no o
 // Re-creation path: the group was removed; a fresh save re-inserts it AHEAD
 // of the runtime "__custom__" option (tree-order contract).
 modN.applyCustomFont("Lora", "wght@400");
-getEl("#cf-name").value = "Alpha again";
-const reN = modN.saveCurrentFont();
+const reN = modN.toggleSavedFont("Lora");
 const groupIdxN = fontSelN.children.findIndex((n) => n.tag === "optgroup");
 const customIdxN = fontSelN.children.findIndex((n) => n.value === "__custom__");
 check("N/re-create: the fresh group lands after builtins and before __custom__",
-  !!reN && reN.id === "alpha-again" && groupIdxN >= 0 && customIdxN > groupIdxN,
+  !!reN && reN.id === "lora" && groupIdxN >= 0 && customIdxN > groupIdxN,
   `group=${groupIdxN} custom=${customIdxN}`);
 check("N/re-create: the group is labeled + lists the entry, picker selects it",
   fontSelN.children[groupIdxN]?.label === "Custom fonts"
-  && fontSelN.children[groupIdxN]?.innerHTML.includes('value="saved:alpha-again"')
-  && fontSelN.value === "saved:alpha-again",
+  && fontSelN.children[groupIdxN]?.innerHTML.includes('value="saved:lora"')
+  && fontSelN.value === "saved:lora",
   `label=${fontSelN.children[groupIdxN]?.label} picker=${fontSelN.value}`);
 docN.querySelector = realQueryN;
 docN.createElement = realCreateN;
+
+// ---------- scenario P: catalog browsing — category chips + Load more ----------
+reset();
+fetchImpl = okFixtureFetch();
+const modP = await import(new URL("js/app.js?cfP=1", root).href);
+await new Promise((r) => setTimeout(r, 50));
+await modP.loadFontCatalog();
+modP.renderFontResults("");
+const catsP = getEl("#font-cats");
+check("P/chips: chips render from the loaded catalog — All first, honest counts, most-first order",
+  catsP.hidden === false
+  && catsP.innerHTML.startsWith('<button type="button" class="font-cat is-active" data-font-cat="" aria-pressed="true">All <span class="font-cat-n">254</span></button>')
+  && catsP.innerHTML.includes('data-font-cat="sans-serif"')
+  && /sans-serif <span class="font-cat-n">250<\/span>/.test(catsP.innerHTML)
+  && /display <span class="font-cat-n">2<\/span>/.test(catsP.innerHTML)
+  && /serif <span class="font-cat-n">2<\/span>/.test(catsP.innerHTML)
+  && catsP.innerHTML.indexOf("sans-serif") < catsP.innerHTML.indexOf("display")
+  && catsP.innerHTML.indexOf("display") < catsP.innerHTML.indexOf('data-font-cat="serif"'),
+  catsP.innerHTML.slice(0, 240));
+modP.chooseFontCategory("display");
+check("P/chips: picking a category filters rows, moves the active chip, hides Load more",
+  rowCount(rowHtml()) === 2
+  && catsP.innerHTML.includes('class="font-cat is-active" data-font-cat="display"')
+  && getEl("#font-browser-status").textContent === "2 families in display."
+  && getEl("#font-more").hidden === true,
+  `${rowCount(rowHtml())} rows / ${getEl("#font-browser-status").textContent}`);
+modP.chooseFontCategory("");
+const firstRowP = rowHtml().slice(0, 120);
+check("P/load-more: All pages 200 at a time with an honest remaining count",
+  rowCount(rowHtml()) === 200
+  && getEl("#font-more").hidden === false && getEl("#font-more").textContent === "Load more (54)"
+  && /Showing 200 of 254 families/.test(getEl("#font-browser-status").textContent),
+  `${rowCount(rowHtml())} / ${getEl("#font-more").textContent}`);
+modP.loadMoreFontRows();
+check("P/load-more: appends the rest — earlier rows survive, button retires",
+  rowCount(rowHtml()) === 254 && rowHtml().startsWith(firstRowP) && getEl("#font-more").hidden === true,
+  `${rowCount(rowHtml())} rows`);
+modP.renderFontResults("font 24");
+check("P/reset: a fresh search restarts paging from page one",
+  rowCount(rowHtml()) === 10 && getEl("#font-more").hidden === true, String(rowCount(rowHtml())));
+modP.chooseFontCategory("serif");
+check("P/reset: switching categories restarts paging too",
+  rowCount(rowHtml()) === 2 && getEl("#font-more").hidden === true, String(rowCount(rowHtml())));
+
+// ---------- scenario P2: hostile category strings stay escaped in chips ----------
+reset();
+const HOSTILE_CAT_FIXTURE = [
+  { id: "a", family: "Alpha One", category: '<img src=x onerror="pwn()">', weights: [400], type: "google" },
+  { id: "b", family: "Beta Two", category: 'serif"x', weights: [400], type: "google" },
+];
+fetchImpl = async () => ({ ok: true, status: 200, headers: { get: () => "application/json" }, json: async () => HOSTILE_CAT_FIXTURE, text: async () => "" });
+const modP2 = await import(new URL("js/app.js?cfP2=1", root).href);
+await new Promise((r) => setTimeout(r, 50));
+await modP2.loadFontCatalog();
+modP2.renderFontResults("");
+const catsP2 = getEl("#font-cats").innerHTML;
+check("P2/chips: hostile categories are entity-escaped into label + attribute, never raw markup",
+  !catsP2.includes("<img") && catsP2.includes("&lt;img")
+  && !catsP2.includes('serif"x') && catsP2.includes('serif&quot;x'),
+  catsP2.slice(0, 260));
+modP2.chooseFontCategory('serif"x');
+check("P2/chips: filtering by a hostile category still matches exactly",
+  rowCount(rowHtml()) === 1 && rowHtml().includes("Beta Two"), String(rowCount(rowHtml())));
+
+// ---------- scenario Q: heart-save rows (Google Fonts / Adobe convention) ----------
+reset();
+fetchImpl = okFixtureFetch();
+const modQ = await import(new URL("js/app.js?cfQ=1", root).href);
+await new Promise((r) => setTimeout(r, 50));
+await modQ.loadFontCatalog();
+getEl("#font-search").value = "Font 007";
+modQ.renderFontResults("Font 007");
+check("Q/heart: rows carry an unfilled heart with an honest accessible name",
+  rowHtml().includes('class="f-fav" data-fav="Font 007" aria-pressed="false" aria-label="Save Font 007">♡</button>')
+  && !rowHtml().includes("is-faved"),
+  rowHtml().slice(0, 240));
+check("Q/heart: every card shows a sample line in the family's own face",
+  rowHtml().includes('<span class="f-sample">The quick brown fox') && rowHtml().includes('--row-font:&quot;Font 007&quot;'),
+  rowHtml().slice(0, 240));
+modQ.toggleSavedFont("Font 007");
+check("Q/heart: saving fills the heart on the row (filter + paging preserved)",
+  rowHtml().includes('class="f-fav is-faved" data-fav="Font 007" aria-pressed="true"')
+  && rowHtml().includes("♥</button>") && rowCount(rowHtml()) === 1,
+  rowHtml().slice(0, 240));
+modQ.toggleSavedFont("Font 007");
+check("Q/heart: unsaving empties it again",
+  rowHtml().includes('class="f-fav" data-fav="Font 007" aria-pressed="false"') && !rowHtml().includes("♥"),
+  rowHtml().slice(0, 240));
+
+// ---------- scenario Q2: hearts survive a reload ----------
+reset({ "fc-custom-fonts": JSON.stringify([{ id: "font-007", name: "Font 007", family: "Font 007", spec: "wght@400;500;600" }]) });
+fetchImpl = okFixtureFetch();
+const modQ2 = await import(new URL("js/app.js?cfQ2=1", root).href);
+await new Promise((r) => setTimeout(r, 50));
+await modQ2.loadFontCatalog();
+getEl("#font-search").value = "Font 007";
+modQ2.renderFontResults("Font 007");
+check("Q2/heart: a boot-restored library fills the matching row's heart",
+  rowHtml().includes('class="f-fav is-faved" data-fav="Font 007" aria-pressed="true"')
+  && getEl("#custom-font-list").innerHTML.includes("Font 007"),
+  rowHtml().slice(0, 200));
+
+// ---------- scenario Q3: heart-save is apply-independent and escape-safe ----------
+reset();
+fetchImpl = okFixtureFetch();
+const modQ3 = await import(new URL("js/app.js?cfQ3=1", root).href);
+await new Promise((r) => setTimeout(r, 50));
+await modQ3.loadFontCatalog();
+modQ3.applyCustomFont("Lora", "wght@400");
+const q3 = modQ3.toggleSavedFont('Bad "Name <b>x</b>');
+check("Q3/heart: a hostile catalog family saves sanitized + escaped, never active",
+  !!q3 && q3.family === "Bad Name <b>x</b>" && q3.name === "Bad Name <b>x</b>"
+  && JSON.parse(store["fc-custom-font"]).family === "Lora"
+  && getEl("#custom-font-list").innerHTML.includes("Bad Name &lt;b&gt;x&lt;/b&gt;")
+  && !getEl("#custom-font-list").innerHTML.includes("<b>"),
+  JSON.stringify(q3));
 
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);
