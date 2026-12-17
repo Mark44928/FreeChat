@@ -442,6 +442,8 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .chat-row:hover { background: color-mix(in srgb, var(--surface-2) 82%, transparent); color: var(--ink); }
 .chat-row.active { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-ring); border: 1px solid var(--line); }
 .c-title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; }
+/* Unsent-composer marker in the chat list (✎ Draft pill — never reorders). */
+.c-draft { flex: 0 0 auto; margin-left: 6px; font-size: 10.5px; color: var(--accent); white-space: nowrap; }
 .btn-settings {
   display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px;
   background: transparent; border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px;

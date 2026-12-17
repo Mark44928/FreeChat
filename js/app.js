@@ -29,6 +29,7 @@ const LS = {
   customFont: "fc-custom-font",
   savedFonts: "fc-custom-fonts",
   installDismissed: "fc-install-dismissed",
+  drafts: "fc-drafts",
 };
 
 // One-time move from the KeylessChat keys so returning users keep chats,
@@ -1570,6 +1571,9 @@ function checkSendReady(files) {
 
 async function send(text, presetFiles) {
   if (state.streaming) return;
+  // The draft owner is captured BEFORE the fork path below can re-point
+  // `current`: sent text always clears the draft of the chat it came from.
+  const draftOwner = current ? current.id : "";
   // Graceful offline: say why nothing happens instead of failing silently
   // (the send button is also disabled while offline, but Enter still submits).
   // Checked before the staging wait so an offline tap fails instantly;
@@ -1642,6 +1646,8 @@ async function send(text, presetFiles) {
   saveChats();
   clearFiles();
   $("#input").value = "";
+  setDraft(draftOwner, ""); // sent → draft gone (mirrors the input, instantly)
+  flushDrafts();
   autoGrow();
 
   const assistant = { role: "assistant", content: "", reasoning: "", reasoningMs: 0, ts: Date.now() };
@@ -1926,6 +1932,94 @@ function deleteMessage(index) {
 }
 
 // ---------- chat list ----------
+// ---------- composer drafts ----------
+// Unsent composer text per chat, Telegram/WhatsApp convention: saved as the
+// user types (memory instantly, localStorage debounced 500 ms, flushed on
+// pagehide/visibilitychange), restored when a chat is opened, cleared on
+// send or when the input empties. Secret chats never touch storage — their
+// drafts live in memory only, exactly like the chats themselves. Malformed
+// blobs read as no drafts; a failed write never interrupts typing.
+let draftMem = {}; // {chatId: text} — every chat, this session
+let draftPersistTimer = 0;
+
+function loadDrafts() {
+  try {
+    const raw = JSON.parse(store.get(LS.drafts) || "{}");
+    const out = {};
+    if (raw && typeof raw === "object") {
+      for (const [k, v] of Object.entries(raw)) {
+        if (typeof v === "string" && v.trim()) out[k] = v;
+      }
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+function persistDrafts() {
+  const out = {};
+  for (const [id, text] of Object.entries(draftMem)) {
+    if (!text || !text.trim()) continue;
+    const c = state.chats.find((x) => x.id === id);
+    if (c && !c.secret) out[id] = text; // secret/unknown chats stay in memory
+  }
+  if (Object.keys(out).length) store.set(LS.drafts, JSON.stringify(out));
+  else store.remove(LS.drafts);
+}
+function scheduleDraftPersist() {
+  clearTimeout(draftPersistTimer);
+  draftPersistTimer = setTimeout(persistDrafts, 500);
+}
+function flushDrafts() {
+  clearTimeout(draftPersistTimer);
+  draftPersistTimer = 0;
+  persistDrafts();
+}
+function getDraft(chatId) {
+  return (chatId && draftMem[chatId]) || "";
+}
+function setDraft(chatId, text) {
+  if (!chatId) return;
+  if (text && text.trim()) draftMem[chatId] = text;
+  else delete draftMem[chatId];
+  paintDraftIndicator(chatId);
+  scheduleDraftPersist();
+}
+function restoreDraft() {
+  const inp = $("#input");
+  if (!inp || !current) return;
+  inp.value = getDraft(current.id);
+  autoGrow();
+}
+function paintDraftIndicator(chatId) {
+  // The pill is decorative: environments without CSS (test stubs) skip it.
+  const row = typeof CSS !== "undefined" && CSS.escape
+    ? document.querySelector(`.chat-row[data-id="${CSS.escape(chatId)}"]`)
+    : null;
+  if (!row || typeof row.querySelector !== "function") return; // secret chats are never listed
+  const has = !!getDraft(chatId);
+  const pill = row.querySelector(".c-draft");
+  if (has && !pill) {
+    const span = document.createElement("span");
+    span.className = "c-draft";
+    span.textContent = "✎ Draft";
+    row.appendChild(span);
+  } else if (!has && pill && typeof pill.remove === "function") {
+    pill.remove();
+  }
+}
+export function switchToChat(id) {
+  const c = state.chats.find((x) => x.id === id);
+  if (!c) return;
+  state.activeId = id;
+  if (!c.secret) localStorage.setItem(LS.active, id);
+  current = c;
+  restoreDraft();
+  renderChatList();
+  renderChat();
+  closeSidebarMobile();
+}
+
 function renderChatList() {
   const list = $("#chat-list");
   // Secret chats are session-only and never listed (like ChatGPT temporary
@@ -1946,7 +2040,7 @@ function renderChatList() {
     .map(
       (c) => `<div class="chat-wrap ${c.secret ? "secret" : ""}">
       <button class="chat-row ${c.id === state.activeId ? "active" : ""}" data-id="${c.id}" ${c.secret ? 'data-secret="1"' : ""} aria-current="${c.id === state.activeId ? "page" : "false"}">
-        <span class="c-title">${c.pinned ? '📌 ' : ""}${c.secret ? "🔒 " : ""}${escapeHtml(c.title || "Chat")}</span>
+        <span class="c-title">${c.pinned ? '📌 ' : ""}${c.secret ? "🔒 " : ""}${escapeHtml(c.title || "Chat")}</span>${getDraft(c.id) ? '<span class="c-draft" title="Has an unsent draft">✎ Draft</span>' : ""}
       </button>
       <button class="chat-menu-btn" data-menu="${c.id}" aria-haspopup="menu" aria-label="More actions for ${escapeAttr(c.title || "Chat")}" title="More actions">⋯</button>
       <div class="chat-menu" role="menu" hidden>
@@ -1959,16 +2053,7 @@ function renderChatList() {
     </div>`
     )
     .join("");
-  $$(".chat-row", list).forEach((b) =>
-    b.addEventListener("click", () => {
-      state.activeId = b.dataset.id;
-      if (!b.dataset.secret) localStorage.setItem(LS.active, state.activeId);
-      current = activeChat();
-      renderChatList();
-      renderChat();
-      closeSidebarMobile();
-    })
-  );
+  $$(".chat-row", list).forEach((b) => b.addEventListener("click", () => switchToChat(b.dataset.id)));
   $$(".chat-menu-btn", list).forEach((b) =>
     b.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -2247,6 +2332,7 @@ function deleteChat(id) {
     else if (!next) localStorage.setItem(LS.active, "");
     current = next;
     if (!current) current = newChat(false);
+    restoreDraft();
   }
   saveChats();
   renderChatList();
@@ -2293,6 +2379,13 @@ function clearAllChats() {
   localStorage.removeItem(LS.chats);
   localStorage.setItem(LS.active, "");
   current = kept[0] || newChat(false);
+  // Drafts of the deleted chats go with them; secret chats keep theirs.
+  for (const id of Object.keys(draftMem)) {
+    const c = state.chats.find((x) => x.id === id);
+    if (!c || !c.secret) delete draftMem[id];
+  }
+  flushDrafts();
+  restoreDraft();
   saveChats();
   renderChatList();
   renderChat();
@@ -3701,6 +3794,7 @@ function wire() {
     renderChatList();
     renderChat();
     closeSidebarMobile();
+    restoreDraft(); // a fresh/empty chat blanks the composer; a resumed one shows its draft
     $("#input").focus();
     if (secret) toast("Secret chat — nothing is saved; it vanishes on reload.", "info", 4500);
   };
@@ -3843,7 +3937,16 @@ function wire() {
       send();
     }
   });
-  $("#input").addEventListener("input", autoGrow);
+  $("#input").addEventListener("input", (e) => {
+    autoGrow();
+    if (current) setDraft(current.id, e.target.value);
+  });
+  // The draft tail must survive navigation/reload: flush on hide, not just
+  // on the 500 ms debounce.
+  addEventListener("pagehide", flushDrafts);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") flushDrafts();
+  });
 
   // Voice input (Web Speech recognition; Chrome/Android + Safari).
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -4032,6 +4135,7 @@ async function boot() {
   setSidebar(isMobile ? false : storedSidebar !== "closed");
   syncCustomBox();
   wire();
+  draftMem = loadDrafts(); // sidebar pills; the composer itself stays blank on boot
   const sharedLoaded = loadSharedFromHash();
   if (!sharedLoaded) {
     // Match the big apps: open on a blank composer (reuse an existing
