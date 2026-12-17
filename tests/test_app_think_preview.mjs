@@ -80,6 +80,8 @@ Object.defineProperty(globalThis, "document", { value: {
 }, configurable: true });
 const store = {};
 Object.defineProperty(globalThis, "localStorage", { value: { getItem(k){ return store[k] ?? null; }, setItem(k,v){ store[k]=String(v); }, removeItem(k){ delete store[k]; } }, configurable: true });
+// Node 20 has no native navigator (Node 21+ does) — suites driving send()/boot need it.
+Object.defineProperty(globalThis, "navigator", { value: { onLine: true, language: "en-US", userAgent: "node-test", clipboard: { writeText: async () => {} } }, configurable: true });
 globalThis.matchMedia = () => ({ matches: false, addEventListener(){} });
 globalThis.DOMParser = class { parseFromString() { return { querySelector: () => null }; } };
 globalThis.XMLSerializer = class { serializeToString() { return ""; } };
