@@ -607,6 +607,11 @@ check("PWA install row wired (capture + prompt reset + iOS dismissal key)",
 check("enter-to-send toggle wired (LS key + boot read + keydown-time flag)",
   appSrc.includes('enterSend: "fc-enter-send"') && appSrc.includes('applyEnterSend(store.get(LS.enterSend) || "on");')
   && settingsSheet.includes('id="enter-send-toggle"') && appSrc.includes("if (!enterSendOn) {"));
+check("low-graphics toggle wired (LS key + boot read + data attribute + CSS kill-switch)",
+  appSrc.includes('lowGfx: "fc-lowgfx"') && appSrc.includes('applyLowGfx(store.get(LS.lowGfx) || "off");')
+  && settingsSheet.includes('id="lowgfx-toggle"') && appSrc.includes('data-lowgfx')
+  && cssText.includes('[data-lowgfx="on"]') && cssText.includes("backdrop-filter: none !important")
+  && cssText.includes("animation-iteration-count: 1 !important"));
 check("first-run onboarding card + dismissal", html.includes('id="onboard-card"') && html.includes('id="onboard-dismiss"') && appSrc.includes("fc-onboarded") && appSrc.includes("state.onboarded"));
 check("per-message token counts mirror the meter", appSrc.includes("function msgTokens") && appSrc.includes("msg-count") && appSrc.includes("chars += 3600"));
 check("deleteMessage + importChatsFromFile defined", (() => { const defined = new Set([...appSrc.matchAll(/(?:async\s+)?function\s+([A-Za-z_$][\w$]*)/g)].map((m) => m[1])); return defined.has("deleteMessage") && defined.has("importChatsFromFile") && defined.has("msgTokens") && defined.has("countHtml"); })());

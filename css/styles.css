@@ -53,6 +53,16 @@
   --line: #e8dcc0; --line-strong: #d3be8e; --ink: #3b3325; --ink-soft: #5f543f; --muted: #97896b;
   --accent: #b58900; --accent-ink: #fffdf0; --accent-tint: #f2ecc8; --user-card: #f1e7c4;
 }
+/* Solarized Dark: canonical base03 paper / base02 raised surfaces, but the
+   text and border neutrals run warm (cream/tan) to mirror its light sibling —
+   "solar" itself is a warm adaptation, not canonical cool base00/01 grays.
+   The shared yellow accent and tint family tie the pair together. */
+[data-theme="solar-dark"] {
+  --paper: #002b36; --paper-2: #043039; --surface: #073642; --surface-2: #0e3d44;
+  --line: #164149; --line-strong: #6b6146; --ink: #e6dab6; --ink-soft: #c2b58e; --muted: #97896b;
+  --accent: #b58900; --accent-ink: #002b36; --accent-tint: #2f2d15; --user-card: #322e18;
+  --shadow-ring: 0 0 0 1px rgba(255,255,255,0.07);
+}
 [data-theme="nord"] {
   --paper: #2e3440; --paper-2: #333b49; --surface: #3b4252; --surface-2: #434c5e;
   --line: #4c566a; --line-strong: #616e88; --ink: #eceff4; --ink-soft: #d8dee9; --muted: #9aa6bb;
@@ -71,11 +81,26 @@
   --accent: #fabd2f; --accent-ink: #2a2003; --accent-tint: #4a3d1c; --user-card: #423d33;
   --shadow-ring: 0 0 0 1px rgba(255,255,255,0.07);
 }
+/* Gruvbox light (official morhetz palette): light0 bg family, dark0-4 text,
+   faded accents — the light-context half of the same spec. */
+[data-theme="gruvbox-light"] {
+  --paper: #fbf1c7; --paper-2: #f2e5bc; --surface: #ebdbb2; --surface-2: #e0d1ab;
+  --line: #d5c4a1; --line-strong: #bdae93; --ink: #282828; --ink-soft: #3c3836; --muted: #7c6f64;
+  --accent: #b57614; --accent-ink: #f9f5d7; --accent-tint: #f2e5bc; --user-card: #ebdbb2;
+  --shadow-ring: 0 0 0 1px rgba(40,40,40,0.07);
+}
 [data-theme="mono"] {
   --paper: #0e0e0e; --paper-2: #141414; --surface: #171717; --surface-2: #1e1e1e;
   --line: #2b2b2b; --line-strong: #3d3d3d; --ink: #eaeaea; --ink-soft: #cfcfcf; --muted: #969696;
   --accent: #e8e8e8; --accent-ink: #111111; --accent-tint: #2c2c2c; --user-card: #242424;
   --shadow-ring: 0 0 0 1px rgba(255,255,255,0.08);
+}
+/* Mono Light: the dark monochrome inverted — near-black accent on paper. */
+[data-theme="mono-light"] {
+  --paper: #f1f1f1; --paper-2: #ebebeb; --surface: #e8e8e8; --surface-2: #e1e1e1;
+  --line: #d4d4d4; --line-strong: #c2c2c2; --ink: #151515; --ink-soft: #303030; --muted: #696969;
+  --accent: #171717; --accent-ink: #eeeeee; --accent-tint: #d3d3d3; --user-card: #dbdbdb;
+  --shadow-ring: 0 0 0 1px rgba(0,0,0,0.06);
 }
 [data-theme="light"] {
   --paper: #f7f5ef; --paper-2: #efece3; --surface: #fffefa; --surface-2: #f4f1e8;
@@ -115,6 +140,14 @@
   --accent: #7aa2f7; --accent-ink: #1a1b26; --accent-tint: #24283b; --user-card: #24283b;
   --shadow-ring: 0 0 0 1px rgba(255,255,255,0.08);
 }
+/* Tokyo Night Day (official folke day palette): #e1e2e7 paper, the signature
+   blue-tinted #3760bf fg, bg_dark/bg_highlight steps, day blue accent. */
+[data-theme="tokyo-night-day"] {
+  --paper: #e1e2e7; --paper-2: #d0d5e3; --surface: #d0d5e3; --surface-2: #c4c8da;
+  --line: #c4c8da; --line-strong: #a8aecb; --ink: #3760bf; --ink-soft: #6172b0; --muted: #848cb5;
+  --accent: #2e7de9; --accent-ink: #ffffff; --accent-tint: #cdd9ef; --user-card: #d3ddf1;
+  --shadow-ring: 0 0 0 1px rgba(52,59,84,0.08);
+}
 /* Ayu Dark — warm dark, gold accent (Exa) */
 [data-theme="ayu-dark"] {
   --paper: #10141c; --paper-2: #0a0e14; --surface: #1f2430; --surface-2: #2d333d;
@@ -135,6 +168,14 @@
   --accent: #82aaff; --accent-ink: #011627; --accent-tint: #0b253f; --user-card: #0b253f;
   --shadow-ring: 0 0 0 1px rgba(255,255,255,0.09);
 }
+/* Night Owl Light (official Light Owl, sdras): #FBFBFB paper, #403F53 ink,
+   #d9d9d9 borders, #989FB1 comments, function-blue accent like its sibling. */
+[data-theme="night-owl-light"] {
+  --paper: #fbfbfb; --paper-2: #f6f6f6; --surface: #f0f0f0; --surface-2: #e0e7ea;
+  --line: #d9d9d9; --line-strong: #93a1a1; --ink: #403f53; --ink-soft: #5c5b72; --muted: #989fb1;
+  --accent: #4876d6; --accent-ink: #ffffff; --accent-tint: #d3e8f8; --user-card: #e6eefa;
+  --shadow-ring: 0 0 0 1px rgba(64,63,83,0.08);
+}
 /* Palenight — purple-dark, violet accent (Exa) */
 [data-theme="palenight"] {
   --paper: #292d3e; --paper-2: #232635; --surface: #32374d; --surface-2: #3a3f57;
@@ -148,6 +189,14 @@
   --line: #3e4452; --line-strong: #565f89; --ink: #abb2bf; --ink-soft: #c8ccd4; --muted: #7f848e;
   --accent: #61afef; --accent-ink: #282c34; --accent-tint: #2d323c; --user-card: #2d323c;
   --shadow-ring: 0 0 0 1px rgba(255,255,255,0.08);
+}
+/* One Light (canonical Atom One Light): #fafafa paper, #383A42 fg, the
+   One syntax blues (#0184BC accent, #A0A1A7 subtle). */
+[data-theme="one-light"] {
+  --paper: #fafafa; --paper-2: #f4f4f5; --surface: #f0f0f1; --surface-2: #e4e4e7;
+  --line: #e0e0e2; --line-strong: #a0a1a7; --ink: #383a42; --ink-soft: #494b53; --muted: #74767e;
+  --accent: #0184bc; --accent-ink: #ffffff; --accent-tint: #ddebf4; --user-card: #eef2f5;
+  --shadow-ring: 0 0 0 1px rgba(56,58,66,0.08);
 }
 /* OLED — true black for AMOLED power saving, cyan accent */
 [data-theme="oled"] {
@@ -221,6 +270,15 @@
   --accent: #6750a4; --accent-ink: #ffffff; --accent-tint: #eaddff; --user-card: #e8def8;
   --shadow-ring: 0 0 0 1px rgba(28, 27, 31, 0.05), 0 2px 6px -2px rgba(28, 27, 31, 0.1);
 }
+/* M3 dark baseline: surface #1C1B1F family, containers per the published
+   dark scheme, primary #D0BCFF on #381E72 — the same roles the light block
+   maps, dark values. */
+[data-theme="material-dark"] {
+  --paper: #1c1b1f; --paper-2: #1d1b20; --surface: #211f26; --surface-2: #2b2930;
+  --line: #49454f; --line-strong: #938f99; --ink: #e6e0e9; --ink-soft: #cac4d0; --muted: #938f99;
+  --accent: #d0bcff; --accent-ink: #381e72; --accent-tint: #4f378b; --user-card: #4a4458;
+  --shadow-ring: 0 0 0 1px rgba(255,255,255,0.08);
+}
 /* Material You — dynamic-color look from a vivid teal seed (#006A6A, tone 40).
    M3 role structure with seed-tinted neutral surfaces; error stays the fixed M3 role. */
 [data-theme="material-you"] {
@@ -228,6 +286,14 @@
   --line: #bfc8c8; --line-strong: #707777; --ink: #191c1c; --ink-soft: #404848; --muted: #707777;
   --accent: #006a6a; --accent-ink: #ffffff; --accent-tint: #cde8e7; --user-card: #cde8e7;
   --shadow-ring: 0 0 0 1px rgba(25, 28, 28, 0.05), 0 2px 6px -2px rgba(25, 28, 28, 0.1);
+}
+/* Material You dark: the light block's teal-tinted neutrals inverted, with
+   the vivid teal raised to its dark-scheme tone (#006a6a t40 -> t80 family). */
+[data-theme="material-you-dark"] {
+  --paper: #191c1c; --paper-2: #1d2121; --surface: #222626; --surface-2: #2c3130;
+  --line: #3f4848; --line-strong: #6f7979; --ink: #e0e3e2; --ink-soft: #bec8c8; --muted: #8f9999;
+  --accent: #4ddada; --accent-ink: #003737; --accent-tint: #00504a; --user-card: #00504a;
+  --shadow-ring: 0 0 0 1px rgba(255,255,255,0.08);
 }
 /* Glossy Glass — light frosted panels over a vivid aurora backdrop.
    Glassmorphism recipe (Exa-verified): translucent tint + blur(20px)
@@ -1132,12 +1198,36 @@ a.cite:hover { text-decoration: underline; }
 
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; animation-iteration-count: 1 !important; }
   .think-dots i { animation: none; opacity: 0.6; }
   .msg-assistant .bubble.md.is-streaming::after { animation: none; }
   .chat-scroll, .think-body { scroll-behavior: auto !important; }
   .think.live .think-label { animation: none; }
 }
+
+/* Low graphics mode (Settings → Appearance, fc-lowgfx): the manual twin of
+   the two accessibility media queries, for slow devices or plain taste.
+   Motion and blur go; the glass themes flatten to solid panels over flat
+   paper (aurora included). Colors, layout and content are untouched. */
+/* The iteration cap is what actually stops the strobe: a 0.01 ms duration
+   on an infinite animation re-samples a random keyframe phase every frame
+   (mascot/think-dots/streaming caret shook violently without it). */
+[data-lowgfx="on"] *, [data-lowgfx="on"] *::before, [data-lowgfx="on"] *::after {
+  animation-duration: 0.01ms !important; transition-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+}
+[data-lowgfx="on"] * { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+/* Dots' base state is opacity 0 (they only exist inside the animation), so
+   a stopped animation would erase them — pin the same static look the
+   reduced-motion path uses. */
+[data-lowgfx="on"] .think-dots i { animation: none; opacity: 0.6; }
+/* html[] prefix out-specifies every [data-theme] token block (and any
+   later-injected custom-theme style) without leaning on source order. */
+html[data-lowgfx="on"] { --glass-bg: var(--surface); --glass-blur: none; }
+html[data-lowgfx="on"][data-theme="glossy-glass"] body,
+html[data-lowgfx="on"][data-theme="liquid-glass"] body { background: var(--paper); }
+html[data-lowgfx="on"][data-theme="glossy-glass"] .sidebar,
+html[data-lowgfx="on"][data-theme="liquid-glass"] .sidebar { background: var(--paper-2); }
 
 .chat-scroll::-webkit-scrollbar, .model-list::-webkit-scrollbar, .chat-list::-webkit-scrollbar, .settings-body::-webkit-scrollbar, .sidebar::-webkit-scrollbar { width: 8px; }
 .chat-scroll::-webkit-scrollbar-thumb, .model-list::-webkit-scrollbar-thumb, .chat-list::-webkit-scrollbar-thumb, .settings-body::-webkit-scrollbar-thumb, .sidebar::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 4px; }

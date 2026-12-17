@@ -24,6 +24,7 @@ const LS = {
   jump: "fc-jump",
   thinkPreview: "fc-think-preview",
   enterSend: "fc-enter-send",
+  lowGfx: "fc-lowgfx",
   onboard: "fc-onboarded",
   customThemes: "fc-custom-themes",
   customFont: "fc-custom-font",
@@ -662,6 +663,18 @@ function applyJump(on) {
   if (sel) sel.value = v;
   if (v === "off" && jumpBtn) jumpBtn.hidden = true;
   else paintJump();
+}
+
+// Low graphics: the manual twin of prefers-reduced-motion/transparency for
+// slow devices. ON sets data-lowgfx="on" on <html>; CSS alone does the rest
+// (motion collapses, blur dies, glass themes flatten), so a mid-session flip
+// lands on the very next paint and no behavior depends on the flag.
+function applyLowGfx(on) {
+  const v = on === true || on === "on" ? "on" : "off";
+  store.set(LS.lowGfx, v);
+  document.documentElement.setAttribute("data-lowgfx", v);
+  const sel = $("#lowgfx-toggle");
+  if (sel) sel.value = v;
 }
 
 // Thinking preview: display-only gate for the live per-chunk reasoning
@@ -2576,10 +2589,13 @@ function promptForKey(gw) {
 
 // ---------- theme ----------
 const THEMES = [
-  "default", "midnight", "solar", "nord", "dracula", "gruvbox", "mono", "light",
+  "default", "midnight", "solar", "solar-dark", "nord", "dracula", "gruvbox", "gruvbox-light",
+  "mono", "mono-light", "light",
   "catppuccin-mocha", "catppuccin-latte", "rose-pine", "rose-pine-dawn",
-  "tokyo-night", "ayu-dark", "ayu-light", "night-owl", "palenight", "one-dark", "oled",
-  "old-computer", "flat", "flat-dark", "material", "material-you",
+  "tokyo-night", "tokyo-night-day", "ayu-dark", "ayu-light", "night-owl", "night-owl-light",
+  "palenight", "one-dark", "one-light", "oled",
+  "old-computer", "flat", "flat-dark", "material", "material-dark",
+  "material-you", "material-you-dark",
   "glossy-glass", "liquid-glass",
 ];
 export function applyTheme(t) {
@@ -3903,6 +3919,7 @@ function wire() {
   $("#jump-toggle")?.addEventListener("change", (e) => applyJump(e.target.value));
   $("#think-preview-toggle")?.addEventListener("change", (e) => applyThinkPreview(e.target.value));
   $("#enter-send-toggle")?.addEventListener("change", (e) => applyEnterSend(e.target.value));
+  $("#lowgfx-toggle")?.addEventListener("change", (e) => applyLowGfx(e.target.value));
   $("#composer").addEventListener("submit", (e) => {
     e.preventDefault();
     send();
@@ -4129,6 +4146,7 @@ async function boot() {
   applyJump(store.get(LS.jump) || "on");
   applyThinkPreview(store.get(LS.thinkPreview) || "on");
   applyEnterSend(store.get(LS.enterSend) || "on");
+  applyLowGfx(store.get(LS.lowGfx) || "off");
   // Phones always start with the drawer closed; a stored "open" is a desktop
   // preference and would cover the whole screen on a phone.
   const storedSidebar = localStorage.getItem(LS.sidebar);
