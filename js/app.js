@@ -2,6 +2,8 @@
 import * as core from "./core.js";
 import { renderMarkdown, wireCopyButtons, highlightCode } from "./markdown.js";
 import { streamChat, ChatError, buildMessages } from "./chat.js";
+import { idbAvailable, loadFullChats, saveFullChats } from "./idb.js";
+import * as githubMcp from "./github-mcp.js";
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -31,6 +33,8 @@ const LS = {
   savedFonts: "fc-custom-fonts",
   installDismissed: "fc-install-dismissed",
   drafts: "fc-drafts",
+  ghToken: "fc-github-token",
+  ghReadonly: "fc-github-readonly",
 };
 
 // One-time move from the KeylessChat keys so returning users keep chats,
@@ -255,26 +259,62 @@ function storableChats() {
 
 function saveChats() {
   const payload = JSON.stringify(storableChats());
+  let mirrorSaved = true;
   try {
     localStorage.setItem(LS.chats, payload);
-  } catch (err) {
-    // Quota: shed oldest chats, then fall back to the active chat only.
-    try {
-      state.chats = state.chats.slice(0, 10);
-      localStorage.setItem(LS.chats, JSON.stringify(storableChats()));
-    } catch {
-      try {
-        const active = state.chats.find((c) => c.id === state.activeId);
-        state.chats = active ? [active] : [];
-        localStorage.setItem(LS.chats, JSON.stringify(storableChats()));
-      } catch (err2) {
-        toast(
-          "Browser storage is full — chats may not survive a reload. Clear old chats from the sidebar.",
-          "error",
-          8000
-        );
-      }
+  } catch {
+    mirrorSaved = false; // quota: IDB (below) is the spill target, never drop chats
+  }
+  // Full-fidelity IndexedDB backup (async, large quota). Secret/shared chats
+  // are filtered inside saveFullChats. Without IndexedDB the compact mirror
+  // is the only store, so an overflow can only warn.
+  if (idbAvailable()) {
+    saveFullChats(state.chats).catch(() => {});
+  } else if (!mirrorSaved) {
+    toast(
+      "Browser storage is full — chats may not survive a reload. Clear old chats from the sidebar.",
+      "error",
+      8000
+    );
+  }
+}
+
+// Merge the full-fidelity IndexedDB copy (primary) with the compact
+// localStorage mirror loaded at module init: newer `updated` wins per id;
+// records only in either side are kept (a failed IDB write loses nothing).
+function mergeChatsById(primary, secondary) {
+  const byId = new Map();
+  for (const list of [primary, secondary]) {
+    for (const c of list || []) {
+      if (!c || !c.id) continue;
+      const prev = byId.get(c.id);
+      if (!prev || (c.updated || 0) > (prev.updated || 0)) byId.set(c.id, c);
     }
+  }
+  const out = [];
+  const seen = new Set();
+  for (const c of [...(primary || []), ...(secondary || [])]) {
+    if (!c || !c.id || seen.has(c.id)) continue;
+    seen.add(c.id);
+    out.push(byId.get(c.id));
+  }
+  return out;
+}
+
+// Hydrate the state from IndexedDB before the first chat is created (an
+// empty boot must not overwrite the saved set). First run seeds IDB from the
+// localStorage mirror; later runs restore the full attachments.
+async function hydrateChatsFromIdb() {
+  const full = await loadFullChats();
+  if (full === null) return; // no IndexedDB: the mirror is the whole store
+  if (!full.length && storableChats().length) {
+    saveFullChats(storableChats()).catch(() => {});
+    return;
+  }
+  if (full.length) {
+    state.chats = mergeChatsById(full, state.chats);
+    if (state.activeId && !state.chats.some((c) => c.id === state.activeId))
+      state.activeId = null;
   }
 }
 function activeChat() {
@@ -1712,6 +1752,12 @@ async function send(text, presetFiles) {
     ),
   ];
 
+  // GitHub MCP tools (runtime-discovered; empty without a token or on failure).
+  const ghTools = await githubMcp.ghTools();
+  if (ghTools.length === 0 && githubMcp.ghStatus().state === "error") {
+    toast("GitHub MCP: " + githubMcp.ghStatus().detail, "error", 6000);
+  }
+
   try {
     // Attempt ladder: picked model first; on hard provider failure,
     // fail over silently to the next eligible free model (notified).
@@ -1765,6 +1811,7 @@ async function send(text, presetFiles) {
       modelMeta: attemptMeta,
       apiKey: state.keys[attemptGw.id] || "",
       messages: reqMessages,
+      tools: [...core.TOOLS, ...ghTools],
       effort: state.effort,
       signal: state.abort.signal,
       onReasoning: (chunk) => {
@@ -2434,6 +2481,42 @@ async function thumbDataUrl(file, maxSide = 512) {
   }
 }
 
+// pdf.js runs entirely in the browser and loads only when a PDF is attached
+// (pinned CDN build, same lazy-CDN pattern as the Google Fonts browser); the
+// PDF bytes never leave the device. Pages are read in text order and capped
+// like any other text attachment (MAX_TEXT).
+const PDFJS_BASE = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38";
+let pdfjsPromise = null;
+function loadPdfjs() {
+  if (!pdfjsPromise) {
+    pdfjsPromise = import(`${PDFJS_BASE}/pdf.min.mjs`).then((pdfjs) => {
+      pdfjs.GlobalWorkerOptions.workerSrc = `${PDFJS_BASE}/pdf.worker.min.mjs`;
+      return pdfjs;
+    });
+    pdfjsPromise.catch(() => { pdfjsPromise = null; });
+  }
+  return pdfjsPromise;
+}
+
+async function extractPdfText(file) {
+  const pdfjs = await loadPdfjs();
+  const task = pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) });
+  const doc = await task.promise;
+  try {
+    const pages = [];
+    for (let n = 1; n <= doc.numPages; n++) {
+      const page = await doc.getPage(n);
+      const content = await page.getTextContent();
+      const text = core.pdfTextFromItems(content.items || []);
+      if (text) pages.push(text);
+      page.cleanup?.();
+    }
+    return pages.join("\n\n");
+  } finally {
+    try { await doc.destroy(); } catch { /* no-op */ }
+  }
+}
+
 async function addFiles(fileList) {
   state.staging += fileList.length;
   try {
@@ -2450,7 +2533,27 @@ async function addFiles(fileList) {
     const isSvg = file.type === "image/svg+xml" || /\.svg$/i.test(file.name);
     const isPdf = file.type === "application/pdf" || /\.pdf$/i.test(file.name);
     if (isPdf) {
-      toast("PDF text preview isn't wired to models yet — copy the text or attach it as .txt instead.", "info", 4000);
+      // Extract the text layer locally with pdf.js and attach it as text —
+      // scanned PDFs (no text layer) need OCR, which this app does not ship.
+      try {
+        const text = await extractPdfText(file);
+        if (!text) {
+          toast(`${file.name}: no text layer found (scanned PDF?) — OCR isn't available.`, "error", 5000);
+          continue;
+        }
+        state.files.push({
+          name: file.name,
+          kind: "text",
+          text: text.slice(0, MAX_TEXT),
+          size: file.size,
+        });
+        if (text.length > MAX_TEXT)
+          toast(`${file.name}: text clipped to ${Math.round(MAX_TEXT / 1024)} KB.`, "info", 3500);
+        renderFiles();
+      } catch (err) {
+        const why = err?.name === "PasswordException" ? "password-protected PDF" : (err?.message || "unreadable PDF");
+        toast(`Could not read ${file.name}: ${why}`, "error", 5000);
+      }
       continue;
     } else if (isSvg) {
       const text = await readAsText(file);
@@ -2568,6 +2671,26 @@ function renderKeyFields() {
   }
 }
 
+function renderGithubStatus() {
+  const el = $("#key-status-github");
+  if (!el) return;
+  const s = githubMcp.ghStatus();
+  const hasToken = !!(store.get(LS.ghToken) || "").trim();
+  if (s.state === "connected" || s.state === "checking") {
+    el.textContent = s.detail;
+    el.className = "side-note key-status" + (s.state === "connected" ? " key-set-note" : "");
+  } else if (s.state === "error") {
+    el.textContent = s.detail;
+    el.className = "side-note key-status";
+  } else if (hasToken) {
+    el.textContent = s.detail || "Token saved — GitHub tools load on first use.";
+    el.className = "side-note key-status key-set-note";
+  } else {
+    el.textContent = "No token yet. Fine-grained PAT (read: contents/issues/pull requests) or classic with repo scope.";
+    el.className = "side-note key-status";
+  }
+}
+
 let keyReloadTimer = null;
 function scheduleKeyReload() {
   clearTimeout(keyReloadTimer);
@@ -2596,7 +2719,7 @@ const THEMES = [
   "palenight", "one-dark", "one-light", "oled",
   "old-computer", "flat", "flat-dark", "material", "material-dark",
   "material-you", "material-you-dark",
-  "glossy-glass", "liquid-glass",
+  "glossy-glass", "glossy-glass-dark", "liquid-glass", "liquid-glass-light",
 ];
 export function applyTheme(t) {
   document.documentElement.setAttribute("data-theme", t);
@@ -3696,6 +3819,10 @@ function openSettingsSheet(focusId) {
   if (!sheet) return;
   openSheet(sheet, document.activeElement);
   renderKeyFields();
+  renderGithubStatus();
+  if ((store.get(LS.ghToken) || "").trim() && githubMcp.ghStatus().state === "idle") {
+    githubMcp.ghWarm().then(renderGithubStatus).catch(renderGithubStatus);
+  }
   paintIosInstall(); // engagement point: re-evaluate the strip on every open
   paintInstallGroup();
   const target = (focusId && keyField(focusId)) || $("#custom-instr");
@@ -4062,6 +4189,32 @@ function wire() {
       loadModels().catch(() => {});
     });
   }
+  const ghField = $("#key-github");
+  if (ghField) {
+    ghField.value = store.get(LS.ghToken) || "";
+    ghField.addEventListener("input", () => {
+      // Never log or echo the value; saved as typed, trimmed on use.
+      store.set(LS.ghToken, ghField.value);
+      githubMcp.ghSetToken(ghField.value);
+      renderGithubStatus();
+    });
+    ghField.addEventListener("change", () => {
+      store.set(LS.ghToken, ghField.value);
+      githubMcp.ghSetToken(ghField.value);
+      renderGithubStatus();
+      githubMcp.ghWarm().then(renderGithubStatus).catch(renderGithubStatus);
+    });
+  }
+  const ghRo = $("#gh-readonly");
+  if (ghRo) {
+    ghRo.value = store.get(LS.ghReadonly) === "off" ? "off" : "on";
+    ghRo.addEventListener("change", () => {
+      store.set(LS.ghReadonly, ghRo.value);
+      githubMcp.ghSetReadonly(ghRo.value === "on");
+      renderGithubStatus();
+      githubMcp.ghWarm().then(renderGithubStatus).catch(renderGithubStatus);
+    });
+  }
   const clearCurrent = () => {
     if (!current) return;
     current.messages = [];
@@ -4147,6 +4300,8 @@ async function boot() {
   applyThinkPreview(store.get(LS.thinkPreview) || "on");
   applyEnterSend(store.get(LS.enterSend) || "on");
   applyLowGfx(store.get(LS.lowGfx) || "off");
+  githubMcp.ghSetToken(store.get(LS.ghToken) || "");
+  githubMcp.ghSetReadonly(store.get(LS.ghReadonly) !== "off");
   // Phones always start with the drawer closed; a stored "open" is a desktop
   // preference and would cover the whole screen on a phone.
   const storedSidebar = localStorage.getItem(LS.sidebar);
@@ -4154,6 +4309,7 @@ async function boot() {
   setSidebar(isMobile ? false : storedSidebar !== "closed");
   syncCustomBox();
   wire();
+  await hydrateChatsFromIdb();
   draftMem = loadDrafts(); // sidebar pills; the composer itself stays blank on boot
   const sharedLoaded = loadSharedFromHash();
   if (!sharedLoaded) {
@@ -4171,6 +4327,10 @@ async function boot() {
   }
   renderChat();
   renderKeyFields();
+  renderGithubStatus();
+  if ((store.get(LS.ghToken) || "").trim()) {
+    githubMcp.ghWarm().then(renderGithubStatus).catch(renderGithubStatus);
+  }
   const paintOnline = () => {
     const off = !navigator.onLine;
     const banner = $("#offline-banner");

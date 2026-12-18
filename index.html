@@ -165,7 +165,9 @@
           <option value="material-you">Material You</option>
           <option value="material-you-dark">Material You Dark</option>
           <option value="glossy-glass">Glossy Glass</option>
+          <option value="glossy-glass-dark">Glossy Glass Dark</option>
           <option value="liquid-glass">Liquid Glass</option>
+          <option value="liquid-glass-light">Liquid Glass Light</option>
           <optgroup id="theme-custom-group" label="Custom"></optgroup>
         </select></label>
         <label class="set-row"><span>Font style</span><select id="fontstyle">
@@ -282,6 +284,19 @@
             <input type="password" id="key-meganova" autocomplete="off" placeholder="Paste your key">
             <p class="side-note key-status" id="key-status-meganova">No key yet.</p>
           </div>
+        </div>
+      </section>
+      <section class="set-group" aria-labelledby="set-github">
+        <h2 id="set-github">GitHub MCP <small>optional · remote server</small></h2>
+        <p class="set-hint">Give the model GitHub tools (repos, issues, pull requests) through GitHub's official remote MCP server at api.githubcopilot.com. Paste a personal access token — fine-grained (read: Contents, Issues, Pull requests; add write permissions to act) or classic with <code>repo</code> scope. The token stays in this browser, is sent only to GitHub, and never enters chats, exports or share links. Tools are discovered live from the server — nothing is bundled.</p>
+        <div class="key-fields">
+          <div class="key-row">
+            <label for="key-github">GitHub token</label>
+            <input type="password" id="key-github" autocomplete="off" placeholder="github_pat_… or ghp_…">
+            <p class="side-note key-status" id="key-status-github">No token yet.</p>
+          </div>
+          <label class="set-row"><span>Read-only tools</span><select id="gh-readonly"><option value="on">On</option><option value="off">Off</option></select></label>
+          <p class="set-hint">On: the model can only read (search, list, read files, issues, PRs). Off: it can also write (create issues, merge PRs) within your token's permissions.</p>
         </div>
       </section>
       <section class="set-group" aria-labelledby="set-chats">

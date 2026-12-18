@@ -5,6 +5,8 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import * as core from "../js/core.js";
+import * as idb from "../js/idb.js";
+import * as githubMcp from "../js/github-mcp.js";
 import { toWire, explainError, summariseTool, buildMessages, extractReasoning, parseTextToolCalls, stripTextToolMarkup, looksLikeTextToolCall, looksLikeNarrationOnly, narrationNudge, shouldRetryEmpty, isLengthFinish, EMPTY_RETRY_CAPS, zaiOverloadCode, overloadBackoffMs, textCallsToStructured, streamChat } from "../js/chat.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -170,7 +172,7 @@ const themeIdList = (appSrc.match(/const THEMES = \[([^\]]+)\]/) || [, ""])[1]
 check("THEMES registry has no duplicate ids", new Set(themeIdList).size === themeIdList.length);
 check("picker option count matches THEMES length", selectThemes.size === appThemes.size && selectThemes.size === themeIdList.length, `${selectThemes.size} vs ${appThemes.size} vs ${themeIdList.length}`);
 const cssSrcForThemes = readFileSync(join(ROOT, "css/styles.css"), "utf8");
-for (const t of ["material", "material-you", "glossy-glass", "liquid-glass"]) {
+for (const t of ["material", "material-you", "glossy-glass", "glossy-glass-dark", "liquid-glass", "liquid-glass-light"]) {
   check(`theme "${t}" registered exactly once in THEMES + picker + CSS`,
     themeIdList.filter((x) => x === t).length === 1
     && (themeSelectBlock.match(new RegExp(`<option value="${t}">`, "g")) || []).length === 1
@@ -827,6 +829,118 @@ const pngDim = (rel) => { const b = readFileSync(join(ROOT, rel)); return b.suba
 check("app icons are real PNGs at the pinned sizes", pngDim("assets/icon-192.png") === "192x192" && pngDim("assets/icon-512.png") === "512x512" && pngDim("assets/apple-touch-icon.png") === "180x180");
 check("manifest lists 192px + 512px PNG icons (Android ignores SVG for installability)", (() => { const sizes = JSON.parse(readFileSync(join(ROOT, "manifest.webmanifest"), "utf8")).icons.filter((i) => i.type === "image/png").map((i) => i.sizes); return sizes.includes("192x192") && sizes.includes("512x512"); })());
 check("apple-touch-icon + iOS title meta in head", html.includes('rel="apple-touch-icon"') && html.includes('apple-mobile-web-app-title'));
+
+// ---------- PDF attachments: local pdf.js text extraction ----------
+check("pdf.js text assembly honors EOL markers and trims", (() => {
+  const t = core.pdfTextFromItems([
+    { str: "Hello", hasEOL: false }, { str: " world", hasEOL: true },
+    { str: "Line two   ", hasEOL: true }, { str: "", hasEOL: true }, { str: "", hasEOL: true },
+    { str: "Next page", hasEOL: true }, null, { str: 42 },
+  ]);
+  return t === "Hello world\nLine two\n\nNext page";
+})());
+check("pdf.js text assembly handles missing items", core.pdfTextFromItems(undefined) === "" && core.pdfTextFromItems([]) === "");
+check("PDF attachments extract text locally with pinned pdf.js (no upload, capped)", appSrc.includes("cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38") && appSrc.includes("pdf.worker.min.mjs") && appSrc.includes("function extractPdfText(file)") && appSrc.includes("core.pdfTextFromItems(content.items || [])") && appSrc.includes("text.slice(0, MAX_TEXT)") && appSrc.includes("no text layer found") && appSrc.includes("PasswordException") && !appSrc.includes("PDF text preview isn't wired"));
+
+// ---------- IndexedDB chat backup (full fidelity; secret-safe; queueable) ----------
+check("idb full records keep original images + full text, drop secret/shared/empty, cap 60", (() => {
+  const big = "data:image/png;base64," + "F".repeat(5000);
+  const rows = idb.fullChatsForIdb([
+    { id: "a", updated: 1, messages: [{ role: "user", content: "q", attachments: [
+      { name: "p.png", kind: "image", dataUrl: big, thumbDataUrl: "data:image/jpeg;base64,TH" },
+      { name: "n.txt", kind: "text", text: "x".repeat(9000) },
+    ] }] },
+    { id: "s", secret: true, messages: [{ role: "user", content: "secret" }] },
+    { id: "sh", shared: true, messages: [{ role: "user", content: "shared" }] },
+    { id: "e", messages: [] },
+    null,
+    ...Array.from({ length: 70 }, (_, i) => ({ id: "m" + i, messages: [{ role: "user", content: "m" }] })),
+  ]);
+  const a = rows.find((r) => r.id === "a");
+  const atts = a && a.messages[0].attachments;
+  return rows.length === 60 && !!a && atts[0].dataUrl === big && atts[0].thumbDataUrl === "data:image/jpeg;base64,TH" && atts[1].text.length === 9000 && !rows.some((r) => r.id === "s" || r.id === "sh" || r.id === "e");
+})());
+
+function makeFakeIdb() {
+  const rows = new Map();
+  let created = false;
+  const makeReq = (fn) => {
+    const r = { result: undefined, error: null, onsuccess: null, onerror: null };
+    queueMicrotask(() => {
+      try { r.result = fn(); r.onsuccess && r.onsuccess(); }
+      catch (e) { r.error = e; r.onerror && r.onerror(); }
+    });
+    return r;
+  };
+  const db = {
+    objectStoreNames: { contains: () => created },
+    createObjectStore: () => { created = true; return {}; },
+    close() {},
+    transaction() {
+      const tx = { oncomplete: null, onerror: null, onabort: null };
+      const store = {
+        getAll: () => makeReq(() => [...rows.values()]),
+        clear: () => { rows.clear(); },
+        put: (v) => { rows.set(v.id, v); },
+      };
+      tx.objectStore = () => store;
+      queueMicrotask(() => { tx.oncomplete && tx.oncomplete(); });
+      return tx;
+    },
+  };
+  return {
+    open() {
+      const req = { result: db, onupgradeneeded: null, onsuccess: null, onerror: null };
+      queueMicrotask(() => {
+        try {
+          if (!created && req.onupgradeneeded) req.onupgradeneeded();
+          req.onsuccess && req.onsuccess();
+        } catch (e) { req.error = e; req.onerror && req.onerror(); }
+      });
+      return req;
+    },
+  };
+}
+{
+  const fake = makeFakeIdb();
+  const chat = { id: "c1", updated: 9, messages: [{ role: "user", content: "q", attachments: [
+    { name: "p.png", kind: "image", dataUrl: "data:image/png;base64,FULL", thumbDataUrl: "data:image/jpeg;base64,TH" },
+  ] }] };
+  const okSave = await idb.saveFullChats([chat], fake);
+  const got = await idb.loadFullChats(fake);
+  check("idb round-trips full-fidelity chats (image keeps dataUrl + thumb)",
+    okSave === true && Array.isArray(got) && got.length === 1 && got[0].messages[0].attachments[0].dataUrl === "data:image/png;base64,FULL" && got[0].messages[0].attachments[0].thumbDataUrl === "data:image/jpeg;base64,TH");
+  const okClear = await idb.clearFullChats(fake);
+  const empty = await idb.loadFullChats(fake);
+  check("idb clear removes the saved set", okClear === true && Array.isArray(empty) && empty.length === 0);
+  check("idb unavailable degrades cleanly (localStorage mirror stays authoritative)",
+    (await idb.loadFullChats(undefined)) === null && (await idb.saveFullChats([chat], undefined)) === false);
+  const broken = { open() { throw new Error("no idb"); } };
+  check("idb open failure returns null/false instead of throwing",
+    (await idb.loadFullChats(broken)) === null && (await idb.saveFullChats([chat], broken)) === false);
+}
+check("chat persistence: IDB backup + hydration + non-destructive quota path",
+  appSrc.includes('from "./idb.js"') &&
+  appSrc.includes("saveFullChats(state.chats)") &&
+  appSrc.includes("await hydrateChatsFromIdb();") &&
+  appSrc.includes("state.chats = mergeChatsById(full, state.chats);") &&
+  !appSrc.includes("state.chats = state.chats.slice(0, 10)") &&
+  !appSrc.includes("state.chats = active ? [active] : [];"));
+check("service worker precaches js/idb.js", /SHELL = \[[\s\S]*?\.\/js\/idb\.js/.test(readFileSync(join(ROOT, "sw.js"), "utf8")));
+
+// ---------- GitHub MCP client (remote server, runtime tool discovery) ----------
+check("gh tool names round-trip through the gh_ prefix", githubMcp.ghToolName("create_issue") === "gh_create_issue" && githubMcp.ghRawName("gh_create_issue") === "create_issue" && githubMcp.ghRawName("create_issue") === "create_issue");
+check("MCP JSON response matched by id and unwrapped", JSON.stringify(githubMcp.extractMcpMessage('{"jsonrpc":"2.0","id":3,"result":{"tools":[{"name":"list_issues"}]}}', 3)) === JSON.stringify({ tools: [{ name: "list_issues" }] }));
+check("MCP SSE stream parsed (data: lines, notifications skipped)", githubMcp.extractMcpMessage('event: message\ndata: {"jsonrpc":"2.0","method":"notifications/progress"}\n\ndata: {"jsonrpc":"2.0","id":7,"result":{"ok":true}}\n\n', 7).ok === true);
+check("MCP JSON-RPC errors throw with the server message", (() => { try { githubMcp.extractMcpMessage('{"jsonrpc":"2.0","id":3,"error":{"code":-32601,"message":"Unknown tool"}}', 3); return false; } catch (e) { return /Unknown tool/.test(e.message); } })());
+check("MCP mismatched ids are rejected", (() => { try { githubMcp.extractMcpMessage('{"jsonrpc":"2.0","id":99,"result":{}}', 3); return false; } catch { return true; } })());
+check("tool text extraction joins text blocks, marks other content, honours isError", githubMcp.extractToolText({ content: [{ type: "text", text: "a" }, { type: "image" }, { type: "text", text: "b" }] }) === "a\n[image content omitted]\nb" && githubMcp.extractToolText({ content: [{ type: "text", text: "bad input" }], isError: true }) === "bad input");
+check("tool text falls back to structuredContent and caps oversized results", (() => { const s = githubMcp.extractToolText({ structuredContent: { a: 1 } }); const big = githubMcp.extractToolText({ content: [{ type: "text", text: "x".repeat(40000) }] }); return s === '{"a":1}' && big.length < 40000 && big.includes("truncated"); })());
+check("core routes gh_ tool calls to the MCP client", (() => { const coreSrc = readFileSync(join(ROOT, "js/core.js"), "utf8"); return /import \* as githubMcp from "\.\/github-mcp\.js";/.test(coreSrc) && /name\.startsWith\("gh_"\)/.test(coreSrc) && /githubMcp\.ghCall\(name, args\)/.test(coreSrc); })());
+check("app wires the GitHub MCP settings (token + read-only + status + send tools)", appSrc.includes('from "./github-mcp.js"') && appSrc.includes("githubMcp.ghSetToken") && appSrc.includes("githubMcp.ghSetReadonly") && appSrc.includes("githubMcp.ghWarm") && appSrc.includes("tools: [...core.TOOLS, ...ghTools],") && appSrc.includes("fc-github-token") && appSrc.includes("fc-github-readonly") && html.includes('id="key-github"') && html.includes('id="gh-readonly"') && html.includes('id="key-status-github"'));
+check("service worker precaches js/github-mcp.js and version bumped", (() => { const sw = readFileSync(join(ROOT, "sw.js"), "utf8"); return /SHELL = \[[\s\S]*?\.\/js\/github-mcp\.js/.test(sw) && /freechat-v33/.test(sw); })());
+check("Makefile lints js/github-mcp.js", readFileSync(join(ROOT, "Makefile"), "utf8").includes("js/github-mcp.js"));
+check("summariseTool echoes a gh_ result tail", summariseTool("gh_list_issues", {}, "5 issues found") === "5 issues found" && summariseTool("gh_x", {}, "") === "");
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

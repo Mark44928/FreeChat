@@ -762,6 +762,9 @@ async function handleTools(calls, messages, onTool, reasoningSignature = "", sou
 // gives the user the result it fetched.
 export function summariseTool(name, args, result) {
   if (!result || result.error) return "";
+  // GitHub MCP results are plain text (already capped); echo a short tail so
+  // a model that goes silent after the call still shows something.
+  if (name.startsWith("gh_")) return typeof result === "string" ? result.slice(0, 300) : "";
   if (name === "web_search" && Array.isArray(result.results)) {
     const lines = result.results.slice(0, 4).map((r, i) =>
       `${i + 1}. [${r.title}](${r.url})${r.lastEdited ? ` (${r.lastEdited})` : ""} — ${(r.snippet || "").slice(0, 160)}`

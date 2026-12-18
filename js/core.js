@@ -5,6 +5,8 @@
 // family patterns because their catalogs and models.dev carry list prices,
 // not free-tier prices.
 
+import * as githubMcp from "./github-mcp.js";
+
 export const GATEWAYS = {
   kilo: {
     id: "kilo",
@@ -1101,6 +1103,18 @@ export async function webSearchTool(query, maxResults = 5) {
   return { query, source: "wikipedia+ddg", results: sliced.map((r, i) => ({ n: i + 1, ...r })) };
 }
 
+// --- PDF text assembly (pdf.js runs in the browser; nothing is uploaded) ---
+// Turn pdf.js text items into plain text: item.str plus a newline at each
+// hasEOL marker, trailing spaces stripped per line, blank runs collapsed.
+export function pdfTextFromItems(items) {
+  let out = "";
+  for (const it of items || []) {
+    if (it && typeof it.str === "string") out += it.str;
+    if (it && it.hasEOL) out += "\n";
+  }
+  return out.replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+
 export const TOOLS = [WEATHER_TOOL, WEB_SEARCH_TOOL, FETCH_TOOL, AIR_TOOL, CURRENCY_TOOL, TIME_TOOL];
 
 export async function runTool(name, args) {
@@ -1110,6 +1124,9 @@ export async function runTool(name, args) {
   if (name === "get_air_quality") return airQualityTool(args.city || "");
   if (name === "convert_currency") return currencyTool(args.from || "", args.to || "", args.amount ?? 1);
   if (name === "get_time") return timeTool(args.zone || "", args.city || "");
+  // GitHub MCP tools (gh_ prefix) are discovered at runtime and proxied to
+  // the remote server; see js/github-mcp.js.
+  if (name.startsWith("gh_")) return githubMcp.ghCall(name, args);
   return { error: `Unknown tool "${name}".` };
 }
 

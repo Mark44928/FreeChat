@@ -1,7 +1,7 @@
 // FreeChat service worker.
 // Code (JS/CSS/HTML) is network-first so deployments take effect immediately;
 // the cache is the offline fallback. Media/icons stay cache-first.
-const VERSION = "freechat-v30";
+const VERSION = "freechat-v33";
 const MODELS_DEV_CACHE = "freechat-modelsdev-v1";
 const SHELL = [
   "./",
@@ -10,6 +10,8 @@ const SHELL = [
   "./js/app.js",
   "./js/chat.js",
   "./js/core.js",
+  "./js/github-mcp.js",
+  "./js/idb.js",
   "./js/markdown.js",
   "./manifest.webmanifest",
   "./assets/icon.svg",

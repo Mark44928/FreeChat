@@ -322,6 +322,31 @@
   backdrop-filter: blur(20px) saturate(1.6);
   -webkit-backdrop-filter: blur(20px) saturate(1.6);
 }
+/* Glossy Glass Dark — the light frost's night version: the same vivid
+   tri-color aurora (blue/pink/teal) dimmed over a dark ground, dark frost
+   panels with a cool light hairline. Apple's material rule (WWDC25): one
+   glass ships in light AND dark versions — the pair is explicit. */
+[data-theme="glossy-glass-dark"] {
+  --paper: #0e1424; --paper-2: #131a2e; --surface: #1a2238; --surface-2: #212a44;
+  --line: #2c3856; --line-strong: #3e4d74; --ink: #e8edfa; --ink-soft: #c4cde4; --muted: #7c88a8;
+  --accent: #7da2ff; --accent-ink: #0e1424; --accent-tint: #1c2b52; --user-card: #223055;
+  --glass-bg: color-mix(in srgb, #1a2338 58%, transparent);
+  --glass-blur: blur(20px) saturate(1.6);
+  --glass-border: color-mix(in srgb, #a8c4ff 22%, transparent);
+  --shadow-ring: 0 0 0 1px rgba(168,196,255,0.10) inset, 0 8px 28px -10px rgba(0,0,0,0.55);
+}
+[data-theme="glossy-glass-dark"] body {
+  background:
+    radial-gradient(60rem 40rem at 12% -8%, rgba(96,140,255,0.28), transparent 62%),
+    radial-gradient(52rem 36rem at 108% 12%, rgba(255,102,178,0.18), transparent 60%),
+    radial-gradient(56rem 44rem at 48% 118%, rgba(56,214,208,0.16), transparent 60%),
+    var(--paper);
+}
+[data-theme="glossy-glass-dark"] .sidebar {
+  background: color-mix(in srgb, #161e33 52%, transparent);
+  backdrop-filter: blur(20px) saturate(1.6);
+  -webkit-backdrop-filter: blur(20px) saturate(1.6);
+}
 /* Liquid Glass — Apple's 2025 material language (WWDC25 / HIG, Exa-verified):
    dark adaptive translucency with cool-white hairlines over a deep navy
    aurora. Per HIG the glass stays on the floating chrome layer (sidebar,
@@ -348,17 +373,42 @@
   backdrop-filter: blur(22px) saturate(1.7);
   -webkit-backdrop-filter: blur(22px) saturate(1.7);
 }
+/* Liquid Glass Light — the deep navy's daylight version: the same cyan-blue
+   identity and liquid blur signature on a light frost ground with a pale
+   blue aurora. Completes the family: Glossy and Liquid each ship light
+   AND dark, like Apple's monochrome glass tints. */
+[data-theme="liquid-glass-light"] {
+  --paper: #edf3fa; --paper-2: #e3ebf5; --surface: #f6fafd; --surface-2: #eaf1f8;
+  --line: #c5d4e4; --line-strong: #9fb3ca; --ink: #12233c; --ink-soft: #3a4d66; --muted: #6b7f96;
+  --accent: #0284c7; --accent-ink: #ffffff; --accent-tint: #d8ecf9; --user-card: #cfe6f6;
+  --glass-bg: color-mix(in srgb, #ffffff 55%, transparent);
+  --glass-blur: blur(22px) saturate(1.7);
+  --glass-border: color-mix(in srgb, #5fa8dd 28%, transparent);
+  --shadow-ring: 0 0 0 1px rgba(255,255,255,0.55) inset, 0 10px 34px -12px rgba(20,60,100,0.25);
+}
+[data-theme="liquid-glass-light"] body {
+  background:
+    radial-gradient(60rem 40rem at 18% -10%, rgba(59,130,246,0.20), transparent 62%),
+    radial-gradient(52rem 36rem at 110% 18%, rgba(139,92,246,0.14), transparent 60%),
+    radial-gradient(56rem 44rem at 50% 120%, rgba(34,211,238,0.16), transparent 60%),
+    var(--paper);
+}
+[data-theme="liquid-glass-light"] .sidebar {
+  background: color-mix(in srgb, #ffffff 52%, transparent);
+  backdrop-filter: blur(22px) saturate(1.7);
+  -webkit-backdrop-filter: blur(22px) saturate(1.7);
+}
 /* Shared glass fallbacks: no backdrop-filter support, or the OS asks to
    reduce transparency (Chromium honors prefers-reduced-transparency) →
    solid panels, no blur. The hairline border stays as the only visible
    edge in forced-colors mode. */
 @media (prefers-reduced-transparency: reduce) {
-  [data-theme="glossy-glass"], [data-theme="liquid-glass"] { --glass-bg: var(--surface); --glass-blur: none; }
-  [data-theme="glossy-glass"] .sidebar, [data-theme="liquid-glass"] .sidebar { background: var(--paper-2); backdrop-filter: none; -webkit-backdrop-filter: none; }
+  [data-theme="glossy-glass"], [data-theme="glossy-glass-dark"], [data-theme="liquid-glass"], [data-theme="liquid-glass-light"] { --glass-bg: var(--surface); --glass-blur: none; }
+  [data-theme="glossy-glass"] .sidebar, [data-theme="glossy-glass-dark"] .sidebar, [data-theme="liquid-glass"] .sidebar, [data-theme="liquid-glass-light"] .sidebar { background: var(--paper-2); backdrop-filter: none; -webkit-backdrop-filter: none; }
 }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  [data-theme="glossy-glass"], [data-theme="liquid-glass"] { --glass-bg: var(--surface); --glass-blur: none; }
-  [data-theme="glossy-glass"] .sidebar, [data-theme="liquid-glass"] .sidebar { background: var(--paper-2); backdrop-filter: none; -webkit-backdrop-filter: none; }
+  [data-theme="glossy-glass"], [data-theme="glossy-glass-dark"], [data-theme="liquid-glass"], [data-theme="liquid-glass-light"] { --glass-bg: var(--surface); --glass-blur: none; }
+  [data-theme="glossy-glass"] .sidebar, [data-theme="glossy-glass-dark"] .sidebar, [data-theme="liquid-glass"] .sidebar, [data-theme="liquid-glass-light"] .sidebar { background: var(--paper-2); backdrop-filter: none; -webkit-backdrop-filter: none; }
 }
 
 /* Font styles (orthogonal to theme): retarget the three font tokens */
@@ -1225,9 +1275,13 @@ a.cite:hover { text-decoration: underline; }
    later-injected custom-theme style) without leaning on source order. */
 html[data-lowgfx="on"] { --glass-bg: var(--surface); --glass-blur: none; }
 html[data-lowgfx="on"][data-theme="glossy-glass"] body,
-html[data-lowgfx="on"][data-theme="liquid-glass"] body { background: var(--paper); }
+html[data-lowgfx="on"][data-theme="glossy-glass-dark"] body,
+html[data-lowgfx="on"][data-theme="liquid-glass"] body,
+html[data-lowgfx="on"][data-theme="liquid-glass-light"] body { background: var(--paper); }
 html[data-lowgfx="on"][data-theme="glossy-glass"] .sidebar,
-html[data-lowgfx="on"][data-theme="liquid-glass"] .sidebar { background: var(--paper-2); }
+html[data-lowgfx="on"][data-theme="glossy-glass-dark"] .sidebar,
+html[data-lowgfx="on"][data-theme="liquid-glass"] .sidebar,
+html[data-lowgfx="on"][data-theme="liquid-glass-light"] .sidebar { background: var(--paper-2); }
 
 .chat-scroll::-webkit-scrollbar, .model-list::-webkit-scrollbar, .chat-list::-webkit-scrollbar, .settings-body::-webkit-scrollbar, .sidebar::-webkit-scrollbar { width: 8px; }
 .chat-scroll::-webkit-scrollbar-thumb, .model-list::-webkit-scrollbar-thumb, .chat-list::-webkit-scrollbar-thumb, .settings-body::-webkit-scrollbar-thumb, .sidebar::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 4px; }
