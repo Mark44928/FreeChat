@@ -540,6 +540,13 @@ check("image attach blocked on non-vision models with note", appSrc.includes("ca
 check("no silent vision model switch at send", !appSrc.includes("asking ${vision.id} instead"));
 check("suggestions container in HTML", html.includes('id="suggestions"') && !html.includes('data-prompt='));
 check("suggestions rolled per empty chat", appSrc.includes("rollSuggestions") && appSrc.includes("SUGGESTION_POOL") && appSrc.includes("suggestChatId") && appSrc.includes("Math.random()") && appSrc.includes("picked.length >= 6"));
+check("suggestion pool is large, well-formed, and unique", (() => {
+  const poolSrc = appSrc.slice(appSrc.indexOf("const SUGGESTION_POOL"), appSrc.indexOf("let suggestChatId"));
+  const labels = [...poolSrc.matchAll(/label: "([^"]+)"/g)].map((m) => m[1]);
+  const cats = [...poolSrc.matchAll(/cat: "([a-z]+)"/g)].map((m) => m[1]);
+  return labels.length >= 100 && new Set(labels).size === labels.length && cats.length === labels.length && cats.every((c) => c.length > 0);
+})());
+check("github suggestions only roll with a token", appSrc.includes('s.cat === "github" && !ghOn') && appSrc.includes("const ghOn = !!(store.get(LS.ghToken) || \"\").trim();"));
 const chatSrc = readFileSync(join(ROOT, "js/chat.js"), "utf8");
 check("gemini thought_signature preserved at parse", chatSrc.includes("thoughtSignatureOf") && chatSrc.includes("extra_content") && chatSrc.includes("thought_signature: c.sig"));
 check("gemini server-side tools flag scoped per gateway", chatSrc.includes("include_server_side_tool_invocations") && chatSrc.includes('gateway.id === "openrouter"') && chatSrc.includes('gateway.id === "requesty"') && chatSrc.includes("body.tool_config = { include_server_side_tool_invocations: true }"));

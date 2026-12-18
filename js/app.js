@@ -102,10 +102,12 @@ function saveKey(id, value) {
 
 let current = null; // active chat object
 
-// Starter suggestions: a pool modeled on the big apps (2 cards, reshuffled
-// per empty chat). Each entry demonstrates one capability; tap fills the
-// composer and sends, like the real thing. Stored per chat so a chat's set
-// is stable for its whole (empty) life; re-rolled on each new chat.
+// Starter suggestions: a pool modeled on the big apps (6 cards from
+// different categories, reshuffled per empty chat; GitHub cards only roll
+// when a GitHub MCP token is set). Each entry demonstrates one capability;
+// tap fills the composer and sends, like the real thing. Stored per chat so
+// a chat's set is stable for its whole (empty) life; re-rolled on each new
+// chat.
 const SUGGESTION_POOL = [
   // news & web
   { label: "Global news today?", prompt: "What is the global news today? Search the web and summarize the top stories with sources.", cat: "news" },
@@ -183,6 +185,70 @@ const SUGGESTION_POOL = [
   { label: "Latest iPhone news?", prompt: "What's the latest news on the newest iPhone? Search the web.", cat: "news" },
   { label: "Weather in Baguio tomorrow?", prompt: "What's the weather forecast for Baguio tomorrow? Use the tool.", cat: "weather" },
   { label: "EUR to PHP today?", prompt: "How much is 1 EUR in PHP right now? Use the tool.", cat: "money" },
+  // github (only rolled when a GitHub MCP token is set)
+  { label: "Triage my open issues", prompt: "List the open issues in my most recently active GitHub repository and group them by theme. Use the GitHub tools.", cat: "github" },
+  { label: "Summarize open PRs", prompt: "Summarize the open pull requests in my GitHub repos: title, age, and what's blocking each. Use the GitHub tools.", cat: "github" },
+  { label: "Repo health check", prompt: "I'll name a GitHub repo next. Check its open issues and recent commits and flag anything stale. Use the GitHub tools.", cat: "github" },
+  // translate
+  { label: "Thank you in 3 languages", prompt: "Translate \"thank you very much\" into Japanese, Korean, and Spanish, with a romanized pronunciation hint for each.", cat: "translate" },
+  { label: "Explain this idiom", prompt: "I'll paste an idiom next. Explain its literal and real meaning, plus one natural example sentence.", cat: "translate" },
+  { label: "Order food in Thai", prompt: "Teach me 6 phrases to order food in Bangkok, with pronunciation and a literal translation.", cat: "translate" },
+  // recipe
+  { label: "Dinner from 3 ingredients", prompt: "I'll name 3 ingredients next. Suggest one dinner I can make with them in under 30 minutes.", cat: "recipe" },
+  { label: "Chicken meal-prep recipe", prompt: "Give me one baked chicken recipe that portions into 4 lunch boxes, with cook time.", cat: "recipe" },
+  { label: "20-minute vegan lunch", prompt: "Suggest a vegan lunch I can make in 20 minutes with common supermarket ingredients.", cat: "recipe" },
+  { label: "Use up these leftovers", prompt: "I'll describe leftovers next. Suggest 2 things I can make from them.", cat: "recipe" },
+  // fitness
+  { label: "Couch-to-5k, week one", prompt: "Write a week-one couch-to-5k plan: 3 short sessions of walking and jogging intervals, no equipment.", cat: "fitness" },
+  { label: "Desk posture fixes", prompt: "Give me 4 quick fixes for desk posture I can start today, each taking under 20 seconds.", cat: "fitness" },
+  { label: "Beginner home workout", prompt: "Design a 20-minute beginner home workout, no equipment, with rest times.", cat: "fitness" },
+  // budget
+  { label: "First budget from my salary", prompt: "I'll share my monthly take-home next. Build me a simple 50/30/20 budget with real numbers.", cat: "budget" },
+  { label: "Cut my grocery bill", prompt: "Give me 6 practical ways to cut a grocery bill by 20% without eating the same meal every day.", cat: "budget" },
+  { label: "Emergency fund basics", prompt: "Explain emergency funds: how much, where to keep it, and the first step if I have zero.", cat: "budget" },
+  // security
+  { label: "Password habits that stick", prompt: "Give me 5 password and 2FA habits a normal person can actually keep. No gimmicks.", cat: "security" },
+  { label: "Is this link a scam?", prompt: "I'll paste a message or link next. Tell me the red flags and whether it looks like phishing.", cat: "security" },
+  { label: "Home wifi hardening", prompt: "Checklist to harden a home wifi: router, passwords, guests, updates. Plain language.", cat: "security" },
+  // productivity
+  { label: "Time-box my day", prompt: "I'll list my tasks next. Time-box them into a realistic day with breaks.", cat: "productivity" },
+  { label: "Inbox zero in 30 minutes", prompt: "Walk me through a 30-minute inbox-zero session, step by step.", cat: "productivity" },
+  { label: "Unstick my biggest task", prompt: "I'll describe the task I keep avoiding. Break it into a 10-minute first step and why it works.", cat: "productivity" },
+  // data
+  { label: "CSV to JSON", prompt: "I'll paste CSV next. Convert it to JSON and show both.", cat: "data" },
+  { label: "Table to bullets", prompt: "I'll paste a table next. Summarize it as 5 bullets a manager would care about.", cat: "data" },
+  { label: "Log lines to CSV", prompt: "I'll paste a few log lines next. Turn them into a clean CSV with columns you choose.", cat: "data" },
+  // games
+  { label: "Give me 5 good riddles", prompt: "Give me 5 riddles with answers hidden until I guess. Medium difficulty.", cat: "games" },
+  { label: "Text adventure, start", prompt: "Start a short text adventure: a night market at midnight. Give me 3 choices each turn.", cat: "games" },
+  { label: "Play 20 questions", prompt: "Let's play 20 questions. You think of something, I guess. Start now.", cat: "games" },
+  // kids
+  { label: "Black holes for a 7-year-old", prompt: "Explain black holes to a 7-year-old using a kitchen analogy.", cat: "kids" },
+  { label: "Why is the sky blue?", prompt: "Answer \"why is the sky blue?\" the way you'd answer a curious 6-year-old.", cat: "kids" },
+  { label: "Octopus fun facts", prompt: "Tell me 5 fun facts about octopuses that a kid would love.", cat: "kids" },
+  // compare
+  { label: "Pixel vs iPhone under ₱30k", prompt: "Compare a mid-range Pixel and an older iPhone under ₱30,000. Recommend one for a heavy texter.", cat: "compare" },
+  { label: "Kotlin or Java first?", prompt: "Should a beginner learn Kotlin or Java first in 2026? Give a straight answer with reasons.", cat: "compare" },
+  { label: "Rent vs buy, quick math", prompt: "Explain the rent-vs-buy math with a simple example: when does buying actually win?", cat: "compare" },
+  // career
+  { label: "Resume bullets from my week", prompt: "I'll describe what I did this week. Turn it into 4 strong resume bullets.", cat: "career" },
+  { label: "Interview: tell me about yourself", prompt: "Help me answer \"tell me about yourself\" for a junior dev interview: structure plus a 45-second example.", cat: "career" },
+  { label: "Ask-for-raise script", prompt: "Draft a short, confident script to ask for a raise, plus the 2 numbers I should bring.", cat: "career" },
+  // more of the classics
+  { label: "What changed in AI this week?", prompt: "Summarize the biggest AI developments this week with sources. Search the web.", cat: "news" },
+  { label: "Rain this week in Manila?", prompt: "Will it rain in Manila this week? Use the tool and give me the driest day.", cat: "weather" },
+  { label: "Diff vs merge, simply", prompt: "Explain the difference between diff and merge with a tiny example.", cat: "explain" },
+  { label: "SQL window function example", prompt: "Show one practical SQL window-function example with before/after rows.", cat: "code" },
+  { label: "Explain this stack trace", prompt: "I'll paste a stack trace next. Explain the root cause in plain language and the fix.", cat: "debug" },
+  { label: "Weekend project plan", prompt: "I'll describe an idea next. Turn it into a weekend project plan with a tiny first step.", cat: "plan" },
+  { label: "Follow-up email that gets replies", prompt: "I'll paste a thread next. Draft a short, polite follow-up email that gets a reply.", cat: "write" },
+  { label: "Two-sentence horror", prompt: "Write a two-sentence horror story set in an office pantry.", cat: "creative" },
+  { label: "Compound interest, quickly", prompt: "If I save ₱2,000 a month at 6% annual, how much in 5 years? Show the formula and the number.", cat: "math" },
+  { label: "Eye strain from screens", prompt: "Give me 4 evidence-based ways to reduce eye strain from screens.", cat: "health" },
+  { label: "One-day Manila on a budget", prompt: "Plan a one-day Manila trip on a tight budget: transit, food, one paid attraction.", cat: "travel" },
+  { label: "Drill me: multiplication tables", prompt: "Drill me on multiplication tables, mixed 2-12. One question at a time, then score me.", cat: "learn" },
+  { label: "Say no without guilt", prompt: "Give me 3 polite ways to say no to an extra task without over-explaining.", cat: "advice" },
+  { label: "Punny sock subscription names", prompt: "Invent 5 punny names for a sock subscription service. One line each.", cat: "humor" },
 ];
 
 let suggestChatId = null; // chat the current set was rolled for
@@ -200,8 +266,10 @@ function rollSuggestions(forChat) {
   }
   const picked = [];
   const seenCats = new Set();
+  const ghOn = !!(store.get(LS.ghToken) || "").trim();
   for (const s of pool) {
     if (picked.length >= 6) break;
+    if (s.cat === "github" && !ghOn) continue;
     if (seenCats.has(s.cat)) continue;
     seenCats.add(s.cat);
     picked.push(s);
