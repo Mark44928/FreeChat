@@ -9,7 +9,7 @@ Storage keys are `fc-*` (`fc-chat`, `fc-theme`, …, per-provider `fc-key-<id>`)
 ## Termux Notes
 
 - Working dir: `~/repos/FreeChat`
-- Use `TMPDIR=/data/data/com.termux/files/usr/tmp`; preview with `make start` (ES modules + SW need http, not file://).
+- Preview with `make start` (ES modules + SW need http, not file://).
 - No FHS paths, no root, no `sudo`.
 
 ## Invariants
