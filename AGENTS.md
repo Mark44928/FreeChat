@@ -2,7 +2,7 @@
 
 ## Project
 
-Static, dependency-free browser AI chat (formerly KeylessChat; repo, Pages path and working dir are now `FreeChat`). Six ES modules + one stylesheet + one HTML shell. Talks OpenAI-compatible chat to keyless Kilo/AI Horde gateways plus optional bring-your-own free-tier keys for Google AI Studio, Groq, OpenRouter (`:free` only), Requesty, Hanzo, Agnes, MegaNova and Z.ai GLM. CDN-only externals: markdown-it v15 (ESM), highlight.js (UMD + theme CSS), and pdf.js 4.10.38 (ESM + worker, lazy-imported from cdnjs only when a PDF is attached). Deploys to GitHub Pages as-is; no build step.
+Static, CDN-external browser AI chat (formerly KeylessChat; repo, Pages path and working dir are now `FreeChat`). Six ES modules + one stylesheet + one HTML shell. Talks OpenAI-compatible chat to keyless Kilo/AI Horde gateways plus optional bring-your-own free-tier keys for Google AI Studio, Groq, OpenRouter (`:free` only), Requesty, Hanzo, Agnes, MegaNova and Z.ai GLM. CDN-only externals: markdown-it v15 (ESM), highlight.js (UMD + theme CSS), and pdf.js 4.10.38 (ESM + worker, lazy-imported from cdnjs only when a PDF is attached). Deploys to GitHub Pages as-is; no build step.
 
 Storage keys are `fc-*` (`fc-chat`, `fc-theme`, …, per-provider `fc-key-<id>`); `migrateStorage()` copies legacy `kc-*` values on first run.
 
