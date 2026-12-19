@@ -48,11 +48,15 @@ export const GATEWAYS = {
     // No price flag in /models, and models.dev cost is list price (free
     // rows carry paid prices there). Exact chat shapes only: substring
     // "flash" leaked paid image/TTS/Live/Omni rows. Paid-only frontier
-    // and Pro names never list; Hydrogen is the free 4-series exception.
+    // and Pro names never list; Hydrogen is the free 4-series exception,
+    // and Helium (GA 2026-12-18) is free-of-charge on the AI Studio free
+    // tier (input + output per Google's pricing page), so it lists too.
     isFree: (m) => {
       const id = String(m.id || "").replace(/^models\//, "").toLowerCase();
       if (/-(carbon|neon|argon)([-@:]|$)/.test(id) || /-pro([-@:]|$)/.test(id)) return false;
       if (id === "gemini-4-hydrogen") return true;
+      if (/^gemini-helium([-@:]|$)/.test(id) && !/-(image|tts|live|audio|transcribe|embedding)/.test(id))
+        return true;
       if (/(^|\/)gemma-/.test(id)) return true;
       if (id.includes("omni")) return false;
       // Text-chat Flash only, optional -lite/-preview/-latest in any order:
