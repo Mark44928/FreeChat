@@ -27,6 +27,7 @@ const LS = {
   thinkPreview: "fc-think-preview",
   enterSend: "fc-enter-send",
   lowGfx: "fc-lowgfx",
+  handsfree: "fc-handsfree",
   onboard: "fc-onboarded",
   customThemes: "fc-custom-themes",
   customFont: "fc-custom-font",
@@ -1156,7 +1157,7 @@ function messageHtml(m, idx) {
       .join("");
     const body = m.content ? `<div class="u-text">${escapeHtml(m.content)}</div>` : "";
     const when = msgTimeHtml(m.ts);
-    return `<div class="msg msg-user" style="--i:${i}" data-msg="${idx}"><div class="bubble">${atts}${body}</div>${when}${countHtml(m)}<div class="msg-tools"><button class="mini" data-edit-msg="${idx}">Edit</button><button class="mini" data-copy-msg="${idx}">Copy</button><button class="mini is-danger" data-del-msg="${idx}">Delete</button></div></div>`;
+    return `<div class="msg msg-user" style="--i:${i}" data-msg="${idx}"><div class="bubble">${atts}${body}</div>${when}${countHtml(m)}<div class="msg-tools"><button class="mini" data-edit-msg="${idx}">Edit</button><button class="mini" data-fork-msg="${idx}">Fork</button><button class="mini" data-copy-msg="${idx}">Copy</button><button class="mini is-danger" data-del-msg="${idx}">Delete</button></div></div>`;
   }
   const listen = "speechSynthesis" in window ? `<button class="mini" data-listen="${idx}">Listen</button>` : "";
   const whenA = msgTimeHtml(m.ts);
@@ -1189,6 +1190,7 @@ function messageHtml(m, idx) {
     <div class="msg-tools">
       ${flag}
       <button class="mini" data-copy-msg="${idx}">Copy</button>
+      <button class="mini" data-fork-msg="${idx}">Fork</button>
       <button class="mini" data-regen="${idx}">${m.stopped || m.interrupted ? "Retry" : "Regenerate"}</button>
       ${listen}
       <button class="mini is-danger" data-del-msg="${idx}">Delete</button>
@@ -1410,6 +1412,9 @@ function wireMessageExtras() {
   $$("[data-regen]").forEach((b) =>
     b.addEventListener("click", () => regenerate(Number(b.dataset.regen)))
   );
+  $$("[data-fork-msg]").forEach((b) =>
+    b.addEventListener("click", () => forkFromMessage(Number(b.dataset.forkMsg)))
+  );
   $$("[data-edit-msg]").forEach((b) =>
     b.addEventListener("click", () => editMessage(Number(b.dataset.editMsg)))
   );
@@ -1459,7 +1464,7 @@ function editMessage(index) {
 // cleaned to speakable prose (code blocks skipped when prose exists),
 // chunked at sentence boundaries (Chromium truncates very long
 // utterances), and spoken with the preferred device voice.
-let ttsState = { index: null, chunks: [], pos: 0, timer: null };
+let ttsState = { index: null, chunks: [], pos: 0, timer: null, onDone: null };
 
 function speechText(md) {
   let s = String(md || "");
@@ -1510,12 +1515,13 @@ function pickVoice() {
 
 function stopTts(announce = true) {
   if (ttsState.timer) clearTimeout(ttsState.timer);
-  ttsState = { index: null, chunks: [], pos: 0, timer: null };
+  ttsState = { index: null, chunks: [], pos: 0, timer: null, onDone: null };
   try { window.speechSynthesis?.cancel(); } catch { /* no-op */ }
   $$("[data-listen]").forEach((b) => {
     b.textContent = "Listen";
     b.classList.remove("is-speaking");
   });
+  syncWakeLock();
   if (announce) toast("Stopped reading.", "info", 1200);
 }
 
@@ -1524,9 +1530,11 @@ function speakNext() {
   const text = ttsState.chunks[ttsState.pos];
   if (!text) {
     const idx = ttsState.index;
+    const done = ttsState.onDone; // hands-free continuation (dropped by stopTts)
     stopTts(false);
     const btn = document.querySelector(`[data-listen="${idx}"]`);
     if (btn) btn.textContent = "Listen";
+    if (done) done();
     return;
   }
   const u = new SpeechSynthesisUtterance(text);
@@ -1544,14 +1552,14 @@ function speakNext() {
   try { window.speechSynthesis.speak(u); } catch { stopTts(false); }
 }
 
-function listenTo(index) {
+function listenTo(index, onDone = null) {
   const m = current && current.messages[index];
   if (!m || !("speechSynthesis" in window)) return;
   if (window.speechSynthesis.getVoices().length === 0) {
     // Voices load async on Chromium; retry once after voiceschanged.
     const once = () => {
       window.speechSynthesis.removeEventListener("voiceschanged", once);
-      listenTo(index);
+      listenTo(index, onDone);
     };
     window.speechSynthesis.addEventListener("voiceschanged", once);
     setTimeout(() => window.speechSynthesis.removeEventListener("voiceschanged", once), 1200);
@@ -1565,21 +1573,123 @@ function listenTo(index) {
   stopTts(false);
   const plain = speechText(m.content || "");
   if (!plain) return;
-  ttsState = { index, chunks: speechChunks(plain), pos: 0, timer: null };
+  ttsState = { index, chunks: speechChunks(plain), pos: 0, timer: null, onDone };
   $$("[data-listen]").forEach((b) => {
     const on = Number(b.dataset.listen) === index;
     b.textContent = on ? "Stop" : "Listen";
     b.classList.toggle("is-speaking", on);
   });
   speakNext();
-  toast("Reading aloud… tap Stop to end.", "info", 1800);
+  syncWakeLock();
+  if (onDone) toast("Hands-free: reading the reply…", "info", 1800);
+  else toast("Reading aloud… tap Stop to end.", "info", 1800);
 }
 
 // Stop speech when the page is hidden/unloaded (no orphan audio).
 document.addEventListener("visibilitychange", () => {
   if (document.hidden && ttsState.index != null) stopTts(false);
+  else if (!document.hidden) syncWakeLock();
 });
 window.addEventListener("pagehide", () => stopTts(false));
+
+// Screen Wake Lock while a reply streams or is read aloud: phones otherwise
+// dim or lock mid-answer. Feature-detected; re-acquired on visibilitychange
+// (the platform releases the lock whenever a page gets hidden).
+let wakeLock = null;
+async function syncWakeLock() {
+  const need = !!(state.streaming || ttsState.index != null);
+  if (!need) {
+    if (wakeLock) {
+      try { await wakeLock.release(); } catch { /* no-op */ }
+      wakeLock = null;
+    }
+    return;
+  }
+  if (wakeLock || !navigator.wakeLock || typeof navigator.wakeLock.request !== "function") return;
+  if (document.visibilityState !== "visible") return;
+  try {
+    wakeLock = await navigator.wakeLock.request("screen");
+    wakeLock.addEventListener("release", () => { wakeLock = null; });
+  } catch {
+    wakeLock = null;
+  }
+}
+
+// ---------- Dictation + hands-free conversation ----------
+// Web Speech recognition (Chrome/Android + Safari). One path serves the mic
+// button (fills the composer) and hands-free mode (auto-sends on end).
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let recog = null;
+let micBase = "";
+
+function startDictation({ autoSend = false } = {}) {
+  const micBtn = $("#mic");
+  if (!SR || recog || !micBtn) return;
+  recog = new SR();
+  recog.lang = navigator.language || "en-US";
+  recog.interimResults = true;
+  recog.continuous = false;
+  micBase = autoSend ? "" : ($("#input")?.value || "");
+  let finalText = "";
+  recog.onresult = (ev) => {
+    let interim = "";
+    for (const r of ev.results) {
+      if (r.isFinal) finalText += r[0].transcript;
+      else interim += r[0].transcript;
+    }
+    const inp = $("#input");
+    if (inp) {
+      inp.value = (micBase + (micBase && finalText ? " " : "") + finalText + interim).trimStart();
+      autoGrow();
+    }
+  };
+  recog.onend = () => {
+    recog = null;
+    micBtn.classList.remove("listening");
+    if (!autoSend) return;
+    const q = finalText.trim();
+    if (handsFreeOn && q) send(q);
+    else if (handsFreeOn) toast("Hands-free stopped — didn't catch a question.", "info", 2600);
+  };
+  recog.onerror = () => {
+    recog = null;
+    micBtn.classList.remove("listening");
+    toast("Dictation stopped (mic permission or network?).", "error", 3000);
+  };
+  micBtn.classList.add("listening");
+  try { recog.start(); } catch { micBtn.classList.remove("listening"); recog = null; }
+}
+
+function stopDictation() {
+  if (!recog) return;
+  try { recog.stop(); } catch { /* no-op */ }
+}
+
+// Hands-free voice: after a finished reply, speak it (the existing TTS path)
+// and then reopen the mic for the next question, which auto-sends on end.
+// Every hop goes through the normal send() gates; an explicit Stop, turning
+// the setting off, or a visible page-hide ends the loop.
+let handsFreeOn = false;
+function applyHandsFree(on) {
+  const v = on === false || on === "off" ? "off" : "on";
+  store.set(LS.handsfree, v);
+  handsFreeOn = v === "on";
+  const sel = $("#handsfree-toggle");
+  if (sel) sel.value = v;
+  if (!handsFreeOn) {
+    stopDictation();
+    if (ttsState.onDone) stopTts(false); // auto-speak only; a manual Listen keeps going
+  }
+}
+
+function handsFreeAfterReply(index) {
+  if (!handsFreeOn || !("speechSynthesis" in window) || !SR) return;
+  listenTo(index, () => {
+    if (!handsFreeOn) return;
+    toast("Hands-free: listening…", "info", 1800);
+    startDictation({ autoSend: true });
+  });
+}
 
 function renderContext() {
   const meta = currentModelMeta();
@@ -1806,6 +1916,7 @@ async function send(text, presetFiles) {
   const bubble = $("#messages").lastElementChild?.querySelector(".bubble");
   bubble?.classList.add("is-streaming");
   state.streaming = true;
+  syncWakeLock();
   setMascot("thinking");
   $("#send").disabled = true;
   $("#stop").hidden = false;
@@ -1953,6 +2064,10 @@ async function send(text, presetFiles) {
     renderChat();
     announceDone("Reply complete.");
     setMascot("happy");
+    if (handsFreeOn && (assistant.content || "").trim()) {
+      const doneIdx = current.messages.indexOf(assistant);
+      if (doneIdx >= 0) handsFreeAfterReply(doneIdx);
+    }
     setTimeout(() => setMascot("idle"), 1300);
     maybeRefocusComposer();
   } catch (err) {
@@ -2002,6 +2117,7 @@ async function send(text, presetFiles) {
     state.abort = null;
     $("#send").disabled = false;
     $("#stop").hidden = true;
+    syncWakeLock();
     renderContext();
   }
 }
@@ -2012,6 +2128,31 @@ function showError(msg, kind) {
   if (kind === "context") {
     box.hidden = false;
   }
+}
+
+// Branch the open chat from one message: a new chat holding every message up
+// to and including `index`, switched to immediately. Secret chats fork secret
+// (never persisted); shared-link copies fork into a normal chat.
+function forkFromMessage(index) {
+  if (!current || state.streaming) return;
+  const now = Date.now();
+  const fork = core.forkChat(
+    current,
+    index,
+    "c" + now.toString(36),
+    now,
+    state.model || current.model || ""
+  );
+  state.chats.unshift(fork);
+  state.activeId = fork.id;
+  current = fork;
+  if (!fork.secret) localStorage.setItem(LS.active, fork.id);
+  saveChats();
+  renderChatList();
+  renderChat();
+  restoreDraft();
+  $("#input").focus();
+  toast("Forked a new chat from this message.", "ok", 2200);
 }
 
 function regenerate(index) {
@@ -2156,8 +2297,9 @@ function renderChatList() {
   const q = (state.chatQuery || "").trim().toLowerCase();
   const visible = state.chats
     .filter((c) => !c.secret)
-    .filter((c) => !q || (c.title || "").toLowerCase().includes(q))
-    .sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || (b.updated || 0) - (a.updated || 0));
+    .map((c) => ({ c, hit: q ? core.chatSearch(c, q) : null }))
+    .filter((x) => !q || x.hit)
+    .sort((a, b) => (b.c.pinned ? 1 : 0) - (a.c.pinned ? 1 : 0) || (b.c.updated || 0) - (a.c.updated || 0));
   if (!visible.length) {
     list.innerHTML = q
       ? `<div class="empty">No chats match “${escapeHtml(q)}”</div>`
@@ -2166,9 +2308,9 @@ function renderChatList() {
   }
   list.innerHTML = visible
     .map(
-      (c) => `<div class="chat-wrap ${c.secret ? "secret" : ""}">
+      ({ c, hit }) => `<div class="chat-wrap ${c.secret ? "secret" : ""}">
       <button class="chat-row ${c.id === state.activeId ? "active" : ""}" data-id="${c.id}" ${c.secret ? 'data-secret="1"' : ""} aria-current="${c.id === state.activeId ? "page" : "false"}">
-        <span class="c-title">${c.pinned ? '📌 ' : ""}${c.secret ? "🔒 " : ""}${escapeHtml(c.title || "Chat")}</span>${getDraft(c.id) ? '<span class="c-draft" title="Has an unsent draft">✎ Draft</span>' : ""}
+        <span class="c-main"><span class="c-title">${c.pinned ? '📌 ' : ""}${c.secret ? "🔒 " : ""}${escapeHtml(c.title || "Chat")}</span>${hit && hit.snippet ? `<span class="c-snippet">${escapeHtml(hit.snippet)}</span>` : ""}</span>${getDraft(c.id) ? '<span class="c-draft" title="Has an unsent draft">✎ Draft</span>' : ""}
       </button>
       <button class="chat-menu-btn" data-menu="${c.id}" aria-haspopup="menu" aria-label="More actions for ${escapeAttr(c.title || "Chat")}" title="More actions">⋯</button>
       <div class="chat-menu" role="menu" hidden>
@@ -4115,6 +4257,7 @@ function wire() {
   $("#think-preview-toggle")?.addEventListener("change", (e) => applyThinkPreview(e.target.value));
   $("#enter-send-toggle")?.addEventListener("change", (e) => applyEnterSend(e.target.value));
   $("#lowgfx-toggle")?.addEventListener("change", (e) => applyLowGfx(e.target.value));
+  $("#handsfree-toggle")?.addEventListener("change", (e) => applyHandsFree(e.target.value));
   $("#composer").addEventListener("submit", (e) => {
     e.preventDefault();
     send();
@@ -4161,39 +4304,14 @@ function wire() {
     if (document.visibilityState === "hidden") flushDrafts();
   });
 
-  // Voice input (Web Speech recognition; Chrome/Android + Safari).
-  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  // Voice input (Web Speech recognition; Chrome/Android + Safari). The
+  // helpers above own the state so hands-free mode reuses the same path.
   const micBtn = $("#mic");
   if (SR && micBtn) {
     micBtn.hidden = false;
-    let recog = null;
-    let baseText = "";
     micBtn.addEventListener("click", () => {
-      if (recog) {
-        recog.stop();
-        recog = null;
-        micBtn.classList.remove("listening");
-        return;
-      }
-      recog = new SR();
-      recog.lang = (navigator.language || "en-US");
-      recog.interimResults = true;
-      recog.continuous = false;
-      baseText = $("#input").value;
-      let finalText = "";
-      recog.onresult = (ev) => {
-        let interim = "";
-        for (const r of ev.results) {
-          if (r.isFinal) finalText += r[0].transcript;
-          else interim += r[0].transcript;
-        }
-        $("#input").value = (baseText + (baseText && finalText ? " " : "") + finalText + interim).trimStart();
-        autoGrow();
-      };
-      recog.onend = () => { recog = null; micBtn.classList.remove("listening"); };
-      recog.onerror = () => { recog = null; micBtn.classList.remove("listening"); toast("Dictation stopped (mic permission or network?).", "error", 3000); };
-      micBtn.classList.add("listening");
-      try { recog.start(); } catch { micBtn.classList.remove("listening"); recog = null; }
+      if (recog) stopDictation();
+      else startDictation({ autoSend: false });
     });
   }
   // Paste images/files straight into the composer (screenshot flow).
@@ -4368,6 +4486,7 @@ async function boot() {
   applyThinkPreview(store.get(LS.thinkPreview) || "on");
   applyEnterSend(store.get(LS.enterSend) || "on");
   applyLowGfx(store.get(LS.lowGfx) || "off");
+  applyHandsFree(store.get(LS.handsfree) || "off");
   githubMcp.ghSetToken(store.get(LS.ghToken) || "");
   githubMcp.ghSetReadonly(store.get(LS.ghReadonly) !== "off");
   // Phones always start with the drawer closed; a stored "open" is a desktop

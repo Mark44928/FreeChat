@@ -945,9 +945,48 @@ check("tool text extraction joins text blocks, marks other content, honours isEr
 check("tool text falls back to structuredContent and caps oversized results", (() => { const s = githubMcp.extractToolText({ structuredContent: { a: 1 } }); const big = githubMcp.extractToolText({ content: [{ type: "text", text: "x".repeat(40000) }] }); return s === '{"a":1}' && big.length < 40000 && big.includes("truncated"); })());
 check("core routes gh_ tool calls to the MCP client", (() => { const coreSrc = readFileSync(join(ROOT, "js/core.js"), "utf8"); return /import \* as githubMcp from "\.\/github-mcp\.js";/.test(coreSrc) && /name\.startsWith\("gh_"\)/.test(coreSrc) && /githubMcp\.ghCall\(name, args\)/.test(coreSrc); })());
 check("app wires the GitHub MCP settings (token + read-only + status + send tools)", appSrc.includes('from "./github-mcp.js"') && appSrc.includes("githubMcp.ghSetToken") && appSrc.includes("githubMcp.ghSetReadonly") && appSrc.includes("githubMcp.ghWarm") && appSrc.includes("tools: [...core.TOOLS, ...ghTools],") && appSrc.includes("fc-github-token") && appSrc.includes("fc-github-readonly") && html.includes('id="key-github"') && html.includes('id="gh-readonly"') && html.includes('id="key-status-github"'));
-check("service worker precaches js/github-mcp.js and version bumped", (() => { const sw = readFileSync(join(ROOT, "sw.js"), "utf8"); return /SHELL = \[[\s\S]*?\.\/js\/github-mcp\.js/.test(sw) && /freechat-v33/.test(sw); })());
+check("service worker precaches js/github-mcp.js and version bumped", (() => { const sw = readFileSync(join(ROOT, "sw.js"), "utf8"); const v = Number((sw.match(/freechat-v(\d+)/) || [, "0"])[1]); return /SHELL = \[[\s\S]*?\.\/js\/github-mcp\.js/.test(sw) && v >= 33; })());
 check("Makefile lints js/github-mcp.js", readFileSync(join(ROOT, "Makefile"), "utf8").includes("js/github-mcp.js"));
 check("summariseTool echoes a gh_ result tail", summariseTool("gh_list_issues", {}, "5 issues found") === "5 issues found" && summariseTool("gh_x", {}, "") === "");
+
+// ---------- Chat UX: full-text search, fork, hands-free voice, wake lock ----------
+check("chatSearch matches message bodies with a snippet and honours title hits", (() => {
+  const chat = { title: "Weekend plans", messages: [
+    { role: "user", content: "Hello" },
+    { role: "assistant", content: "Try the new RAMEN place near the station tomorrow." },
+  ] };
+  const hit = core.chatSearch(chat, "ramen");
+  return !!hit && hit.hits === 1 && hit.snippet.includes("RAMEN") &&
+    core.chatSearch(chat, "zzz") === null && core.chatSearch(chat, "") === null &&
+    core.chatSearch({ title: "Ramen notes", messages: [] }, "ramen").hits === 1;
+})());
+check("chatSearch counts repeated hits across title and messages", (() => {
+  const chat = { title: "ramen", messages: [{ role: "user", content: "ramen ramen" }] };
+  return core.chatSearch(chat, "RAMEN").hits === 3;
+})());
+check("forkChat slices through the message, deep-copies, keeps secret / drops shared", (() => {
+  const src = { id: "a", title: "Chat", model: "old", secret: false, messages: [
+    { role: "user", content: "q", attachments: [{ name: "x.txt", kind: "text", text: "t" }] },
+    { role: "assistant", content: "a" },
+    { role: "user", content: "later" },
+  ] };
+  const fork = core.forkChat(src, 1, "cnew", 123, "m2");
+  fork.messages[0].attachments[0].text = "changed";
+  const shared = core.forkChat({ ...src, shared: true, secret: false }, 0, "x", 1, "m");
+  const secret = core.forkChat({ ...src, secret: true, title: "🔒 Secret chat" }, 0, "x", 1, "m");
+  return fork.id === "cnew" && fork.title === "Chat (fork)" && fork.messages.length === 2 &&
+    fork.messages[1].content === "a" && src.messages[0].attachments[0].text === "t" &&
+    fork.secret === false && fork.updated === 123 && fork.model === "m2" && !("shared" in fork) &&
+    shared.secret === false && !("shared" in shared) && secret.secret === true &&
+    secret.title === "Secret chat (fork)";
+})());
+check("sidebar search, fork button, hands-free and wake lock wired", appSrc.includes("core.chatSearch(c, q)") &&
+  appSrc.includes('class="c-snippet"') && cssSrcForThemes.includes(".c-snippet") &&
+  appSrc.includes('data-fork-msg="${idx}"') && appSrc.includes("forkFromMessage") && appSrc.includes("core.forkChat(") &&
+  html.includes('id="handsfree-toggle"') && appSrc.includes("fc-handsfree") && appSrc.includes("applyHandsFree") &&
+  appSrc.includes("handsFreeAfterReply") && appSrc.includes("startDictation({ autoSend: true })") && appSrc.includes("ttsState.onDone") &&
+  appSrc.includes("navigator.wakeLock") && appSrc.includes("syncWakeLock();"));
+check("service worker version bumped for the chat UX shell", (() => { const sw = readFileSync(join(ROOT, "sw.js"), "utf8"); return Number((sw.match(/freechat-v(\d+)/) || [, "0"])[1]) >= 34; })());
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

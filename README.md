@@ -4,9 +4,9 @@
 
 **A polished AI chat with no login.** Switch between free **Kilo** and **AI Horde** models in one dropdown — or paste your own free-tier key for **Google AI Studio**, **Groq**, **OpenRouter** (`:free` only), **Requesty**, **Hanzo**, **Agnes**, **MegaNova** and **Z.ai GLM** and use their free-ranked models too. Attach images and text files, use the weather tool, pick reasoning effort, and choose from 36 themes and 19 font styles. Everything runs in your browser; chats stay on your device and keys stay only in your browser.
 
-**Live:** https://mark44928.github.io/KeylessChat/
+**Live:** https://mark44928.github.io/FreeChat/
 
-> Renamed from KeylessChat. The GitHub repo and Pages URL stay `KeylessChat` until the repo itself is renamed on GitHub; Existing chats/settings migrate automatically (`kc-*` → `fc-*` localStorage keys).
+> Renamed from KeylessChat: the GitHub repo, Pages URL and working dir are now `FreeChat`. Existing chats/settings migrate automatically (`kc-*` → `fc-*` localStorage keys).
 
 ## Why
 
@@ -23,6 +23,10 @@ No server of ours sits in the middle. Your prompts go straight to the gateway yo
 - **Reasoning effort** — a visible pill in the top bar. Levels come from the model's own catalog entry (`opencode.reasoning_options`: `effort` / `toggle`), with a safe fallback ladder for reasoning-capable models that don't publish levels. Models without reasoning show a disabled control instead of disappearing.
 - **Streaming replies** with a stop button and regenerate.
 - **Drafts that stick** — unsent composer text is saved per chat as you type (Telegram-style): switch away and back, or reload, and it's waiting for you; the sidebar marks those chats with a ✎ Draft pill (no reordering). Sending or emptying the input clears it; a secret chat's draft never leaves memory.
+- **Full-text sidebar search** — the sidebar search matches message bodies, not just titles (case-insensitive); matching chats show a one-line snippet around the first hit, and the count includes title + body matches.
+- **Fork from any message** — a **Fork** button on user and assistant messages branches a new chat from that point, deep-copying everything through that message. Secret chats fork secret (never persisted); shared-link copies fork into a normal chat.
+- **Hands-free voice** — Settings → Appearance → Hands-free voice: each finished reply is read aloud (the existing Listen/TTS path), then the mic reopens for your next question and sends it when you stop speaking. Tap the mic/Stop or turn the setting off to end the loop; needs Web Speech dictation + speechSynthesis.
+- **Screen stays awake** — Screen Wake Lock while a reply streams or is read aloud (feature-detected, re-acquired when the tab comes back) so phones don't lock mid-answer.
 - **Message actions** — Copy on every turn, Edit & resend on your messages, Regenerate/Retry on answers, and Delete (turn-aware, with undo) on anything. Each bubble carries a small `~N tok` size estimate that agrees with the context meter.
 - **Export & import** — every chat downloads as Markdown, JSON, or plain text. The bulk backup lives in **Settings → Chats**: "Export all chats" saves every saved chat as one JSON file (secret chats are never included there), "Download Markdown" saves just the current chat as a readable .md file — title, turns, timestamps, attachment names, sources (a deliberate single-chat export: secret chats included, at your request) — and "Import chats" loads one back through a validated, field-whitelisted parser (tool turns and oversized payloads are refused, unknown fields are dropped — nothing is uploaded anywhere).
 - **Files** — images (vision models), text/code files, and **PDFs** — PDF text is extracted locally in the browser with pdf.js (pinned CDN build, loaded on first use; the file never leaves the device) and attached as text like any other file, capped at 200 KB. Scanned PDFs with no text layer report that OCR isn't available. Drag & drop or picker, 12 MB / 4-file guards. Attachments render inside your bubble (thumbnail or file chip) and count against the context meter.

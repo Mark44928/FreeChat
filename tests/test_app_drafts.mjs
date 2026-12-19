@@ -91,7 +91,7 @@ globalThis.requestAnimationFrame = (cb) => cb(); // synchronous: paints are dete
 // Recording window listeners: the pagehide-flush check fires what wire() registered.
 globalThis.addEventListener = (t, fn) => { (winL[t] ||= []).push(fn); };
 globalThis.window = globalThis;
-Object.defineProperty(globalThis, "location", { value: { href: "https://mark44928.github.io/KeylessChat/", protocol: "https:", hash: "", search: "", pathname: "/KeylessChat/", replaceState() {}, assign() {} }, configurable: true });
+Object.defineProperty(globalThis, "location", { value: { href: "https://mark44928.github.io/FreeChat/", protocol: "https:", hash: "", search: "", pathname: "/FreeChat/", replaceState() {}, assign() {} }, configurable: true });
 globalThis.speechSynthesis = undefined;
 
 // Controllable SSE stream: the test pushes chunks; each read() delivers one

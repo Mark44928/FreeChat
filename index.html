@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400..600;1,9..144,400..600&family=Inter:wght@400;500;600&family=VT323&family=IBM+Plex+Sans:wght@400;600&family=Share+Tech&family=Special+Elite&family=Merriweather:wght@400;700&family=Nunito:wght@400;600;800&family=Oswald:wght@400;500&family=Caveat:wght@500;600&family=Zilla+Slab:wght@400;600&family=Fira+Sans:wght@400;500;600&family=Space+Grotesk:wght@400;500;600&family=Manrope:wght@400;600&family=Cormorant+Garamond:wght@500;600&family=Lora:wght@400;600&family=Work+Sans:wght@400;600&family=Archivo:wght@400;600;800&family=Google+Sans:wght@400;500;600;700&family=Google+Sans+Flex:opsz,wght@1..144,400..700&family=Comic+Neue:wght@400;700&display=swap" rel="stylesheet">
-<link rel="canonical" href="https://mark44928.github.io/KeylessChat/">
+<link rel="canonical" href="https://mark44928.github.io/FreeChat/">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png">
 <meta name="apple-mobile-web-app-title" content="FreeChat">
@@ -19,11 +19,11 @@
 <meta property="og:site_name" content="Mark44928">
 <meta property="og:title" content="FreeChat — free AI chat, no login">
 <meta property="og:description" content="Chat with free models. No login; optional your-own-key free tiers. Attach files, weather tool, reasoning effort, themes.">
-<meta property="og:url" content="https://mark44928.github.io/KeylessChat/">
+<meta property="og:url" content="https://mark44928.github.io/FreeChat/">
 <meta name="twitter:card" content="summary">
 <meta name="twitter:title" content="FreeChat — free AI chat, no login">
 <meta name="twitter:description" content="Chat with free Kilo models. No login, no server; optional free-tier keys stay in your browser.">
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebApplication", "name": "FreeChat", "url": "https://mark44928.github.io/KeylessChat/", "description": "Free AI chat app: free Kilo models plus optional free-tier keys, file attachments, weather and web tools, themes, no login.", "author": {"@type": "Person", "name": "Mark44928", "url": "https://github.com/Mark44928"}, "license": "https://github.com/Mark44928/KeylessChat/blob/main/LICENSE", "applicationCategory": "UtilitiesApplication", "operatingSystem": "Android, iOS, Windows, macOS, Linux", "browserRequirements": "Requires JavaScript"}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "WebApplication", "name": "FreeChat", "url": "https://mark44928.github.io/FreeChat/", "description": "Free AI chat app: free Kilo models plus optional free-tier keys, file attachments, weather and web tools, themes, no login.", "author": {"@type": "Person", "name": "Mark44928", "url": "https://github.com/Mark44928"}, "license": "https://github.com/Mark44928/FreeChat/blob/main/LICENSE", "applicationCategory": "UtilitiesApplication", "operatingSystem": "Android, iOS, Windows, macOS, Linux", "browserRequirements": "Requires JavaScript"}</script>
 <link rel="preconnect" href="https://ai-gateway.kilo.ai">
 <link rel="preconnect" href="https://cdn.jsdelivr.net">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.12.0/styles/github-dark.min.css">
@@ -217,6 +217,8 @@
         <label class="set-row"><span>Thinking preview</span><select id="think-preview-toggle"><option value="on">On</option><option value="off">Off</option></select></label>
         <label class="set-row"><span>Send with Enter</span><select id="enter-send-toggle"><option value="on">On</option><option value="off">Off</option></select></label>
         <label class="set-row"><span>Low graphics</span><select id="lowgfx-toggle"><option value="on">On</option><option value="off">Off</option></select></label>
+        <label class="set-row"><span>Hands-free voice</span><select id="handsfree-toggle"><option value="on">On</option><option value="off">Off</option></select></label>
+        <p class="set-hint">Hands-free voice: each finished reply is read aloud, then the mic reopens for your next question and sends it when you stop speaking. Needs dictation and speech support (Chrome/Android, Safari) — off by default.</p>
       </section>
       <section class="set-group" aria-labelledby="set-custom-themes">
         <h2 id="set-custom-themes">Custom themes <small>on-device</small></h2>

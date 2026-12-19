@@ -1115,6 +1115,59 @@ export function pdfTextFromItems(items) {
   return out.replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
 }
 
+// Full-text chat search (sidebar): title + message bodies, case-insensitive.
+// Returns null on no match, else { hits, snippet } where snippet is a short
+// excerpt around the first body hit (empty when only the title matched).
+export function chatSearch(chat, query) {
+  const q = String(query || "").trim().toLowerCase();
+  if (!q || !chat) return null;
+  let hits = 0;
+  if (String(chat.title || "").toLowerCase().includes(q)) hits += 1;
+  let snippet = "";
+  const msgs = Array.isArray(chat.messages) ? chat.messages : [];
+  for (const m of msgs) {
+    const text = String((m && m.content) || "");
+    if (!text) continue;
+    const low = text.toLowerCase();
+    let from = 0;
+    let at;
+    while ((at = low.indexOf(q, from)) !== -1) {
+      hits += 1;
+      if (!snippet) {
+        const start = Math.max(0, at - 26);
+        const end = Math.min(text.length, at + q.length + 44);
+        snippet =
+          (start > 0 ? "…" : "") +
+          text.slice(start, end).replace(/\s+/g, " ").trim() +
+          (end < text.length ? "…" : "");
+      }
+      from = at + q.length;
+      if (hits >= 200) return { hits, snippet };
+    }
+  }
+  return hits ? { hits, snippet } : null;
+}
+
+// Branch a chat from a message: a new chat holding every message up to and
+// including msgIndex, deep-copied so later edits never leak between branches.
+// Secret chats stay secret (never persisted); shared-link copies fork into a
+// normal chat (same rule as sending from a shared chat).
+export function forkChat(chat, msgIndex, id, now, model = "") {
+  const msgs = Array.isArray(chat && chat.messages) ? chat.messages : [];
+  const cut = Math.max(-1, Math.min(msgs.length - 1, Number(msgIndex)));
+  const baseTitle =
+    String((chat && chat.title) || "Chat").replace(/^🔒\s*/, "").trim() || "Chat";
+  return {
+    id: String(id || "fork"),
+    title: baseTitle + " (fork)",
+    messages: cut >= 0 ? JSON.parse(JSON.stringify(msgs.slice(0, cut + 1))) : [],
+    model: String(model || (chat && chat.model) || ""),
+    custom: "",
+    secret: !!(chat && chat.secret && !chat.shared),
+    updated: Number(now) || 0,
+  };
+}
+
 export const TOOLS = [WEATHER_TOOL, WEB_SEARCH_TOOL, FETCH_TOOL, AIR_TOOL, CURRENCY_TOOL, TIME_TOOL];
 
 export async function runTool(name, args) {

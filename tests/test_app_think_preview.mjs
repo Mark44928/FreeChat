@@ -88,7 +88,7 @@ globalThis.XMLSerializer = class { serializeToString() { return ""; } };
 globalThis.requestAnimationFrame = (cb) => cb(); // synchronous: paints are deterministic
 globalThis.addEventListener = () => {};
 globalThis.window = globalThis;
-Object.defineProperty(globalThis, "location", { value: { href: "https://mark44928.github.io/KeylessChat/", protocol: "https:", hash: "", pathname: "/KeylessChat/" }, configurable: true });
+Object.defineProperty(globalThis, "location", { value: { href: "https://mark44928.github.io/FreeChat/", protocol: "https:", hash: "", pathname: "/FreeChat/" }, configurable: true });
 globalThis.speechSynthesis = undefined;
 
 // Controllable SSE stream: the test pushes chunks; each read() delivers one

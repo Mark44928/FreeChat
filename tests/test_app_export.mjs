@@ -91,7 +91,7 @@ globalThis.XMLSerializer = class { serializeToString() { return ""; } };
 globalThis.requestAnimationFrame = (cb) => cb();
 globalThis.addEventListener = () => {};
 globalThis.window = globalThis;
-Object.defineProperty(globalThis, "location", { value: { href: "https://mark44928.github.io/KeylessChat/", protocol: "https:", hash: "", pathname: "/KeylessChat/" }, configurable: true });
+Object.defineProperty(globalThis, "location", { value: { href: "https://mark44928.github.io/FreeChat/", protocol: "https:", hash: "", pathname: "/FreeChat/" }, configurable: true });
 globalThis.speechSynthesis = undefined;
 // Download mocks: deterministic blob URL, anchor clicks captured on created.
 Object.defineProperty(globalThis.URL, "createObjectURL", { value: () => "blob:mock-freechat", configurable: true });

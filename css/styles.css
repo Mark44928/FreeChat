@@ -623,6 +623,10 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .chat-row:hover { background: color-mix(in srgb, var(--surface-2) 82%, transparent); color: var(--ink); }
 .chat-row.active { background: var(--surface); color: var(--ink); box-shadow: var(--shadow-ring); border: 1px solid var(--line); }
 .c-title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; }
+/* Chat row body: title + optional search-match snippet (full-text sidebar search). */
+.c-main { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; }
+.c-main .c-title { flex: none; max-width: 100%; }
+.c-snippet { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10.5px; color: var(--muted); }
 /* Unsent-composer marker in the chat list (✎ Draft pill — never reorders). */
 .c-draft { flex: 0 0 auto; margin-left: 6px; font-size: 10.5px; color: var(--accent); white-space: nowrap; }
 .btn-settings {
