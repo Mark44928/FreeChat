@@ -520,6 +520,29 @@ function topUpCaps(gw, m) {
 
 const derivedGateways = new Set(["agnes", "zai"]);
 
+function sandbasePriceFree(price) {
+  if (!price) return false;
+  if (price.model === "free") return true;
+  const tok = price.usd_per_million_tokens || {};
+  return Number(tok.input) === 0 && Number(tok.output) === 0;
+}
+
+function mapSandbaseCatalog(rows) {
+  return rows
+    .filter((m) => m && m.type === "llm" && Array.isArray(m.tags) && m.tags.includes("chat"))
+    .filter((m) => sandbasePriceFree(m.price))
+    .map((m) => ({
+      id: m.name,
+      limit: { context: Number(m.context_length) || 0 },
+      supported_parameters: [
+        ...(m.tags.includes("function_calling") || m.tags.includes("structured_output") ? ["tools"] : []),
+        ...(m.tags.includes("reasoning") ? ["reasoning"] : []),
+      ],
+      capabilities: { vision: m.tags.includes("vision") === true },
+      _sandbaseFree: true,
+    }));
+}
+
 function synthesizeDerivedRows(gw, rows) {
   if (!derivedGateways.has(gw.id) || !modelIndex) return rows;
   const have = new Set(rows.map((m) => String(m.id || "").replace(/^models\//, "")));
@@ -540,7 +563,7 @@ function mapCatalogRows(gw, rows) {
       // provider-scoped models.dev facts when present; freeIndexFilter
       // fails closed if they're missing, paid, non-text, or deprecated.
       let row = m;
-      if ((derivedGateways.has(gw.id) || gw.id === "nvidia") && modelIndex && m.id) {
+      if (derivedGateways.has(gw.id) && modelIndex && m.id) {
         const hit = core.providerIndexLookup(modelIndex, gw.id, m.id);
         if (hit) {
           row = {
@@ -642,6 +665,26 @@ async function loadModels({ force = false } = {}) {
     }
     if (cachedGate && Array.isArray(cachedGate.rows)) {
       perGate[gw.id] = mapCatalogRows(gw, cachedGate.rows);
+    }
+    // SandBase's OpenAI list endpoint is identity-only and key-gated, but its
+    // public catalog snapshot carries live pricing: filter free chat models
+    // from there instead of hardcoding ids.
+    if (gw.catalogKind === "sandbase") {
+      try {
+        const catRes = await fetchWithTimeout(gw.catalogUrl, {});
+        if (!catRes.ok) throw new Error("HTTP " + catRes.status);
+        const cat = await catRes.json();
+        const rows = mapSandbaseCatalog(Array.isArray(cat.models) ? cat.models : []);
+        gateCache[gw.id] = { at: Date.now(), rows };
+        saveGateCache();
+        perGate[gw.id] = mapCatalogRows(gw, rows);
+      } catch (err) {
+        if (!perGate[gw.id]) perGate[gw.id] = [];
+        if (gw.id === state.gateway) {
+          toast(`Could not load ${gw.name} models (${err.message}).`, "error");
+        }
+      }
+      return;
     }
     try {
       const catalogBases = gw.proxyGets && gw.proxyGets.length ? gw.proxyGets : [gw.proxyGet || ""];

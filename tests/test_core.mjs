@@ -31,7 +31,7 @@ check("kilo suffix-only paid row rejected (glm-latest trap)", !core.GATEWAYS.kil
 check("kilo paid rejected", !core.GATEWAYS.kilo.isFree(kiloPaid));
 check("kilo GLM free/paid twins distinguished by isFree + label", core.GATEWAYS.kilo.isFree({ id: "z-ai/glm-5.3:free", isFree: true, pricing: { prompt: "0", completion: "0" } }) && !core.GATEWAYS.kilo.isFree({ id: "z-ai/glm-5.3", isFree: false, pricing: { prompt: "0.0000014", completion: "0.0000044" } }) && core.GATEWAYS.kilo.label({ id: "z-ai/glm-5.3:free" }) === "z-ai/glm-5.3:free");
 check("openrouter GLM label keeps :free suffix", core.GATEWAYS.openrouter.label({ id: "z-ai/glm-5.3:free" }) === "z-ai/glm-5.3:free");
-check("blockrun gateway removed (user purge)", core.GATEWAYS.blockrun === undefined && !core.GATEWAY_ORDER.includes("blockrun"));
+check("nvidia gateway removed (replaced by SandBase + BlockRun Free)", core.GATEWAYS.nvidia === undefined && !core.GATEWAY_ORDER.includes("nvidia"));
 check("kilo gateway present", !!core.GATEWAYS.kilo);
 check("flm gateway removed", core.GATEWAYS.flm === undefined && !core.GATEWAY_ORDER.includes("flm"));
 check("ovh gateway removed", core.GATEWAYS.ovh === undefined && !core.GATEWAY_ORDER.includes("ovh"));
@@ -44,9 +44,10 @@ check("horde vision cap from architecture", core.modelCapabilities({ architectur
 
 check("llm7 direct gateway removed", core.GATEWAYS.llm7 === undefined);
 check("pollinations direct gateway removed", core.GATEWAYS.pollinations === undefined);
-check("nvidia NIM present via public proxies (keyed, browserOk)", core.GATEWAYS.nvidia && core.GATEWAY_ORDER.includes("nvidia") && core.GATEWAYS.nvidia.keyed === true && core.GATEWAYS.nvidia.browserOk === true && core.GATEWAYS.nvidia.keyUrl.includes("build.nvidia.com") && core.GATEWAYS.nvidia.proxyGets.length >= 2 && core.GATEWAYS.nvidia.proxyPosts.length >= 2 && core.GATEWAYS.nvidia.isFree({ id: "nvidia/nemotron-3-super-120b-a12b", _costKnown: true, _costFree: true, _indexText: true, _indexActive: true }) && !core.GATEWAYS.nvidia.isFree({ id: "nvidia/nemotron-3-super-120b-a12b" }));
+check("sandbase gateway present via public catalog + proxies (keyed, browserOk)", core.GATEWAYS.sandbase && core.GATEWAY_ORDER.includes("sandbase") && core.GATEWAYS.sandbase.keyed === true && core.GATEWAYS.sandbase.browserOk === true && core.GATEWAYS.sandbase.catalogKind === "sandbase" && core.GATEWAYS.sandbase.catalogUrl.includes("catalog/index.json") && core.GATEWAYS.sandbase.proxyGets.length >= 2 && core.GATEWAYS.sandbase.proxyPosts.length >= 2 && core.GATEWAYS.sandbase.isFree({ id: "deepseek/deepseek-v4.1-flash:free", _sandbaseFree: true }) && !core.GATEWAYS.sandbase.isFree({ id: "deepseek/deepseek-v4.1-flash" }));
+check("blockrun gateway keyless with free+active chat filter", core.GATEWAYS.blockrun && core.GATEWAY_ORDER.includes("blockrun") && !core.GATEWAYS.blockrun.keyed && core.GATEWAYS.blockrun.base === "https://blockrun.ai/api/v1" && core.GATEWAYS.blockrun.isFree({ id: "nvidia/nemotron-3.5-bolt", billing_mode: "free", available: true, categories: ["chat", "vision"] }) && !core.GATEWAYS.blockrun.isFree({ id: "openai/gpt-5.5", billing_mode: "paid", available: true, categories: ["chat"] }) && !core.GATEWAYS.blockrun.isFree({ id: "nvidia/broken", billing_mode: "free", available: false, categories: ["chat"] }) && !core.GATEWAYS.blockrun.isFree({ id: "openai/gpt-6-luna-decisions", billing_mode: "free", available: true, categories: ["judgment"] }));
 check("proxyUrl handles prefix, query and function forms", core.proxyUrl("https://proxy.cors.dev/", "https://x/a") === "https://proxy.cors.dev/https://x/a" && core.proxyUrl("https://api.allorigins.win/raw?url=", "https://x/a?b=1") === "https://api.allorigins.win/raw?url=" + encodeURIComponent("https://x/a?b=1") && core.proxyUrl("https://api.codetabs.app/v1/proxy?quest=", "https://x/a") === "https://api.codetabs.app/v1/proxy?quest=" + encodeURIComponent("https://x/a") && core.proxyUrl((u) => "P:" + u, "https://x/a") === "P:https://x/a" && core.proxyUrl("", "https://x/a") === "https://x/a");
-check("nvidia uses post proxies compatible with chat", core.GATEWAYS.nvidia.proxyPosts.every((p) => typeof p === "function" || typeof p === "string") && core.GATEWAYS.nvidia.proxyPosts.some((p) => typeof p === "function"));
+check("sandbase/blockrun use post proxies compatible with chat", [core.GATEWAYS.sandbase, core.GATEWAYS.blockrun].every((gw) => gw.proxyPosts.every((p) => typeof p === "function" || typeof p === "string") && gw.proxyPosts.some((p) => typeof p === "function")));
 check("deepseek gateway absent (no free tier)", core.GATEWAYS.deepseek === undefined);
 check("llmfaucet gateway removed", core.GATEWAYS.llmfaucet === undefined && !core.GATEWAY_ORDER.includes("llmfaucet"));
 check("google/groq/openrouter/requesty keyed", ["google", "groq", "openrouter", "requesty"].every((id) => core.GATEWAYS[id]?.keyed === true));
@@ -407,6 +408,7 @@ check("context error mentions context", explainError(400, "context", "").include
 check("provider error body shown verbatim", explainError(400, "http", '{"error":{"message":"Real provider reason"}}').includes("Real provider reason"));
 check("auth error keeps provider body", explainError(401, "auth", "Invalid API key provided").includes("Invalid API key provided"));
 
+
 const cssText = readFileSync(join(ROOT, "css/styles.css"), "utf8");
 const mobileBlock = cssText.slice(cssText.indexOf("@media (max-width: 839px)"));
 check("mobile drawer closed by default in CSS", /\.sidebar \{[^}]*translateX\(-102%\)/.test(mobileBlock));
@@ -556,7 +558,7 @@ check("gemini permanent shape: full cap, no google include_reasoning, lite minim
 check("gemini combo uses validated tool_choice", chatSrc.includes('isGeminiComboGateway ? "validated" : "auto"'));
 check("server-side-tool 400 has staged fallback", chatSrc.includes("serverToolStage") && chatSrc.includes('text.includes("include_server_side_tool_invocations")') && chatSrc.includes("delete body.tool_config") && chatSrc.includes("delete body.tools"));
 check("requesty reasoning_signature echoed on assistant tool turn", chatSrc.includes("reasoningSignatureOf") && chatSrc.includes("assistantMsg.reasoning_signature = reasoningSignature") && chatSrc.includes("reasoningSignatureOf(msg)"));
-check("key fields in HTML settings", ["key-google", "key-groq", "key-openrouter", "key-requesty", "key-hanzo", "key-agnes", "key-meganova", "key-nvidia", "key-zai"].every((id) => html.includes(`id="${id}"`)));
+check("key fields in HTML settings", ["key-google", "key-groq", "key-openrouter", "key-requesty", "key-hanzo", "key-agnes", "key-meganova", "key-sandbase", "key-zai"].every((id) => html.includes(`id="${id}"`)));
 check("command palette + find wired", html.includes('id="cmdk"') && html.includes('id="findbar"') && appSrc.includes("openPalette") && appSrc.includes("openFindBar") && appSrc.includes("proxyUrl(px") && chatSrc.includes("core.proxyUrl(px"));
 check("settings is a dedicated sheet, not sidebar details", html.includes('id="settings-sheet"') && html.includes('id="settings-open"') && !html.includes("side-settings") && appSrc.includes("openSettingsSheet") && appSrc.includes("closeSettingsSheet"));
 

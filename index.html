@@ -245,7 +245,7 @@
       </section>
       <section class="set-group" aria-labelledby="set-keys">
         <h2 id="set-keys">API keys <small>optional · free tiers only</small></h2>
-        <p class="set-hint">Paste a free-tier key to use that provider’s free models. Keys stay only in this browser — never in share links or exports. The app lists free-ranked models only. NVIDIA NIM requires a public CORS relay because it sends no CORS headers; its key transits that relay.</p>
+        <p class="set-hint">Paste a free-tier key to use that provider’s free models. Keys stay only in this browser — never in share links or exports. The app lists free-ranked models only. SandBase requires a public CORS relay because it sends no CORS headers; its key transits that relay. BlockRun Free needs no key.</p>
         <div class="key-fields">
           <div class="key-row">
             <label for="key-google">Google AI Studio</label>
@@ -288,10 +288,10 @@
             <p class="side-note key-status" id="key-status-meganova">No key yet.</p>
           </div>
           <div class="key-row">
-            <label for="key-nvidia">NVIDIA NIM</label>
-            <input type="password" id="key-nvidia" autocomplete="off" placeholder="nvapi-… (free tier)">
-            <p class="side-note key-status" id="key-status-nvidia">No key yet. Get a free one at build.nvidia.com/settings</p>
-            <p class="side-note">NIM blocks browser CORS, so NVIDIA requests ride public CORS relays; your nvapi key and prompts transit the relay (best effort).</p>
+            <label for="key-sandbase">SandBase</label>
+            <input type="password" id="key-sandbase" autocomplete="off" placeholder="sk-… (free models)">
+            <p class="side-note key-status" id="key-status-sandbase">No key yet. Get a free one at sandbase.ai/console</p>
+            <p class="side-note">SandBase lists free chat models from its public catalog. Sending needs your key; requests ride public CORS relays, so the key and prompts transit the relay (best effort). BlockRun Free is keyless.</p>
           </div>
         </div>
       </section>

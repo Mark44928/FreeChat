@@ -192,16 +192,36 @@ export const GATEWAYS = {
     },
     label: (m) => String(m.id || ""),
   },
-  nvidia: {
-    id: "nvidia",
-    name: "NVIDIA NIM",
-    base: "https://integrate.api.nvidia.com/v1",
+  sandbase: {
+    id: "sandbase",
+    name: "SandBase",
+    base: "https://api.sandbase.ai/v1",
     modelsPath: "/models",
+    catalogKind: "sandbase",
+    catalogUrl: "https://cdn.jsdelivr.net/gh/sandbaseai/sandbase@main/catalog/index.json",
     browserOk: true,
     keyed: true,
     keylessCatalog: true,
-    keyUrl: "https://build.nvidia.com/settings",
-    note: "Your NVIDIA key \u00b7 via public proxy (key transits proxy)",
+    keyUrl: "https://www.sandbase.ai/console",
+    note: "Your SandBase key \u00b7 free catalog \u00b7 via public proxy (key transits proxy)",
+    proxyGets: [
+      (u) => "https://api.codetabs.app/v1/proxy?quest=" + encodeURIComponent(u),
+      (u) => "https://proxy.cors.dev/" + u,
+    ],
+    proxyPosts: [
+      (u) => "https://api.codetabs.app/v1/proxy?quest=" + encodeURIComponent(u),
+      (u) => "https://api.allorigins.dev/raw/" + u,
+    ],
+    isFree: (m) => m._sandbaseFree === true,
+    label: (m) => String(m.id || ""),
+  },
+  blockrun: {
+    id: "blockrun",
+    name: "BlockRun Free",
+    base: "https://blockrun.ai/api/v1",
+    modelsPath: "/models",
+    browserOk: true,
+    note: "Open-weight free models \u00b7 no key \u00b7 via public proxy",
     proxyGets: [
       (u) => "https://proxy.cors.dev/" + u,
       (u) => "https://api.codetabs.app/v1/proxy?quest=" + encodeURIComponent(u),
@@ -211,12 +231,13 @@ export const GATEWAYS = {
       (u) => "https://api.codetabs.app/v1/proxy?quest=" + encodeURIComponent(u),
       (u) => "https://api.allorigins.dev/raw/" + u,
     ],
-    isFree: (m) => {
-      if (!freeIndexFilter(m)) return false;
-      const id = String(m.id || "");
-      return /(^|\/)inference-api\.nvidia\.com/.test(id) || /^(nvidia|z-ai|minimaxai|poolside|stepfun-ai|thinkingmachines|moonshotai|mistralai|deepseek-ai|google|meta|microsoft|openai|qwen|sarvamai|stockmark|upstage)\//.test(id);
-    },
-    label: (m) => String(m.id || ""),
+    isFree: (m) =>
+      m.billing_mode === "free" &&
+      m.available !== false &&
+      Array.isArray(m.categories) &&
+      m.categories.includes("chat") &&
+      !m.categories.includes("judgment"),
+    label: (m) => String(m.name || m.id || ""),
   },
   zai: {
     id: "zai",
@@ -236,7 +257,7 @@ export const GATEWAYS = {
   },
 };
 
-export const GATEWAY_ORDER = ["kilo", "horde", "google", "groq", "openrouter", "requesty", "hanzo", "agnes", "meganova", "nvidia", "zai"];
+export const GATEWAY_ORDER = ["kilo", "horde", "google", "groq", "openrouter", "requesty", "hanzo", "agnes", "meganova", "sandbase", "blockrun", "zai"];
 
 // For Google/Groq/Agnes, free listings come from provider-scoped models.dev
 // index facts attached by app.js. Missing facts fail closed.

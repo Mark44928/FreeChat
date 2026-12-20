@@ -2,7 +2,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-**A polished AI chat with no login.** Switch between free **Kilo** and **AI Horde** models in one dropdown — or paste your own free-tier key for **Google AI Studio**, **Groq**, **OpenRouter** (`:free` only), **Requesty**, **Hanzo**, **Agnes**, **MegaNova**, **NVIDIA NIM** (via public CORS relay) and **Z.ai GLM** and use their free-ranked models too. Attach images and text files, use the weather tool, pick reasoning effort, jump around with a command palette (Ctrl+/) and find-in-chat (Ctrl+F), and choose from 36 themes and 19 font styles. Everything runs in your browser; chats stay on your device and keys stay only in your browser.
+**A polished AI chat with no login.** Switch between free **Kilo**, **AI Horde** and **BlockRun Free** models in one dropdown — or paste your own free-tier key for **Google AI Studio**, **Groq**, **OpenRouter** (`:free` only), **Requesty**, **Hanzo**, **Agnes**, **MegaNova**, **SandBase** (via public CORS relay) and **Z.ai GLM** and use their free-ranked models too. Attach images and text files, use the weather tool, pick reasoning effort, jump around with a command palette (Ctrl+/) and find-in-chat (Ctrl+F), and choose from 36 themes and 19 font styles. Everything runs in your browser; chats stay on your device and keys stay only in your browser.
 
 **Live:** https://mark44928.github.io/FreeChat/
 
@@ -13,9 +13,9 @@
 Every AI chat app wants an account and a key. FreeChat speaks OpenAI-compatible chat straight from your browser:
 
 - **Keyless, zero setup:** Kilo (`ai-gateway.kilo.ai`, `:free` models) and AI Horde volunteer GPUs.
-- **Bring your own free key (optional):** Google AI Studio (free Flash tier + Gemini Helium), Groq (free-plan models), OpenRouter (`:free`/zero-pricing models only), Requesty (zero-price tiers only), Hanzo (free-flagged text models), Agnes (models.dev zero-cost rows), MegaNova (free-tagged zero-price rows), NVIDIA NIM (free trial tier; browser CORS blocks direct NIM, so its catalog and chat ride public CORS relays — your nvapi key and prompts transit the relay, best effort), Z.ai GLM Flash ($0 ids). Keys live in `localStorage` on your device only — never in share links, exports, or logs. Without a key those groups show "key needed" and stay empty.
+- **Bring your own free key (optional):** Google AI Studio (free Flash tier + Gemini Helium), Groq (free-plan models), OpenRouter (`:free`/zero-pricing models only), Requesty (zero-price tiers only), Hanzo (free-flagged text models), Agnes (models.dev zero-cost rows), MegaNova (free-tagged zero-price rows), SandBase (free catalog from its public daily snapshot; sending needs your key and rides public CORS relays because SandBase blocks browser origins), Z.ai GLM Flash ($0 ids). **BlockRun Free** is keyless: `billing_mode: free` + `available: true` chat models from its live catalog, auto-routed around busy models. Keys live in `localStorage` on your device only — never in share links, exports, or logs. Without a key those keyed groups show "key needed" and stay empty.
 
-No server of ours sits in the middle. Prompts go straight to the gateway you picked, except NVIDIA NIM which rides the public CORS relays listed above.
+No server of ours sits in the middle. Prompts go straight to the gateway you picked, except SandBase which rides the public CORS relays listed above.
 
 ## Features
 
@@ -76,7 +76,7 @@ sw.js, offline.html   offline shell
 
 ## Privacy
 
-Chats live on your device: a compact mirror in `localStorage` plus a full-fidelity copy in IndexedDB (never uploaded). Attached PDFs are parsed locally with pdf.js — the file bytes stay in the browser. The GitHub MCP token (Settings → GitHub MCP, optional) stays in this browser and is sent only to `api.githubcopilot.com`; it never enters chats, exports, share links or console output. Prompts go to the gateway/model you chose, and free tiers may log prompts — **don't send secrets**. The weather tool sends only the city name to Open-Meteo. Optional API keys you paste (Google/Groq/OpenRouter/Requesty/Hanzo/Agnes/MegaNova/Z.ai/NVIDIA) are stored only in this browser's `localStorage` and never appear in share links or exports. NVIDIA NIM sends its key through the public CORS relay because NIM blocks browser origins; all other keys go only to their provider.
+Chats live on your device: a compact mirror in `localStorage` plus a full-fidelity copy in IndexedDB (never uploaded). Attached PDFs are parsed locally with pdf.js — the file bytes stay in the browser. The GitHub MCP token (Settings → GitHub MCP, optional) stays in this browser and is sent only to `api.githubcopilot.com`; it never enters chats, exports, share links or console output. Prompts go to the gateway/model you chose, and free tiers may log prompts — **don't send secrets**. The weather tool sends only the city name to Open-Meteo. Optional API keys you paste (Google/Groq/OpenRouter/Requesty/Hanzo/Agnes/MegaNova/Z.ai/SandBase) are stored only in this browser's `localStorage` and never appear in share links or exports. SandBase sends its key through the public CORS relay because it blocks browser origins; all other keys go only to their provider. BlockRun Free is keyless.
 
 ## Related Mark44928 projects
 

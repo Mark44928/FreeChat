@@ -470,7 +470,7 @@ export async function streamChat(opts) {
         await sleep(retryAfter(res, attempt));
         continue;
       }
-      throw new ChatError(explainError(res.status, kind, text), {
+      throw new ChatError(explainError(res.status, kind, text, gateway.id), {
         status: res.status,
         kind,
         retryable: !!RETRY[res.status],
@@ -814,7 +814,7 @@ export function summariseTool(name, args, result) {
   return `${name}: ${JSON.stringify(result)}`;
 }
 
-export function explainError(status, kind, raw) {
+export function explainError(status, kind, raw, gateway = "") {
   // Show the provider's own message first (never hide it behind a clean
   // rewrite), then one short hint. Long bodies are kept whole enough to
   // debug, not truncated mid-sentence at 180 chars.
