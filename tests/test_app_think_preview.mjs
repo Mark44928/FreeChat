@@ -245,6 +245,9 @@ sseClose();
 const doneC = await waitFor(() => lastAssistant()?.content === "Final answer ready.");
 const msgC = lastAssistant();
 check("C/ON: completion stores the same reasoning", doneC && msgC?.reasoning === "Step one. Step two.", msgC && msgC.reasoning);
+check("C/ON: the live think block collapses once the answer starts (a queued frame must not re-open it)",
+  thinkC.open === false && !/^Thinking…/.test(labelC.textContent),
+  `open=${thinkC.open} label=${JSON.stringify(labelC.textContent)}`);
 const htmlC = getEl("#messages").innerHTML;
 
 // ---------- scenario D: identical completion state in both modes ----------

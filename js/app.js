@@ -2010,11 +2010,15 @@ async function send(text, presetFiles) {
           paintStreamBubble(thinkBody, assistant.reasoning, thinkPaintState);
           if (stick) thinkBody.scrollTop = thinkBody.scrollHeight;
         }
-        thinkEl.open = true;
-        if (thinkPreviewOn) {
-          thinkLabel.textContent = assistant.reasoning
-            ? `Thinking… ${Math.max(1, Math.round((Date.now() - thinkT0) / 1000))}s`
-            : thinkLabel.textContent;
+        // Once answer tokens exist onToken has collapsed the block; a
+        // pending frame must not re-open it or rewind the label.
+        if (!assistant.content) {
+          thinkEl.open = true;
+          if (thinkPreviewOn) {
+            thinkLabel.textContent = assistant.reasoning
+              ? `Thinking… ${Math.max(1, Math.round((Date.now() - thinkT0) / 1000))}s`
+              : thinkLabel.textContent;
+          }
         }
         scrollToBottom();
       });
@@ -2040,9 +2044,12 @@ async function send(text, presetFiles) {
         assistant.reasoning += chunk;
         if (!assistant.reasoningMs) assistant.reasoningMs = Date.now() - thinkT0;
         // Painted by queuePaint (rAF) — no per-chunk layout reads.
-        thinkEl.open = true;
-        // Chunk-time read: a mid-stream toggle flip lands on the next chunk.
-        if (thinkPreviewOn) thinkLabel.textContent = `Thinking… ${Math.max(1, Math.round((Date.now() - thinkT0) / 1000))}s`;
+        // Interleaved models must not re-open a collapsed block.
+        if (!assistant.content) {
+          thinkEl.open = true;
+          // Chunk-time read: a mid-stream toggle flip lands on the next chunk.
+          if (thinkPreviewOn) thinkLabel.textContent = `Thinking… ${Math.max(1, Math.round((Date.now() - thinkT0) / 1000))}s`;
+        }
         queuePaint();
       },
       onToken: (tok) => {
