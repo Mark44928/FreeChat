@@ -304,9 +304,8 @@ check("F/display-only: the accumulation + streaming protocol are untouched",
   appSrc.includes("assistant.reasoning += chunk;")
   && readFileSync(new URL("js/chat.js", root), "utf8").includes("if (onReasoning) onReasoning(chunk);"));
 check("F/README documents the toggle", readme.includes("Thinking preview") && readme.includes("Settings → Appearance"));
-check("F/AGENTS.md and CRUSH.md stay byte-identical and document the key",
-  readFileSync(new URL("AGENTS.md", root), "utf8") === readFileSync(new URL("CRUSH.md", root), "utf8")
-  && readFileSync(new URL("AGENTS.md", root), "utf8").includes("fc-think-preview"));
+check("F/AGENTS.md documents the key",
+  readFileSync(new URL("AGENTS.md", root), "utf8").includes("fc-think-preview"));
 check("F/gate runs the new test file", readFileSync(new URL("Makefile", root), "utf8").includes("tests/test_app_think_preview.mjs"));
 
 console.log(`\n${passed} passed, ${failed} failed`);

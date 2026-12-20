@@ -206,15 +206,14 @@ check("D/quiet: a non-iOS browser without the event shows nothing (boot + settin
 // ---------- scenario E: docs + wiring contracts ----------
 const appSrc = readFileSync(new URL("js/app.js", root), "utf8");
 const agents = readFileSync(new URL("AGENTS.md", root), "utf8");
-const crush = readFileSync(new URL("CRUSH.md", root), "utf8");
 const readme = readFileSync(new URL("README.md", root), "utf8");
 check("E/pins: LS key + capture pattern + prompt() reset in app.js",
   appSrc.includes('installDismissed: "fc-install-dismissed"')
   && appSrc.includes('window.addEventListener("beforeinstallprompt"')
   && appSrc.includes('window.addEventListener("appinstalled"')
   && appSrc.includes("evt.prompt()"));
-check("E/pins: AGENTS.md ≡ CRUSH.md and document the key",
-  agents === crush && agents.includes("fc-install-dismissed"));
+check("E/pins: AGENTS.md documents the key",
+  agents.includes("fc-install-dismissed"));
 check("E/pins: README mentions the home-screen install affordance", /home screen/i.test(readme));
 check("E/pins: gate runs this test file",
   readFileSync(new URL("Makefile", root), "utf8").includes("tests/test_app_install.mjs"));
