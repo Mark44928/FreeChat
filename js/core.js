@@ -239,30 +239,6 @@ export const GATEWAYS = {
       !m.categories.includes("judgment"),
     label: (m) => String(m.name || m.id || ""),
   },
-  sambanova: {
-    id: "sambanova",
-    name: "SambaNova",
-    base: "https://api.sambanova.ai/v1",
-    modelsPath: "/models",
-    browserOk: true,
-    keyed: true,
-    keylessCatalog: true, // public /models lists all rows anonymously; chat still needs a key
-    keyUrl: "https://cloud.sambanova.ai",
-    note: "Your SambaNova key · via public proxy (key transits proxy)",
-    proxyGets: [
-      (u) => "https://proxy.cors.dev/" + u,
-      (u) => "https://api.codetabs.app/v1/proxy?quest=" + encodeURIComponent(u),
-    ],
-    proxyPosts: [
-      (u) => "https://api.codetabs.app/v1/proxy?quest=" + encodeURIComponent(u),
-      (u) => "https://api.allorigins.dev/raw/" + u,
-    ],
-    // The public catalog carries list prices and the no-card free tier is an
-    // account property, not a row flag — list whatever the catalog serves and
-    // let the provider refuse out-of-tier calls.
-    isFree: () => true,
-    label: (m) => String(m.id || ""),
-  },
   zai: {
     id: "zai",
     name: "Z.ai GLM",
@@ -281,7 +257,7 @@ export const GATEWAYS = {
   },
 };
 
-export const GATEWAY_ORDER = ["kilo", "horde", "google", "groq", "openrouter", "requesty", "hanzo", "agnes", "meganova", "sandbase", "blockrun", "sambanova", "zai"];
+export const GATEWAY_ORDER = ["kilo", "horde", "google", "groq", "openrouter", "requesty", "hanzo", "agnes", "meganova", "sandbase", "blockrun", "zai"];
 
 // For Google/Groq/Agnes, free listings come from provider-scoped models.dev
 // index facts attached by app.js. Missing facts fail closed.
@@ -339,7 +315,7 @@ export function ctxLimit(m) {
 
 export function maxOutputTokens(m) {
   const l = m.limit || {};
-  return l.output || m.max_output_tokens || m.maxCompletionTokens || m.max_completion_tokens || 0;
+  return l.output || m.max_output_tokens || m.maxCompletionTokens || 0;
 }
 
 // --- models.dev gap-fill index (pure) ---

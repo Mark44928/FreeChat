@@ -245,7 +245,7 @@
       </section>
       <section class="set-group" aria-labelledby="set-keys">
         <h2 id="set-keys">API keys <small>optional · free tiers only</small></h2>
-        <p class="set-hint">Paste a free-tier key to use that provider’s free models. Keys stay only in this browser — never in share links or exports. The app lists free-ranked models only. SandBase and SambaNova send no CORS headers, so their keys and prompts transit public CORS relays. BlockRun Free needs no key.</p>
+        <p class="set-hint">Paste a free-tier key to use that provider’s free models. Keys stay only in this browser — never in share links or exports. The app lists free-ranked models only. SandBase requires a public CORS relay because it sends no CORS headers; its key transits that relay. BlockRun Free needs no key.</p>
         <div class="key-fields">
           <div class="key-row">
             <label for="key-google">Google AI Studio</label>
@@ -292,12 +292,6 @@
             <input type="password" id="key-sandbase" autocomplete="off" placeholder="sk-… (free models)">
             <p class="side-note key-status" id="key-status-sandbase">No key yet. Get a free one at sandbase.ai/console</p>
             <p class="side-note">SandBase lists free chat models from its public catalog. Sending needs your key; requests ride public CORS relays, so the key and prompts transit the relay (best effort). BlockRun Free is keyless.</p>
-          </div>
-          <div class="key-row">
-            <label for="key-sambanova">SambaNova</label>
-            <input type="password" id="key-sambanova" autocomplete="off" placeholder="Paste your key">
-            <p class="side-note key-status" id="key-status-sambanova">No key yet. Get a free one at cloud.sambanova.ai</p>
-            <p class="side-note">SambaNova lists its public catalog; its no-card free tier covers the open-weight rows. Sending needs your key; requests ride public CORS relays, so the key and prompts transit the relay (best effort).</p>
           </div>
         </div>
       </section>
