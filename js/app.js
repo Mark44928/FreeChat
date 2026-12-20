@@ -540,7 +540,7 @@ function mapCatalogRows(gw, rows) {
       // provider-scoped models.dev facts when present; freeIndexFilter
       // fails closed if they're missing, paid, non-text, or deprecated.
       let row = m;
-      if (derivedGateways.has(gw.id) && modelIndex && m.id) {
+      if ((derivedGateways.has(gw.id) || gw.id === "nvidia") && modelIndex && m.id) {
         const hit = core.providerIndexLookup(modelIndex, gw.id, m.id);
         if (hit) {
           row = {
@@ -649,7 +649,7 @@ async function loadModels({ force = false } = {}) {
       let lastErr = null;
       for (const px of catalogBases) {
         try {
-          const u = px.endsWith("?url=") ? px + encodeURIComponent(gw.base + gw.modelsPath) : px + gw.base + gw.modelsPath;
+          const u = core.proxyUrl(px, gw.base + gw.modelsPath);
           res = await fetchWithTimeout(u, { headers: core.gatewayHeaders(gw, state.keys[gw.id]) });
           if (res.ok) break;
           lastErr = new Error("HTTP " + res.status);
@@ -4129,6 +4129,103 @@ function closeModelSheet() {
   closeSheet($("#model-sheet"));
 }
 
+// ---------- command palette + in-chat find ----------
+let cmdkItems = [];
+let cmdkSel = 0;
+function cmdkActions() {
+  const actions = [
+    { label: "New chat", hint: "Ctrl+Shift+O", run: () => $("#new-chat")?.click() },
+    { label: "Temporary chat", hint: "secret", run: () => $("#temp-toggle")?.click() },
+    { label: "Free models", hint: "Ctrl+K", run: () => openModelSheet() },
+    { label: "Settings", hint: "API keys, appearance", run: () => openSettingsSheet() },
+    { label: "Toggle sidebar", hint: "desktop", run: () => toggleSidebar() },
+    { label: "Find in chat", hint: "Ctrl+F", run: () => openFindBar() },
+    { label: "Focus composer", hint: "type", run: () => $("#input")?.focus() },
+    { label: "Toggle theme", hint: "next built-in", run: () => {
+        const cur = localStorage.getItem(LS.theme) || "default";
+        const next = THEMES[(THEMES.indexOf(cur) + 1 + THEMES.length) % THEMES.length];
+        applyTheme(next);
+        toast("Theme: " + next, "info", 1800);
+      } },
+    { label: "Refresh model catalog", hint: "reload", run: () => loadModels({ force: true }) },
+    { label: "Export chat as Markdown", hint: "download", run: () => exportCurrentChatMarkdown() },
+    { label: "Export all chats (JSON)", hint: "download", run: () => exportAllChats() },
+  ];
+  const chats = [...(state.chats || [])]
+    .filter((c) => c && !c.secret)
+    .sort((a, b) => (b.updated || 0) - (a.updated || 0))
+    .slice(0, 30)
+    .map((c) => ({ label: c.title || "Untitled chat", hint: "open chat", run: () => switchToChat(c.id) }));
+  return actions.concat(chats);
+}
+function renderCmdk() {
+  const input = $("#cmdk-input");
+  const list = $("#cmdk-list");
+  if (!input || !list) return;
+  const q = input.value.trim().toLowerCase();
+  cmdkItems = cmdkActions().filter((a) => !q || a.label.toLowerCase().includes(q) || a.hint.toLowerCase().includes(q));
+  if (cmdkSel >= cmdkItems.length) cmdkSel = Math.max(0, cmdkItems.length - 1);
+  if (!cmdkItems.length) { list.innerHTML = '<div class="cmdk-empty">No matching commands.</div>'; return; }
+  list.innerHTML = cmdkItems.slice(0, 40).map((a, i) =>
+    `<div role="option" class="cmdk-item${i === cmdkSel ? " sel" : ""}" data-i="${i}"><span>${escapeHtml(a.label)}</span><small>${escapeHtml(a.hint)}</small></div>`
+  ).join("");
+  list.querySelectorAll("[data-i]").forEach((el) =>
+    el.addEventListener("click", () => { const a = cmdkItems[Number(el.dataset.i)]; closePalette(); if (a) a.run(); })
+  );
+}
+function openPalette() {
+  const el = $("#cmdk");
+  if (!el) return;
+  el.hidden = false;
+  cmdkSel = 0;
+  const input = $("#cmdk-input");
+  if (input) { input.value = ""; renderCmdk(); input.focus(); }
+}
+function closePalette() { const el = $("#cmdk"); if (el) el.hidden = true; }
+let findHits = [];
+let findIndex = -1;
+function clearFindHighlights() {
+  document.querySelectorAll("#messages .find-hit, #messages .find-current").forEach((el) => el.classList.remove("find-hit", "find-current"));
+}
+function runFindJump(dir) {
+  if (!findHits.length) return;
+  findIndex = (findIndex + dir + findHits.length) % findHits.length;
+  findHits.forEach((el, i) => { el.classList.toggle("find-hit", true); el.classList.toggle("find-current", i === findIndex); });
+  const hit = findHits[findIndex];
+  if (hit && hit.scrollIntoView) hit.scrollIntoView({ block: "center", behavior: "smooth" });
+  const count = $("#find-count");
+  if (count) count.textContent = (findIndex + 1) + "/" + findHits.length;
+}
+function refreshFind() {
+  clearFindHighlights();
+  const input = $("#find-input");
+  const count = $("#find-count");
+  const q = input ? input.value.trim().toLowerCase() : "";
+  findHits = q ? [...document.querySelectorAll("#messages .msg")].filter((m) => (m.textContent || "").toLowerCase().includes(q)) : [];
+  findIndex = findHits.length ? 0 : -1;
+  if (count) count.textContent = findHits.length ? "1/" + findHits.length : "0/0";
+  if (findHits.length) {
+    findHits.forEach((el) => el.classList.add("find-hit"));
+    findHits[0].classList.add("find-current");
+    if (findHits[0].scrollIntoView) findHits[0].scrollIntoView({ block: "center", behavior: "smooth" });
+  }
+}
+function openFindBar() {
+  const bar = $("#findbar");
+  if (!bar) return;
+  bar.hidden = false;
+  const input = $("#find-input");
+  if (input) { input.focus(); input.select && input.select(); }
+  if (input && input.value) refreshFind();
+}
+function closeFindBar() {
+  const bar = $("#findbar");
+  if (bar) bar.hidden = true;
+  clearFindHighlights();
+  findHits = [];
+  findIndex = -1;
+}
+
 // ---------- boot ----------
 function wire() {
   wireCopyButtons($("#messages"));
@@ -4157,6 +4254,23 @@ function wire() {
     renderChatList();
   });
   $("#new-chat").addEventListener("click", () => startChat(false));
+  $("#cmdk-btn")?.addEventListener("click", openPalette);
+  $("#cmdk")?.addEventListener("click", (e) => { if (e.target && e.target.id === "cmdk") closePalette(); });
+  $("#cmdk-input")?.addEventListener("input", () => { cmdkSel = 0; renderCmdk(); });
+  $("#cmdk-input")?.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowDown") { e.preventDefault(); cmdkSel = Math.min(cmdkSel + 1, Math.max(0, Math.min(cmdkItems.length, 40) - 1)); renderCmdk(); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); cmdkSel = Math.max(0, cmdkSel - 1); renderCmdk(); }
+    else if (e.key === "Enter") { e.preventDefault(); const a = cmdkItems[cmdkSel]; closePalette(); if (a) a.run(); }
+    else if (e.key === "Escape") { e.preventDefault(); closePalette(); }
+  });
+  $("#find-input")?.addEventListener("input", refreshFind);
+  $("#find-input")?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); runFindJump(e.shiftKey ? -1 : 1); }
+    else if (e.key === "Escape") { e.preventDefault(); closeFindBar(); }
+  });
+  $("#find-next")?.addEventListener("click", () => runFindJump(1));
+  $("#find-prev")?.addEventListener("click", () => runFindJump(-1));
+  $("#find-close")?.addEventListener("click", closeFindBar);
   $("#export-all-chats")?.addEventListener("click", exportAllChats);
   $("#export-md-chat")?.addEventListener("click", exportCurrentChatMarkdown);
   $("#import-chats")?.addEventListener("click", () => $("#import-input")?.click());
@@ -4430,11 +4544,13 @@ function wire() {
     }
     if (e.key === "Escape") {
       // Priority: close topmost chrome first, then stop a live stream.
-      const anyOpen = document.querySelector(".sheet.open") || document.querySelector(".chat-menu:not([hidden])");
+      const anyOpen = document.querySelector(".sheet.open") || document.querySelector(".chat-menu:not([hidden])") || !$("#cmdk")?.hidden || !$("#findbar")?.hidden;
       closePreview();
       closeChatMenus();
       closeModelSheet();
       closeSettingsSheet();
+      closePalette();
+      closeFindBar();
       if (anyOpen) return;
       if (state.streaming && state.abort) {
         state.abort.abort();
@@ -4446,6 +4562,14 @@ function wire() {
     if (mod && e.key.toLowerCase() === "k") {
       e.preventDefault();
       openModelSheet();
+    }
+    if (mod && (e.key === "/" || (e.shiftKey && e.key.toLowerCase() === "p"))) {
+      e.preventDefault();
+      openPalette();
+    }
+    if (mod && e.key.toLowerCase() === "f") {
+      e.preventDefault();
+      openFindBar();
     }
     if (mod && e.key.toLowerCase() === "o") {
       e.preventDefault();

@@ -2,7 +2,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-**A polished AI chat with no login.** Switch between free **Kilo** and **AI Horde** models in one dropdown — or paste your own free-tier key for **Google AI Studio**, **Groq**, **OpenRouter** (`:free` only), **Requesty**, **Hanzo**, **Agnes**, **MegaNova** and **Z.ai GLM** and use their free-ranked models too. Attach images and text files, use the weather tool, pick reasoning effort, and choose from 36 themes and 19 font styles. Everything runs in your browser; chats stay on your device and keys stay only in your browser.
+**A polished AI chat with no login.** Switch between free **Kilo** and **AI Horde** models in one dropdown — or paste your own free-tier key for **Google AI Studio**, **Groq**, **OpenRouter** (`:free` only), **Requesty**, **Hanzo**, **Agnes**, **MegaNova**, **NVIDIA NIM** (via public CORS relay) and **Z.ai GLM** and use their free-ranked models too. Attach images and text files, use the weather tool, pick reasoning effort, jump around with a command palette (Ctrl+/) and find-in-chat (Ctrl+F), and choose from 36 themes and 19 font styles. Everything runs in your browser; chats stay on your device and keys stay only in your browser.
 
 **Live:** https://mark44928.github.io/FreeChat/
 
@@ -13,9 +13,9 @@
 Every AI chat app wants an account and a key. FreeChat speaks OpenAI-compatible chat straight from your browser:
 
 - **Keyless, zero setup:** Kilo (`ai-gateway.kilo.ai`, `:free` models) and AI Horde volunteer GPUs.
-- **Bring your own free key (optional):** Google AI Studio (free Flash tier + Gemini Helium), Groq (free-plan models), OpenRouter (`:free`/zero-pricing models only), Requesty (zero-price tiers only), Hanzo (free-flagged text models), Agnes (models.dev zero-cost rows), MegaNova (free-tagged zero-price rows), Z.ai GLM Flash ($0 ids). Keys live in `localStorage` on your device only — never in share links, exports, or logs. Without a key those groups show "key needed" and stay empty.
+- **Bring your own free key (optional):** Google AI Studio (free Flash tier + Gemini Helium), Groq (free-plan models), OpenRouter (`:free`/zero-pricing models only), Requesty (zero-price tiers only), Hanzo (free-flagged text models), Agnes (models.dev zero-cost rows), MegaNova (free-tagged zero-price rows), NVIDIA NIM (free trial tier; browser CORS blocks direct NIM, so its catalog and chat ride public CORS relays — your nvapi key and prompts transit the relay, best effort), Z.ai GLM Flash ($0 ids). Keys live in `localStorage` on your device only — never in share links, exports, or logs. Without a key those groups show "key needed" and stay empty.
 
-No server of ours sits in the middle. Your prompts go straight to the gateway you picked.
+No server of ours sits in the middle. Prompts go straight to the gateway you picked, except NVIDIA NIM which rides the public CORS relays listed above.
 
 ## Features
 
@@ -46,7 +46,7 @@ No server of ours sits in the middle. Your prompts go straight to the gateway yo
 - **Real error handling** — typed `ChatError`s for auth, context-full, rate-limit (honors `Retry-After`), server, network, and timeout; same-model retries on 429/5xx before headers; a turn that fails completely stays on screen as an error bubble with a Retry button and a kind-specific hint (auth → set a key, rate → wait, network → reconnect) instead of vanishing; if a model calls a tool and then goes silent, the app answers from the tool result instead of a blank bubble. While you're offline, sending is blocked with a visible banner instead of failing silently.
 - **Deploy-safe caching** — the offline worker is same-origin only and fetches code from the network first, so fixes reach returning visitors; static assets stay cached for offline use.
 - **Offline shell** — service worker caches the app; a clear offline page explains that models need a network. **Settings → App** adds FreeChat to your home screen: one-tap install on Chromium browsers (Chrome/Edge/Android/Samsung Internet), guided Share → Add to Home Screen steps on iPhone/iPad. Home-screen icons are real PNGs — Chrome on Android ignores SVG manifest icons, so 192/512 PNGs are listed for installability, and iPhone/iPad get an opaque 180px apple-touch-icon.
-- **Accessible** — labels, `aria-live` toasts, keyboard: `Enter` send, `Shift+Enter` newline, `Ctrl/⌘+K` models, `Esc` closes. The **Send with Enter** setting (Settings → Appearance) flips the composer to `Ctrl/⌘+Enter` sending when you'd rather keep Enter for newlines; the placeholder and key hints follow the mode.
+- **Accessible** — labels, `aria-live` toasts, keyboard: `Enter` send, `Shift+Enter` newline, `Ctrl/⌘+K` models, `Ctrl/⌘+/` (or `Ctrl+Shift+P`) command palette, `Ctrl/⌘+F` find in chat, `Ctrl/⌘+O` new chat, `Esc` closes. Command palette jumps to chats, opens settings/models, toggles sidebar/theme, refreshes catalogs and exports. Find in chat highlights matching messages with prev/next jumps. The **Send with Enter** setting (Settings → Appearance) flips the composer to `Ctrl/⌘+Enter` sending when you'd rather keep Enter for newlines; the placeholder and key hints follow the mode.
 
 ## Run it
 
@@ -76,7 +76,7 @@ sw.js, offline.html   offline shell
 
 ## Privacy
 
-Chats live on your device: a compact mirror in `localStorage` plus a full-fidelity copy in IndexedDB (never uploaded). Attached PDFs are parsed locally with pdf.js — the file bytes stay in the browser. The GitHub MCP token (Settings → GitHub MCP, optional) stays in this browser and is sent only to `api.githubcopilot.com`; it never enters chats, exports, share links or console output. Prompts go to the gateway/model you chose, and free tiers may log prompts — **don't send secrets**. The weather tool sends only the city name to Open-Meteo. Optional API keys you paste (Google/Groq/OpenRouter/Requesty/Hanzo/Agnes/MegaNova/Z.ai) are stored only in this browser's `localStorage`, sent only to that provider, and never appear in share links or exports.
+Chats live on your device: a compact mirror in `localStorage` plus a full-fidelity copy in IndexedDB (never uploaded). Attached PDFs are parsed locally with pdf.js — the file bytes stay in the browser. The GitHub MCP token (Settings → GitHub MCP, optional) stays in this browser and is sent only to `api.githubcopilot.com`; it never enters chats, exports, share links or console output. Prompts go to the gateway/model you chose, and free tiers may log prompts — **don't send secrets**. The weather tool sends only the city name to Open-Meteo. Optional API keys you paste (Google/Groq/OpenRouter/Requesty/Hanzo/Agnes/MegaNova/Z.ai/NVIDIA) are stored only in this browser's `localStorage` and never appear in share links or exports. NVIDIA NIM sends its key through the public CORS relay because NIM blocks browser origins; all other keys go only to their provider.
 
 ## Related Mark44928 projects
 

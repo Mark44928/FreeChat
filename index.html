@@ -59,6 +59,7 @@
         <select id="effort" class="effort-select" aria-label="Reasoning effort"></select>
       </label>
       <button class="icon-btn ghost-btn" id="temp-toggle" aria-label="Temporary chat" aria-pressed="false" title="Temporary chat — not saved">👻</button>
+      <button class="icon-btn" id="cmdk-btn" aria-label="Command palette" title="Commands (Ctrl+/)">⌘</button>
       <button class="icon-btn" id="clear-chat" aria-label="Clear chat" title="Clear chat">⟲</button>
     </header>
 
@@ -244,7 +245,7 @@
       </section>
       <section class="set-group" aria-labelledby="set-keys">
         <h2 id="set-keys">API keys <small>optional · free tiers only</small></h2>
-        <p class="set-hint">Paste a free-tier key to use that provider’s free models. Keys stay only in this browser — never in share links or exports. The app lists free-ranked models only.</p>
+        <p class="set-hint">Paste a free-tier key to use that provider’s free models. Keys stay only in this browser — never in share links or exports. The app lists free-ranked models only. NVIDIA NIM requires a public CORS relay because it sends no CORS headers; its key transits that relay.</p>
         <div class="key-fields">
           <div class="key-row">
             <label for="key-google">Google AI Studio</label>
@@ -285,6 +286,12 @@
             <label for="key-meganova">MegaNova</label>
             <input type="password" id="key-meganova" autocomplete="off" placeholder="Paste your key">
             <p class="side-note key-status" id="key-status-meganova">No key yet.</p>
+          </div>
+          <div class="key-row">
+            <label for="key-nvidia">NVIDIA NIM</label>
+            <input type="password" id="key-nvidia" autocomplete="off" placeholder="nvapi-… (free tier)">
+            <p class="side-note key-status" id="key-status-nvidia">No key yet. Get a free one at build.nvidia.com/settings</p>
+            <p class="side-note">NIM blocks browser CORS, so NVIDIA requests ride public CORS relays; your nvapi key and prompts transit the relay (best effort).</p>
           </div>
         </div>
       </section>
@@ -344,6 +351,19 @@
   </div>
 </div>
 
+<div class="findbar" id="findbar" hidden role="search" aria-label="Find in chat">
+  <input id="find-input" type="search" placeholder="Find in chat…" aria-label="Find in chat" autocomplete="off">
+  <span id="find-count" class="find-count">0/0</span>
+  <button class="mini" id="find-prev" type="button" aria-label="Previous match">↑</button>
+  <button class="mini" id="find-next" type="button" aria-label="Next match">↓</button>
+  <button class="mini" id="find-close" type="button" aria-label="Close find">×</button>
+</div>
+<div class="cmdk" id="cmdk" hidden role="dialog" aria-modal="true" aria-label="Command palette">
+  <div class="cmdk-panel">
+    <input id="cmdk-input" type="search" placeholder="Type a command or chat…" aria-label="Command palette" autocomplete="off">
+    <div class="cmdk-list" id="cmdk-list" role="listbox"></div>
+  </div>
+</div>
 <div class="sr-status" id="sr-status" role="status" aria-live="polite"></div>
 <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
 

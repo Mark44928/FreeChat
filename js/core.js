@@ -192,6 +192,32 @@ export const GATEWAYS = {
     },
     label: (m) => String(m.id || ""),
   },
+  nvidia: {
+    id: "nvidia",
+    name: "NVIDIA NIM",
+    base: "https://integrate.api.nvidia.com/v1",
+    modelsPath: "/models",
+    browserOk: true,
+    keyed: true,
+    keylessCatalog: true,
+    keyUrl: "https://build.nvidia.com/settings",
+    note: "Your NVIDIA key \u00b7 via public proxy (key transits proxy)",
+    proxyGets: [
+      (u) => "https://proxy.cors.dev/" + u,
+      (u) => "https://api.codetabs.app/v1/proxy?quest=" + encodeURIComponent(u),
+      (u) => "https://api.allorigins.dev/raw/" + u,
+    ],
+    proxyPosts: [
+      (u) => "https://api.codetabs.app/v1/proxy?quest=" + encodeURIComponent(u),
+      (u) => "https://api.allorigins.dev/raw/" + u,
+    ],
+    isFree: (m) => {
+      if (!freeIndexFilter(m)) return false;
+      const id = String(m.id || "");
+      return /(^|\/)inference-api\.nvidia\.com/.test(id) || /^(nvidia|z-ai|minimaxai|poolside|stepfun-ai|thinkingmachines|moonshotai|mistralai|deepseek-ai|google|meta|microsoft|openai|qwen|sarvamai|stockmark|upstage)\//.test(id);
+    },
+    label: (m) => String(m.id || ""),
+  },
   zai: {
     id: "zai",
     name: "Z.ai GLM",
@@ -210,7 +236,7 @@ export const GATEWAYS = {
   },
 };
 
-export const GATEWAY_ORDER = ["kilo", "horde", "google", "groq", "openrouter", "requesty", "hanzo", "agnes", "meganova", "zai"];
+export const GATEWAY_ORDER = ["kilo", "horde", "google", "groq", "openrouter", "requesty", "hanzo", "agnes", "meganova", "nvidia", "zai"];
 
 // For Google/Groq/Agnes, free listings come from provider-scoped models.dev
 // index facts attached by app.js. Missing facts fail closed.
@@ -226,6 +252,14 @@ export function freeIndexFilter(m) {
 
 export function memoryKey(id) {
   return "fc-key-" + id;
+}
+
+export function proxyUrl(prefix, target) {
+  if (typeof prefix === "function") return prefix(target);
+  const p = String(prefix || "");
+  if (p.includes("%URL%")) return p.replace("%URL%", encodeURIComponent(target));
+  if (p.endsWith("?url=") || p.includes("?quest=")) return p + encodeURIComponent(target);
+  return p + target;
 }
 
 export function gatewayHeaders(gw, key) {

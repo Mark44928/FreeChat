@@ -44,7 +44,9 @@ check("horde vision cap from architecture", core.modelCapabilities({ architectur
 
 check("llm7 direct gateway removed", core.GATEWAYS.llm7 === undefined);
 check("pollinations direct gateway removed", core.GATEWAYS.pollinations === undefined);
-check("nvidia gateway removed (privacy: key transited proxy)", core.GATEWAYS.nvidia === undefined && !core.GATEWAY_ORDER.includes("nvidia"));
+check("nvidia NIM present via public proxies (keyed, browserOk)", core.GATEWAYS.nvidia && core.GATEWAY_ORDER.includes("nvidia") && core.GATEWAYS.nvidia.keyed === true && core.GATEWAYS.nvidia.browserOk === true && core.GATEWAYS.nvidia.keyUrl.includes("build.nvidia.com") && core.GATEWAYS.nvidia.proxyGets.length >= 2 && core.GATEWAYS.nvidia.proxyPosts.length >= 2 && core.GATEWAYS.nvidia.isFree({ id: "nvidia/nemotron-3-super-120b-a12b", _costKnown: true, _costFree: true, _indexText: true, _indexActive: true }) && !core.GATEWAYS.nvidia.isFree({ id: "nvidia/nemotron-3-super-120b-a12b" }));
+check("proxyUrl handles prefix, query and function forms", core.proxyUrl("https://proxy.cors.dev/", "https://x/a") === "https://proxy.cors.dev/https://x/a" && core.proxyUrl("https://api.allorigins.win/raw?url=", "https://x/a?b=1") === "https://api.allorigins.win/raw?url=" + encodeURIComponent("https://x/a?b=1") && core.proxyUrl("https://api.codetabs.app/v1/proxy?quest=", "https://x/a") === "https://api.codetabs.app/v1/proxy?quest=" + encodeURIComponent("https://x/a") && core.proxyUrl((u) => "P:" + u, "https://x/a") === "P:https://x/a" && core.proxyUrl("", "https://x/a") === "https://x/a");
+check("nvidia uses post proxies compatible with chat", core.GATEWAYS.nvidia.proxyPosts.every((p) => typeof p === "function" || typeof p === "string") && core.GATEWAYS.nvidia.proxyPosts.some((p) => typeof p === "function"));
 check("deepseek gateway absent (no free tier)", core.GATEWAYS.deepseek === undefined);
 check("llmfaucet gateway removed", core.GATEWAYS.llmfaucet === undefined && !core.GATEWAY_ORDER.includes("llmfaucet"));
 check("google/groq/openrouter/requesty keyed", ["google", "groq", "openrouter", "requesty"].every((id) => core.GATEWAYS[id]?.keyed === true));
@@ -554,7 +556,8 @@ check("gemini permanent shape: full cap, no google include_reasoning, lite minim
 check("gemini combo uses validated tool_choice", chatSrc.includes('isGeminiComboGateway ? "validated" : "auto"'));
 check("server-side-tool 400 has staged fallback", chatSrc.includes("serverToolStage") && chatSrc.includes('text.includes("include_server_side_tool_invocations")') && chatSrc.includes("delete body.tool_config") && chatSrc.includes("delete body.tools"));
 check("requesty reasoning_signature echoed on assistant tool turn", chatSrc.includes("reasoningSignatureOf") && chatSrc.includes("assistantMsg.reasoning_signature = reasoningSignature") && chatSrc.includes("reasoningSignatureOf(msg)"));
-check("key fields in HTML settings", ["key-google", "key-groq", "key-openrouter", "key-requesty", "key-hanzo", "key-agnes", "key-meganova", "key-zai"].every((id) => html.includes(`id="${id}"`)));
+check("key fields in HTML settings", ["key-google", "key-groq", "key-openrouter", "key-requesty", "key-hanzo", "key-agnes", "key-meganova", "key-nvidia", "key-zai"].every((id) => html.includes(`id="${id}"`)));
+check("command palette + find wired", html.includes('id="cmdk"') && html.includes('id="findbar"') && appSrc.includes("openPalette") && appSrc.includes("openFindBar") && appSrc.includes("proxyUrl(px") && chatSrc.includes("core.proxyUrl(px"));
 check("settings is a dedicated sheet, not sidebar details", html.includes('id="settings-sheet"') && html.includes('id="settings-open"') && !html.includes("side-settings") && appSrc.includes("openSettingsSheet") && appSrc.includes("closeSettingsSheet"));
 
 // ---------- markdown module shape ----------
