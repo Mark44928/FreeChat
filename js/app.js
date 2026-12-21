@@ -2718,6 +2718,7 @@ function clearAllChats() {
 // ---------- files ----------
 const MAX_FILE = 12 * 1024 * 1024; // 12MB guard
 const MAX_TEXT = 200 * 1024; // 200KB inlined text
+const MAX_FILES = core.MAX_ATTACHMENTS; // per-message attachment cap (shared with import)
 
 // Downscale to a small JPEG data URL for display + persistence. The original
 // bytes are only needed for the wire call, which re-reads the file there.
@@ -2785,8 +2786,8 @@ async function addFiles(fileList) {
   try {
   for (const file of fileList) {
    try {
-    if (state.files.length >= 4) {
-      toast("Max 4 attachments per message.", "error");
+    if (state.files.length >= MAX_FILES) {
+      toast(`Max ${MAX_FILES} attachments per message.`, "error");
       break;
     }
     if (file.size > MAX_FILE) {

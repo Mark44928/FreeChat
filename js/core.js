@@ -849,6 +849,9 @@ export function sharePayload(chat) {
 const IMPORT_MAX_CHATS = 500; // one file; export-all writes at most the 60-chat save cap, so a user's own full export always re-imports whole
 const IMPORT_MAX_MSGS = 500;
 const IMPORT_MAX_IMAGE_CHARS = 2_000_000;
+// Per-message attachment cap, shared by the composer guard (js/app.js) and
+// the import whitelist so an exported chat always re-imports whole.
+export const MAX_ATTACHMENTS = 10;
 let importSeq = 0; // guarantees unique ids even for same-millisecond imports
 
 export function parseChatImport(raw) {
@@ -906,7 +909,7 @@ export function parseChatImport(raw) {
       }
       if (Array.isArray(m.attachments)) {
         const atts = [];
-        for (const a of m.attachments.slice(0, 4)) {
+        for (const a of m.attachments.slice(0, MAX_ATTACHMENTS)) {
           if (!a || typeof a !== "object") continue;
           const name = String(a.name ?? "file").slice(0, 120);
           if (a.kind === "text") {
