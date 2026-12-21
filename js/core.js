@@ -6,6 +6,7 @@
 // not free-tier prices.
 
 import * as githubMcp from "./github-mcp.js";
+import * as wolframMcp from "./wolfram-mcp.js";
 
 export const GATEWAYS = {
   kilo: {
@@ -1239,6 +1240,9 @@ export async function runTool(name, args) {
   // GitHub MCP tools (gh_ prefix) are discovered at runtime and proxied to
   // the remote server; see js/github-mcp.js.
   if (name.startsWith("gh_")) return githubMcp.ghCall(name, args);
+  // Wolfram Cloud MCP tools (wf_ prefix) are discovered at runtime from the
+  // keyless remote server; see js/wolfram-mcp.js.
+  if (name.startsWith("wf_")) return wolframMcp.wfCall(name, args);
   return { error: `Unknown tool "${name}".` };
 }
 

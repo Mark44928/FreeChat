@@ -7,6 +7,7 @@ import { dirname, join } from "node:path";
 import * as core from "../js/core.js";
 import * as idb from "../js/idb.js";
 import * as githubMcp from "../js/github-mcp.js";
+import * as wolframMcp from "../js/wolfram-mcp.js";
 import { toWire, explainError, summariseTool, buildMessages, extractReasoning, parseTextToolCalls, stripTextToolMarkup, looksLikeTextToolCall, looksLikeNarrationOnly, narrationNudge, shouldRetryEmpty, isLengthFinish, EMPTY_RETRY_CAPS, zaiOverloadCode, overloadBackoffMs, textCallsToStructured, streamChat } from "../js/chat.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -951,10 +952,16 @@ check("MCP mismatched ids are rejected", (() => { try { githubMcp.extractMcpMess
 check("tool text extraction joins text blocks, marks other content, honours isError", githubMcp.extractToolText({ content: [{ type: "text", text: "a" }, { type: "image" }, { type: "text", text: "b" }] }) === "a\n[image content omitted]\nb" && githubMcp.extractToolText({ content: [{ type: "text", text: "bad input" }], isError: true }) === "bad input");
 check("tool text falls back to structuredContent and caps oversized results", (() => { const s = githubMcp.extractToolText({ structuredContent: { a: 1 } }); const big = githubMcp.extractToolText({ content: [{ type: "text", text: "x".repeat(40000) }] }); return s === '{"a":1}' && big.length < 40000 && big.includes("truncated"); })());
 check("core routes gh_ tool calls to the MCP client", (() => { const coreSrc = readFileSync(join(ROOT, "js/core.js"), "utf8"); return /import \* as githubMcp from "\.\/github-mcp\.js";/.test(coreSrc) && /name\.startsWith\("gh_"\)/.test(coreSrc) && /githubMcp\.ghCall\(name, args\)/.test(coreSrc); })());
-check("app wires the GitHub MCP settings (token + read-only + status + send tools)", appSrc.includes('from "./github-mcp.js"') && appSrc.includes("githubMcp.ghSetToken") && appSrc.includes("githubMcp.ghSetReadonly") && appSrc.includes("githubMcp.ghWarm") && appSrc.includes("tools: [...core.TOOLS, ...ghTools],") && appSrc.includes("fc-github-token") && appSrc.includes("fc-github-readonly") && html.includes('id="key-github"') && html.includes('id="gh-readonly"') && html.includes('id="key-status-github"'));
+check("app wires the GitHub MCP settings (token + read-only + status + send tools)", appSrc.includes('from "./github-mcp.js"') && appSrc.includes("githubMcp.ghSetToken") && appSrc.includes("githubMcp.ghSetReadonly") && appSrc.includes("githubMcp.ghWarm") && appSrc.includes("tools: [...core.TOOLS, ...ghTools, ...wfTools],") && appSrc.includes("fc-github-token") && appSrc.includes("fc-github-readonly") && html.includes('id="key-github"') && html.includes('id="gh-readonly"') && html.includes('id="key-status-github"'));
 check("service worker precaches js/github-mcp.js and version bumped", (() => { const sw = readFileSync(join(ROOT, "sw.js"), "utf8"); const v = Number((sw.match(/freechat-v(\d+)/) || [, "0"])[1]); return /SHELL = \[[\s\S]*?\.\/js\/github-mcp\.js/.test(sw) && v >= 33; })());
 check("Makefile lints js/github-mcp.js", readFileSync(join(ROOT, "Makefile"), "utf8").includes("js/github-mcp.js"));
 check("summariseTool echoes a gh_ result tail", summariseTool("gh_list_issues", {}, "5 issues found") === "5 issues found" && summariseTool("gh_x", {}, "") === "");
+check("wf tool names round-trip through the wf_ prefix", wolframMcp.wfToolName("WolframAlpha") === "wf_WolframAlpha" && wolframMcp.wfRawName("wf_WolframAlpha") === "WolframAlpha" && wolframMcp.wfRawName("WolframAlpha") === "WolframAlpha");
+check("core routes wf_ tool calls to the Wolfram MCP client", (() => { const coreSrc = readFileSync(join(ROOT, "js/core.js"), "utf8"); return /import \* as wolframMcp from "\.\/wolfram-mcp\.js";/.test(coreSrc) && /name\.startsWith\("wf_"\)/.test(coreSrc) && /wolframMcp\.wfCall\(name, args\)/.test(coreSrc); })());
+check("app wires the Wolfram MCP tools (keyless, runtime-discovered, send tools)", appSrc.includes('from "./wolfram-mcp.js"') && appSrc.includes("wolframMcp.wfTools()") && appSrc.includes("tools: [...core.TOOLS, ...ghTools, ...wfTools],") && /WOLFRAM_MCP_URL = "https:\/\/agenttools\.wolfram\.com\/mcp"/.test(readFileSync(join(ROOT, "js/wolfram-mcp.js"), "utf8")));
+check("service worker precaches js/mcp.js + js/wolfram-mcp.js and version bumped", (() => { const sw = readFileSync(join(ROOT, "sw.js"), "utf8"); const v = Number((sw.match(/freechat-v(\d+)/) || [, "0"])[1]); return /SHELL = \[[\s\S]*?\.\/js\/mcp\.js/.test(sw) && /SHELL = \[[\s\S]*?\.\/js\/wolfram-mcp\.js/.test(sw) && v >= 41; })());
+check("Makefile lints js/mcp.js and js/wolfram-mcp.js", (() => { const mk = readFileSync(join(ROOT, "Makefile"), "utf8"); return mk.includes("js/mcp.js") && mk.includes("js/wolfram-mcp.js"); })());
+check("summariseTool echoes a wf_ result tail", summariseTool("wf_WolframAlpha", {}, "result text") === "result text" && summariseTool("wf_x", {}, "") === "");
 
 // ---------- Chat UX: full-text search, fork, hands-free voice, wake lock ----------
 check("chatSearch matches message bodies with a snippet and honours title hits", (() => {

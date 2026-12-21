@@ -4,6 +4,7 @@ import { renderMarkdown, wireCopyButtons, highlightCode } from "./markdown.js";
 import { streamChat, ChatError, buildMessages } from "./chat.js";
 import { idbAvailable, loadFullChats, saveFullChats } from "./idb.js";
 import * as githubMcp from "./github-mcp.js";
+import * as wolframMcp from "./wolfram-mcp.js";
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -1979,6 +1980,8 @@ async function send(text, presetFiles) {
   if (ghTools.length === 0 && githubMcp.ghStatus().state === "error") {
     toast("GitHub MCP: " + githubMcp.ghStatus().detail, "error", 6000);
   }
+  // Wolfram Cloud MCP tools (keyless, free; runtime-discovered, empty on failure).
+  const wfTools = await wolframMcp.wfTools();
 
   try {
     // Attempt ladder: picked model first; on hard provider failure,
@@ -2037,7 +2040,7 @@ async function send(text, presetFiles) {
       modelMeta: attemptMeta,
       apiKey: state.keys[attemptGw.id] || "",
       messages: reqMessages,
-      tools: [...core.TOOLS, ...ghTools],
+      tools: [...core.TOOLS, ...ghTools, ...wfTools],
       effort: state.effort,
       signal: state.abort.signal,
       onReasoning: (chunk) => {

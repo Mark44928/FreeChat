@@ -11,7 +11,7 @@ check: lint test
 	@echo "check: OK"
 
 lint:
-	@for f in js/app.js js/chat.js js/core.js js/github-mcp.js js/idb.js js/markdown.js sw.js; do \
+	@for f in js/app.js js/chat.js js/core.js js/github-mcp.js js/idb.js js/markdown.js js/mcp.js js/wolfram-mcp.js sw.js; do \
 		node --check "$$f" || exit 1; \
 	done
 	@$(PY) -c "import json; json.load(open('manifest.webmanifest')); print('manifest JSON: OK')"
