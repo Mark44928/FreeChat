@@ -184,6 +184,12 @@ for (const t of ["material", "material-you", "glossy-glass", "glossy-glass-dark"
     && (themeSelectBlock.match(new RegExp(`<option value="${t}">`, "g")) || []).length === 1
     && (cssSrcForThemes.match(new RegExp(`\\[data-theme="${t}"\\]`, "g")) || []).length >= 1);
 }
+check("code surfaces preserve spaces and tabs (explicit white-space: pre + tab-size)", [
+  /\.preview-code \{[^}]*white-space: pre; tab-size: 4;[^}]*\}/,
+  /\.code-block pre \{[^}]*white-space: pre; tab-size: 4;[^}]*\}/,
+  /\.msg-tool pre \{[^}]*white-space: pre; tab-size: 4;[^}]*\}/,
+  /\.tool-block pre \{[^}]*white-space: pre; tab-size: 4;[^}]*\}/,
+].every((re) => re.test(cssSrcForThemes)));
 // Every theme block must define the full color token set (default rides :root).
 const themeTokenBlocks = new Map();
 for (const m of cssSrcForThemes.matchAll(/\[data-theme="([\w-]+)"\]\s*\{([^}]*)\}/g)) {

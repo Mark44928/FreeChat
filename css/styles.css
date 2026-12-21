@@ -873,7 +873,7 @@ html.temp-mode .composer { border-style: dashed; }
 .preview-frame { display: block; width: 100%; height: min(62dvh, 640px); border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
 .preview-svg { display: grid; place-items: center; padding: 18px; background: var(--paper-2); border: 1px solid var(--line); border-radius: 10px; }
 .preview-svg svg { max-width: 100%; height: auto; }
-.preview-code { margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; overflow: auto; }
+.preview-code { margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; overflow: auto; white-space: pre; tab-size: 4; }
 .preview-code code { display: block; padding: 14px; font-size: 12.5px; line-height: 1.6; overflow-x: auto; }
 .preview-md { font-size: 14.5px; }
 .preview-note { color: var(--muted); font-size: 12.5px; margin: 10px 2px 0; }
@@ -930,7 +930,7 @@ a.cite { color: var(--accent); font-weight: 700; text-decoration: none; font-siz
 a.cite:hover { text-decoration: underline; }
 .tool-block summary { cursor: pointer; font-size: 12.5px; font-weight: 600; color: var(--ink-soft); padding: 2px 0; }
 .tool-block summary:hover { color: var(--ink); }
-.tool-block pre { margin: 8px 0 0; font-size: 11.5px; max-height: 260px; overflow: auto; }
+.tool-block pre { margin: 8px 0 0; font-size: 11.5px; max-height: 260px; overflow: auto; white-space: pre; tab-size: 4; }
 .follow-ups { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; max-width: 72ch; }
 .follow-chip { background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 6px 13px; font-size: 12.5px; color: var(--ink-soft); cursor: pointer; max-width: 100%; overflow-wrap: anywhere; text-align: left; }
 .follow-chip:hover { border-color: var(--accent); color: var(--accent); }
@@ -958,7 +958,7 @@ a.cite:hover { text-decoration: underline; }
 }
 .edit-actions { display: flex; gap: 6px; justify-content: flex-end; }
 .mic.listening { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); animation: pulse 1.4s ease-in-out infinite; }
-.msg-tool pre { margin: 0; font-size: 12px; overflow-x: auto; color: var(--ink-soft); }
+.msg-tool pre { margin: 0; font-size: 12px; overflow-x: auto; color: var(--ink-soft); white-space: pre; tab-size: 4; }
 .think-dots { display: inline-flex; gap: 3.5px; flex: 0 0 auto; }
 .think-dots i {
   width: 4px; height: 4px; border-radius: 50%; background: var(--accent); opacity: 0;
@@ -1032,7 +1032,7 @@ a.cite:hover { text-decoration: underline; }
   transition: color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
 }
 .copy-btn:hover { color: var(--ink); border-color: var(--line-strong); }
-.code-block pre { margin: 0; padding: 12px 14px; overflow-x: auto; }
+.code-block pre { margin: 0; padding: 12px 14px; overflow-x: auto; white-space: pre; tab-size: 4; }
 .code-block code.hljs { background: transparent; border: 0; padding: 0; font-size: 13px; line-height: 1.55; }
 .md blockquote { border-left: 2.5px solid var(--accent); margin: 12px 0; padding: 3px 0 3px 14px; color: var(--ink-soft); font-family: var(--font-display); font-style: italic; background: color-mix(in srgb, var(--accent-tint) 18%, transparent); border-radius: 0 6px 6px 0; }
 .md hr { border: 0; border-top: 1px solid var(--line); margin: 18px 0; }
