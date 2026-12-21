@@ -6,6 +6,8 @@
 
 **Live:** https://mark44928.github.io/FreeChat/
 
+![FreeChat (live site)](docs/screenshot-web.png)
+
 > Renamed from KeylessChat: the GitHub repo, Pages URL and working dir are now `FreeChat`. Existing chats/settings migrate automatically (`kc-*` → `fc-*` localStorage keys).
 
 ## Why
