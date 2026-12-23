@@ -8,7 +8,7 @@ import * as core from "../js/core.js";
 import * as idb from "../js/idb.js";
 import * as githubMcp from "../js/github-mcp.js";
 import * as wolframMcp from "../js/wolfram-mcp.js";
-import { toWire, explainError, summariseTool, buildMessages, extractReasoning, parseTextToolCalls, stripTextToolMarkup, looksLikeTextToolCall, looksLikeNarrationOnly, narrationNudge, shouldRetryEmpty, isLengthFinish, EMPTY_RETRY_CAPS, zaiOverloadCode, overloadBackoffMs, textCallsToStructured, streamChat } from "../js/chat.js";
+import { toWire, explainError, summariseTool, buildMessages, extractReasoning, parseTextToolCalls, stripTextToolMarkup, looksLikeTextToolCall, looksLikeNarrationOnly, narrationNudge, POST_TOOL_NUDGE, shouldRetryEmpty, isLengthFinish, EMPTY_RETRY_CAPS, zaiOverloadCode, overloadBackoffMs, textCallsToStructured, streamChat } from "../js/chat.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 let passed = 0;
@@ -546,7 +546,7 @@ check("screen-reader completion announcement, no per-token chatter", appSrc.incl
 check("tts chunked playback with stop state", appSrc.includes("speechChunks") && appSrc.includes("is-speaking") && appSrc.includes("voiceschanged") && appSrc.includes("speechText"));
 check("message buttons target true index, stagger wraps separately", appSrc.includes("messageHtml(m, i)") && appSrc.includes("data-msg=\"${idx}\"") && appSrc.includes("data-edit-msg=\"${idx}\"") && appSrc.includes("const i = idx % 6") && !appSrc.includes("messageHtml(m, i % 6)"));
 check("modeldx cached with TTL, topped up, never overrides", appSrc.includes("fc-modeldx3") && appSrc.includes("MODELDX_TTL_MS") && appSrc.includes("providerIndexLookup") && appSrc.includes("topUpCaps") && appSrc.includes("if (!ctx && hit.ctx)") && appSrc.includes("loadCachedIndex") && appSrc.includes("if (!maxOut && hit.maxOut)"));
-check("chat uses model maxOut when present", readFileSync(join(ROOT, "js/chat.js"), "utf8").includes("(modelMeta && modelMeta.maxOut) || maxTokens"));
+check("chat uses model maxOut, omits max_tokens when unknown (auto)", (() => { const s = readFileSync(join(ROOT, "js/chat.js"), "utf8"); return s.includes("nativeCap || (maxTokens > 0 ? maxTokens : 0)") && s.includes("outCap > 0 ? { max_tokens: outCap }"); })());
 check("modeldx serves stale cache, refresh keeps last good copy", appSrc.includes("indexFresh") && appSrc.includes("Date.now() - saved.at < MODELDX_TTL_MS") && appSrc.includes("refreshIndex().then") && !appSrc.includes("await refreshIndex()") && !appSrc.includes("refreshIndex().catch"));
 check("gateway catalogs cached with timeout, refresh forces", appSrc.includes("fc-gatecat") && appSrc.includes("GATE_TTL_MS") && appSrc.includes("fetchWithTimeout") && appSrc.includes("GATE_TIMEOUT_MS") && appSrc.includes("loadModels({ force: true })") && appSrc.includes("modelsLoading") && appSrc.includes("rebuildModels"));
 check("image attach blocked on non-vision models with note", appSrc.includes("can't see images") && appSrc.includes('!(meta.caps || []).includes("vision")') && appSrc.includes("Text files still work"));
@@ -1008,6 +1008,71 @@ check("sidebar search, fork button, hands-free and wake lock wired", appSrc.incl
   appSrc.includes("handsFreeAfterReply") && appSrc.includes("startDictation({ autoSend: true })") && appSrc.includes("ttsState.onDone") &&
   appSrc.includes("navigator.wakeLock") && appSrc.includes("syncWakeLock();"));
 check("service worker version bumped for the chat UX shell", (() => { const sw = readFileSync(join(ROOT, "sw.js"), "utf8"); return Number((sw.match(/freechat-v(\d+)/) || [, "0"])[1]) >= 34; })());
+
+// ---------- tool-result leak guard ----------
+// A stall after a tool ran (empty or preamble-only final text) must nudge
+// once; if the model still stays silent, fall back to the tool's summary —
+// never raw tool output as the model's prose reply, and never an error while
+// a tool result exists. Drives streamChat against a mocked fetch; the
+// get_time tool is served locally from the mock so no network is touched.
+const sse = (obj) => `data: ${JSON.stringify(obj)}\n\n`;
+const sseRes = (chunks) => ({
+  ok: true, status: 200, headers: { get: (k) => (String(k).toLowerCase() === "content-type" ? "text/event-stream" : null) },
+  body: { getReader() { let i = 0; return {
+    read: async () => (i < chunks.length ? { done: false, value: new TextEncoder().encode(chunks[i++]) } : { done: true, value: undefined }),
+    cancel: async () => {},
+  }; } },
+  json: async () => ({}), text: async () => "", clone() { return this; },
+});
+const toolRound = (name, args) => sseRes([
+  sse({ choices: [{ delta: { tool_calls: [{ index: 0, id: "call_1", type: "function", function: { name, arguments: JSON.stringify(args) } }] }, finish_reason: null }] }),
+  sse({ choices: [{ delta: {}, finish_reason: "tool_calls" }] }),
+]);
+const emptyRound = sseRes([sse({ choices: [{ delta: {}, finish_reason: "stop" }] })]);
+const textRound = (t) => sseRes([
+  sse({ choices: [{ delta: { content: t }, finish_reason: null }] }),
+  sse({ choices: [{ delta: {}, finish_reason: "stop" }] }),
+]);
+const realFetch = globalThis.fetch;
+const jsonRes = (msg) => ({ ok: true, status: 200, headers: { get: (k) => (String(k).toLowerCase() === "content-type" ? "application/json" : null) }, json: async () => ({ choices: [{ message: msg, finish_reason: "stop" }] }), text: async () => "", clone() { return this; } });
+const runChat = async (rounds) => {
+  const queue = [...rounds];
+  const messages = [{ role: "user", content: "what time is it in UTC" }];
+  globalThis.fetch = async (url, opts) => {
+    const u = String(url);
+    if (u.includes("worldclock")) return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ datetime: "9:00 PM", timezone: "UTC", utc_offset: "+0" }), text: async () => "" };
+    if (opts && String(opts.body || "").includes('"messages"')) return queue.shift() || emptyRound;
+    return { ok: false, status: 500, headers: { get: () => null }, json: async () => ({}), text: async () => "" };
+  };
+  try {
+    const result = await streamChat({ gateway: core.GATEWAYS.kilo, model: "test-model", messages, onToken: () => {} });
+    return { result, messages };
+  } finally { globalThis.fetch = realFetch; }
+};
+
+{
+  const { result, messages } = await runChat([toolRound("get_time", { zone: "UTC" }), emptyRound, textRound("It is nine PM in UTC.")]);
+  check("stall after tool: nudged once, then the model's real answer is returned", result.text === "It is nine PM in UTC.", result.text);
+  check("stall after tool: raw tool output never becomes the reply", !/Time in|UTC\+0/.test(String(result.text)));
+  check("stall after tool: exactly one nudge message pushed", messages.filter((m) => m.role === "user" && m.content === POST_TOOL_NUDGE).length === 1);
+}
+{
+  const { result, messages } = await runChat([toolRound("get_time", { zone: "UTC" }), textRound("Checking the docs now."), textRound("It is nine PM in UTC.")]);
+  check("preamble-only stall after tool: nudge replaces the preamble, answer wins", result.text === "It is nine PM in UTC." && messages.some((m) => m.role === "user" && m.content === POST_TOOL_NUDGE), result.text);
+}
+{
+  const { result, messages } = await runChat([toolRound("get_time", { zone: "UTC" }), emptyRound, emptyRound]);
+  check("permanent stall after tool: falls back to the tool summary, not an error", /Time in UTC/.test(result.text) && !/empty reply/i.test(result.text), result.text);
+  check("permanent stall after tool: tool message kept on the wire", messages.some((m) => m.role === "tool" && /9:00 PM/.test(m.content)));
+}
+{
+  const { result, messages } = await runChat([
+    jsonRes({ tool_calls: [{ id: "call_1", type: "function", function: { name: "get_time", arguments: '{"zone":"UTC"}' } }] }),
+    jsonRes({ content: "" }),
+    jsonRes({ content: "It is nine PM in UTC." }),
+  ]);
+  check("non-SSE stall after tool: nudge fires, raw tool output never becomes the reply", result.text === "It is nine PM in UTC." && messages.some((m) => m.role === "user" && m.content === POST_TOOL_NUDGE), result.text);
+}
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

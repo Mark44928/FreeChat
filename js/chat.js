@@ -232,6 +232,9 @@ export function narrationNudge(toolNames) {
   return names ? `${NARRATION_NUDGE} Tools available: ${names}.` : NARRATION_NUDGE;
 }
 
+export const POST_TOOL_NUDGE =
+  "[The tool results are in. Answer the user's question directly, in your own words, using them. Do not paste or repeat the raw tool output, and do not announce further searches.]";
+
 // Remove any textual tool markup (and the open tail of an unterminated
 // block) so it can never render, even when parsing/execution fails.
 export function stripTextToolMarkup(text) {
@@ -281,13 +284,14 @@ export async function streamChat(opts) {
     onTool,
     modelMeta = null,
     apiKey = "",
-    maxTokens = 2048,
+    maxTokens = 0,
   } = opts;
 
   let attempt = 0;
   // shortcut: server-side-tool fallback stages run once per call, not per round; upgrade to per-round if a later round 400s again.
   let serverToolStage = 0;
   let narrationNudges = 0; // bounded continuation (max 2/turn)
+  let postToolNudges = 0; // bounded "answer from the tool results" nudge (max 1/turn)
   let emptyStage = 0; // Gemini empty-reply ladder stage (0=none, 1..3 retries)
   let capOverride = 0; // persistent max_tokens raise across rebuilt round bodies
   let overloadStage = 0; // Z.ai 1302/1305 backoff+fails stages
@@ -307,15 +311,17 @@ export async function streamChat(opts) {
   // tool loop: up to 4 tool rounds plus ladder retries (bounded by stages)
   for (let round = 0; round < 8; round++) {
     const isGem = core.isGeminiModelId ? core.isGeminiModelId(model) : /(^|\/)gemini(-|$|[@:\s])/i.test(String(model || ""));
-    const nativeCap = (modelMeta && modelMeta.maxOut) || 65536;
+    const nativeCap = (modelMeta && modelMeta.maxOut) || 0;
+    // Output cap: the empty-ladder override, else the model's published limit,
+    // else the caller's explicit setting. 0 = no cap — omit max_tokens and let
+    // the provider use its own max (LibreChat/Open WebUI behavior). Gemini
+    // always gets at least 65536 so minimal thinking can never starve it.
+    const outCap = capOverride || (isGem ? Math.max(nativeCap, 65536) : nativeCap || (maxTokens > 0 ? maxTokens : 0));
     const body = {
       model,
       messages: toWire(messages),
       stream: true,
-      // Permanent fix (Exa/Google docs): thought tokens share max_tokens.
-      // Gemini gets its full native cap on attempt 1 so minimal thinking
-      // can never starve the answer; other gateways keep catalog/call caps.
-      max_tokens: capOverride || (isGem ? Math.max(nativeCap, 65536) : (modelMeta && modelMeta.maxOut) || maxTokens),
+      ...(outCap > 0 ? { max_tokens: outCap } : {}),
       ...(gateway.id === "google" || gateway.reasoningParams === false
         ? {}
         : modelMeta
@@ -530,7 +536,12 @@ export async function streamChat(opts) {
         continue;
       }
       const merged = [carried, text].filter(Boolean).join("\n\n");
-      const finalText = merged || lastToolResult;
+      if (lastToolResult && postToolNudges < 1 && !merged.trim()) {
+        postToolNudges += 1;
+        messages.push({ role: "user", content: POST_TOOL_NUDGE });
+        continue;
+      }
+      const finalText = merged;
       if (finalText && finalText.trim()) {
         return { text: finalText, model: data.model || model, reasoning, reasoningMs: reasoningMs(reasoningStartedAt, reasoningEndedAt), sources: toolSources };
       }
@@ -539,6 +550,11 @@ export async function streamChat(opts) {
         capOverride = EMPTY_RETRY_CAPS[emptyStage - 1];
         if (emptyStage === 3) useTools = false;
         continue;
+      }
+      // A silent final round after a tool ran: show what the tool found
+      // instead of erroring (and failing over to another model).
+      if (lastToolResult.trim()) {
+        return { text: lastToolResult, model: data.model || model, reasoning, reasoningMs: reasoningMs(reasoningStartedAt, reasoningEndedAt), sources: toolSources };
       }
       throw new ChatError("This model returned an empty reply. Tap Retry, or pick another model.", {
         kind: "empty",
@@ -679,7 +695,15 @@ export async function streamChat(opts) {
     const preambleOnly =
       lastToolResult && text && text.trim().length < 60 &&
       /\b(I'll|I will|let me|searching|checking|looking up|fetching)\b/i.test(text);
-    const finalText = preambleOnly ? lastToolResult : stripTextToolMarkup(text || carried || lastToolResult);
+    // A stall after a tool ran gets one nudge to answer from the results;
+    // raw tool output must never become the reply itself.
+    if (lastToolResult && postToolNudges < 1 && (preambleOnly || !text.trim())) {
+      postToolNudges += 1;
+      messages.push({ role: "assistant", content: text || null });
+      messages.push({ role: "user", content: POST_TOOL_NUDGE });
+      continue;
+    }
+    const finalText = stripTextToolMarkup(text || carried);
     if (finalText && finalText.trim()) {
       return { text: finalText, model: answeredModel, reasoning, reasoningMs: reasoningMs(reasoningStartedAt, reasoningEndedAt), sources: toolSources };
     }
@@ -698,6 +722,11 @@ export async function streamChat(opts) {
         useTools = false;
       }
       continue;
+    }
+    // A silent final round after a tool ran: show what the tool found
+    // instead of erroring (and failing over to another model).
+    if (lastToolResult.trim()) {
+      return { text: lastToolResult, model: answeredModel, reasoning, reasoningMs: reasoningMs(reasoningStartedAt, reasoningEndedAt), sources: toolSources };
     }
     throw new ChatError(
       "This model returned an empty reply (it spent the thinking budget without answering). Tap Retry, or pick another model.",
