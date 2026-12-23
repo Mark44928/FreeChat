@@ -1307,6 +1307,22 @@ export const SYSTEM_PROMPT = [
   "If a request needs data you cannot access, say so plainly instead of guessing.",
 ].join(" ");
 
+// System-prompt personas: a selectable instruction layered ahead of the user's
+// custom instructions. "default" adds nothing.
+export const PERSONAS = [
+  { id: "default", label: "Default", prompt: "" },
+  { id: "concise", label: "Concise", prompt: "Be concise: short, direct answers, no preamble or filler." },
+  { id: "explain", label: "Explain simply", prompt: "Explain like I'm five: plain words, a concrete example, no jargon." },
+  { id: "review", label: "Code reviewer", prompt: "Act as a senior code reviewer: point out bugs, edge cases and better patterns, and show corrected code." },
+  { id: "tutor", label: "Tutor", prompt: "Act as a patient tutor: check my understanding and walk me through one step at a time." },
+  { id: "pirate", label: "Pirate", prompt: "Answer in the voice of a swashbuckling pirate captain." },
+];
+
+export function personaPrompt(id) {
+  const p = PERSONAS.find((x) => x.id === id);
+  return p ? p.prompt : "";
+}
+
 export function composeSystem(custom) {
   // Baked date context leads (temporal anchoring), then stable rules, then
   // user preferences (additive only — they cannot drop the rules). Accepts a

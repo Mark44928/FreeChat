@@ -16,6 +16,7 @@ const LS = {
   effort: "fc-effort",
   sidebar: "fc-sidebar",
   custom: "fc-custom",
+  persona: "fc-persona",
   chats: "fc-chats",
   active: "fc-active",
   disabled: "fc-disabled-models",
@@ -71,6 +72,7 @@ const state = {
   model: store.get(LS.model) || "",
   effort: store.get(LS.effort) || "",
   custom: store.get(LS.custom) || "",
+  persona: store.get(LS.persona) || "default",
   disabled: new Set(parseJsonSafe(store.get(LS.disabled), [])),
   models: [],
   chats: parseJsonSafe(store.get(LS.chats), []),
@@ -1968,7 +1970,7 @@ async function send(text, presetFiles) {
 
   const gateway = core.GATEWAYS[state.gateway];
   let reqMessages = [
-    { role: "system", content: core.composeSystem([state.custom, current.custom || ""]) },
+    { role: "system", content: core.composeSystem([core.personaPrompt(state.persona), state.custom, current.custom || ""]) },
     ...buildMessages(
       current.messages.filter((m) => m !== assistant && !m.failed),
       wireFiles
@@ -2027,7 +2029,7 @@ async function send(text, presetFiles) {
       });
     };
     reqMessages = [
-      { role: "system", content: core.composeSystem([state.custom, current.custom || ""]) },
+      { role: "system", content: core.composeSystem([core.personaPrompt(state.persona), state.custom, current.custom || ""]) },
       ...buildMessages(
         current.messages.filter((m) => m !== assistant && !m.failed),
         wireFiles
@@ -4522,6 +4524,17 @@ function wire() {
     if (e.dataTransfer?.files?.length) addFiles(e.dataTransfer.files);
   });
   $("#custom-instr").addEventListener("input", () => persistCustom());
+  {
+    const sel = $("#persona");
+    if (sel) {
+      sel.innerHTML = core.PERSONAS.map((p) => `<option value="${p.id}">${p.label}</option>`).join("");
+      sel.value = core.PERSONAS.some((p) => p.id === state.persona) ? state.persona : "default";
+      sel.addEventListener("change", () => {
+        state.persona = sel.value;
+        try { store.set(LS.persona, state.persona); } catch {}
+      });
+    }
+  }
   $("#settings-open")?.addEventListener("click", () => openSettingsSheet());
   $("#settings-close")?.addEventListener("click", closeSettingsSheet);
   wireInstall();
