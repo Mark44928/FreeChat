@@ -1344,85 +1344,127 @@ html[data-lowgfx="on"][data-theme="liquid-glass-light"] .sidebar { background: v
 .seasonal-layer {
   position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden;
 }
+.seasonal-layer * { pointer-events: none; }
 .snowflake, .leaf {
-  position: absolute; border-radius: 50%; pointer-events: none; z-index: 1;
-  filter: drop-shadow(0 2px 4px rgba(0,0,0,0.15));
+  position: absolute; pointer-events: none; z-index: 1;
 }
+
+/* Winter: subtle frost at edges, NOT covering content */
 [data-theme="winter"] .seasonal-layer {
   background:
-    radial-gradient(2rem 2rem at 20% 30%, rgba(255,255,255,0.35), transparent 40%),
-    radial-gradient(2rem 2rem at 80% 70%, rgba(255,255,255,0.25), transparent 40%),
+    radial-gradient(ellipse 60% 40% at 50% 110%, rgba(200,225,255,0.25), transparent 70%),
+    radial-gradient(ellipse 40% 30% at 10% -10%, rgba(200,225,255,0.15), transparent 60%),
     var(--paper);
 }
-.snowflake { background: #ffffff; opacity: 0.85; box-shadow: 0 0 6px #ffffff; }
+/* Snowflakes: use ❄ character for real snowflake shape */
+.snowflake {
+  font-size: 12px;
+  color: #ffffff;
+  opacity: 0.8;
+  text-shadow: 0 0 4px rgba(255,255,255,0.8);
+  line-height: 1;
+}
 @keyframes snow-fall {
-  0% { transform: translateY(-12vh) translateX(0); opacity: 0; }
-  10% { opacity: 0.9; }
-  90% { opacity: 0.9; }
-  100% { transform: translateY(106vh) translateX(sin(var(--sway))*14vw); opacity: 0; }
+  0% { transform: translateY(-8vh) translateX(0) rotate(0deg); opacity: 0; }
+  8% { opacity: 0.85; }
+  92% { opacity: 0.85; }
+  100% { transform: translateY(108vh) translateX(var(--sway, 0px)) rotate(360deg); opacity: 0; }
 }
 [data-theme="winter"] .snowflake { animation: snow-fall linear infinite; }
 
-/* Snowman (CSS, no images) */
-.snowman { position: absolute; bottom: 26px; left: 50%; transform: translateX(-50%); z-index: 2; pointer-events: none; }
-.snowman .seg { position: absolute; left: 50%; background: #ffffff; border-radius: 50%; border: 2px solid rgba(0,0,0,0.06); box-shadow: 0 2px 6px rgba(0,0,0,0.12); }
-.snowman .seg.b { width: 56px; height: 56px; top: -8px; }
-.snowman .seg.m { width: 44px; height: 44px; top: 34px; }
-.snowman .seg.h { width: 34px; height: 34px; top: 68px; }
-.snowman .eye { position: absolute; width: 4px; height: 4px; background: #222; border-radius: 50%; top: 14px; }
-.snowman .eye.l { left: 30%; } .snowman .eye.r { left: 60%; }
-.snowman .nose { position: absolute; width: 10px; height: 4px; background: #ff7043; border-radius: 2px; top: 16px; left: 45%; transform: rotate(-8deg); }
-.snowman .scarf { position: absolute; width: 42px; height: 10px; background: #ff4d4d; border-radius: 4px; top: 86px; left: 50%; transform: translateX(-50%); box-shadow: 0 2px 4px rgba(0,0,0,0.12); }
-.snowman .hat { position: absolute; width: 46px; height: 14px; background: #222; border-radius: 4px 4px 0 0; top: 62px; left: 50%; transform: translateX(-50%); }
-.snowman .hat-brim { position: absolute; width: 58px; height: 8px; background: #222; border-radius: 2px; top: 74px; left: 50%; transform: translateX(-50%); z-index: -1; }
+/* Snowman: bottom-right corner, small, away from composer */
+.snowman {
+  position: absolute; bottom: 12px; right: 16px;
+  width: 40px; height: 64px;
+  pointer-events: none; z-index: 2;
+}
+.snowman .seg {
+  position: absolute; left: 50%; background: #ffffff; border-radius: 50%;
+  border: 1px solid rgba(100,150,200,0.2);
+  box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+}
+.snowman .seg.b { width: 36px; height: 36px; top: 24px; margin-left: -18px; }
+.snowman .seg.m { width: 28px; height: 28px; top: 6px; margin-left: -14px; }
+.snowman .seg.h { width: 20px; height: 20px; top: -8px; margin-left: -10px; }
+.snowman .eye { position: absolute; width: 3px; height: 3px; background: #1a3a5c; border-radius: 50%; top: -2px; }
+.snowman .eye.l { left: 25%; } .snowman .eye.r { left: 60%; }
+.snowman .nose { position: absolute; width: 6px; height: 2px; background: #ff7043; border-radius: 1px; top: 1px; left: 35%; }
+.snowman .scarf { position: absolute; width: 26px; height: 5px; background: #e53e3e; border-radius: 2px; top: 20px; left: 50%; transform: translateX(-50%); }
+.snowman .hat { position: absolute; width: 22px; height: 8px; background: #1a1a2e; border-radius: 2px 2px 0 0; top: -14px; left: 50%; transform: translateX(-50%); }
 
-/* Falling leaves */
+/* Fall: warm leaf shapes */
 [data-theme="fall"] .seasonal-layer {
   background:
-    radial-gradient(2.5rem 2.5rem at 25% 25%, rgba(193,90,30,0.18), transparent 45%),
-    radial-gradient(2.5rem 2.5rem at 85% 75%, rgba(193,90,30,0.14), transparent 45%),
+    radial-gradient(ellipse 50% 35% at 85% 110%, rgba(193,90,30,0.12), transparent 60%),
+    radial-gradient(ellipse 40% 30% at 15% -5%, rgba(217,119,6,0.08), transparent 50%),
     var(--paper);
 }
-.leaf { background: #c15a1e; opacity: 0.85; }
+/* Leaves: use 🍂 emoji for real leaf shape */
+.leaf {
+  font-size: 14px;
+  opacity: 0.75;
+  line-height: 1;
+}
 @keyframes leaf-fall {
-  0% { transform: translateY(-10vh) rotate(0deg) translateX(0); opacity: 0; }
-  15% { opacity: 0.85; }
-  85% { opacity: 0.85; }
-  100% { transform: translateY(108vh) rotate(720deg) translateX(sin(var(--sway))*16vw); opacity: 0; }
+  0% { transform: translateY(-8vh) rotate(0deg) translateX(0); opacity: 0; }
+  12% { opacity: 0.75; }
+  88% { opacity: 0.75; }
+  100% { transform: translateY(108vh) rotate(540deg) translateX(var(--sway, 0px)); opacity: 0; }
 }
 [data-theme="fall"] .leaf { animation: leaf-fall linear infinite; }
 
-/* Sunny day */
+/* Summer: warm sun glow in corner */
 [data-theme="summer"] .seasonal-layer {
   background:
-    radial-gradient(18rem 12rem at 90% -8%, rgba(255,204,0,0.18), transparent 45%),
+    radial-gradient(ellipse 30% 25% at 95% 5%, rgba(255,204,0,0.15), transparent 60%),
     var(--paper);
 }
 .sun {
-  position: absolute; top: 28px; right: 28px; width: 42px; height: 42px;
-  background: #ffce00; border-radius: 50%; box-shadow: 0 0 28px #ffce00, inset 0 0 10px #ffffff;
+  position: absolute; top: 20px; right: 24px; width: 36px; height: 36px;
+  background: radial-gradient(circle, #fff7cc 0%, #ffce00 60%, #ffaa00 100%);
+  border-radius: 50%; box-shadow: 0 0 20px rgba(255,206,0,0.6), 0 0 40px rgba(255,206,0,0.3);
   pointer-events: none; z-index: 2;
 }
 .sun::after {
-  content: ""; position: absolute; inset: -6px; border: 2px solid #ffce00; border-radius: 50%;
-  animation: sun-ray 2s linear infinite;
+  content: ""; position: absolute; inset: -8px; border: 2px solid rgba(255,206,0,0.4); border-radius: 50%;
+  animation: sun-ray 3s linear infinite;
 }
 @keyframes sun-ray { to { transform: rotate(360deg); } }
-[data-theme="summer"] .app { position: relative; z-index: 10; }
+
+/* Ensure app content is above seasonal effects */
+[data-theme="winter"] .app,
+[data-theme="fall"] .app,
+[data-theme="summer"] .app,
+[data-theme="cyberpunk"] .app {
+  position: relative; z-index: 10;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .snowflake, .leaf { animation: none !important; display: none; }
   .sun::after { animation: none; }
 }
 
-/* ---------- Cyberpunk ---------- */
+/* ---------- Cyberpunk ----------
+   Based on research: body text stays soft off-white; neon reserved for
+   accents, links, buttons and borders. One dominant neon (cyan) + one
+   secondary (magenta). Dark ground with slight blue tint, not pure black. */
 [data-theme="cyberpunk"] {
-  --paper: #0a0a0f; --paper-2: #111119; --surface: #14141f; --surface-2: #1a1a2e;
-  --line: #1a1a2e; --line-strong: #2a2a4e; --ink: #00ffff; --ink-soft: #40c4ff; --muted: #6b5b95;
-  --accent: #ff00ff; --accent-ink: #000000; --accent-tint: #330033; --user-card: #1a1a2e;
-  --shadow-ring: 0 0 0 1px rgba(255,0,255,0.35), 0 0 20px rgba(255,0,255,0.15);
+  --paper: #0d0d12; --paper-2: #12121a; --surface: #16161f; --surface-2: #1c1c28;
+  --line: #1e1e2e; --line-strong: #2a2a3e; --ink: #e6e6f0; --ink-soft: #b8b8c8; --muted: #6b7280;
+  --accent: #00f0ff; --accent-ink: #000000; --accent-tint: #0a2a2e; --user-card: #1a1a2e;
+  --shadow-ring: 0 0 0 1px rgba(0,240,255,0.25), 0 0 12px rgba(0,240,255,0.1);
 }
-[data-theme="cyberpunk"] .send, [data-theme="cyberpunk"] .stop { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
-[data-theme="cyberpunk"] .think.live .think-label { color: #00ffff; }
+/* Cyan accent for interactive elements */
+[data-theme="cyberpunk"] .send, [data-theme="cyberpunk"] .stop {
+  background: var(--accent); border-color: var(--accent); color: var(--accent-ink);
+  box-shadow: 0 0 8px rgba(0,240,255,0.4);
+}
+[data-theme="cyberpunk"] a { color: var(--accent); }
+[data-theme="cyberpunk"] .think.live .think-label { color: var(--accent); }
+/* Magenta secondary accent for highlights */
+[data-theme="cyberpunk"] .msg-user .bubble {
+  border-left: 2px solid #ff2bd6;
+}
 
 /* ---------- Winter ---------- */
 [data-theme="winter"] {

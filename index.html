@@ -411,25 +411,28 @@
       snowman.innerHTML =
         '<div class="seg b"></div><div class="seg m"></div><div class="seg h">'+
         '<div class="eye l"></div><div class="eye r"></div><div class="nose"></div>'+
-        '</div><div class="scarf"></div><div class="hat"></div><div class="hat-brim"></div>';
+        '</div><div class="scarf"></div><div class="hat"></div>';
       layer.appendChild(snowman);
-      for (let i=0;i<40;i++){
+      // Snowflakes: use ❄ emoji for real snowflake shape
+      for (let i=0;i<35;i++){
         const f=document.createElement("div"); f.className="snowflake";
-        f.style.left=rnd(0,100)+"vw"; f.style.top=rnd(-20,100)+"vh";
-        f.style.width=rnd(2,6)+"px"; f.style.height=f.style.width;
-        f.style.animationDuration=rnd(3,9)+"s"; f.style.animationDelay=rnd(0,12)+"s";
-        f.style.setProperty("--sway", rnd(-1,1));
+        f.textContent = "❄";
+        f.style.left=rnd(0,100)+"vw"; f.style.top=rnd(-15,100)+"vh";
+        f.style.fontSize=rnd(8,16)+"px";
+        f.style.animationDuration=rnd(4,10)+"s"; f.style.animationDelay=rnd(0,15)+"s";
+        f.style.setProperty("--sway", rnd(-60,60)+"px");
         layer.appendChild(f);
       }
     } else if (theme === "fall"){
-      const colors=["#c15a1e","#d97706","#b45309","#a16207","#9c4221"];
-      for (let i=0;i<30;i++){
+      // Leaves: use 🍂 emoji for real leaf shape
+      const leafChars = ["🍂","🍁","🍃"];
+      for (let i=0;i<25;i++){
         const l=document.createElement("div"); l.className="leaf";
-        l.style.left=rnd(0,100)+"vw"; l.style.top=rnd(-20,100)+"vh";
-        l.style.width=rnd(6,14)+"px"; l.style.height=l.style.width;
-        l.style.background=colors[Math.floor(Math.random()*colors.length)];
-        l.style.animationDuration=rnd(4,10)+"s"; l.style.animationDelay=rnd(0,14)+"s";
-        l.style.setProperty("--sway", rnd(-1,1));
+        l.textContent = leafChars[Math.floor(Math.random()*leafChars.length)];
+        l.style.left=rnd(0,100)+"vw"; l.style.top=rnd(-15,100)+"vh";
+        l.style.fontSize=rnd(12,20)+"px";
+        l.style.animationDuration=rnd(5,12)+"s"; l.style.animationDelay=rnd(0,18)+"s";
+        l.style.setProperty("--sway", rnd(-80,80)+"px");
         layer.appendChild(l);
       }
     } else if (theme === "summer"){
