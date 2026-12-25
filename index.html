@@ -436,9 +436,12 @@
       const s=document.createElement("div"); s.className="sun"; layer.appendChild(s);
     }
   }
-  function sync(){ build(document.documentElement.getAttribute("data-theme")||"default"); }
+  function sync(){ 
+    if (document.documentElement.getAttribute("data-lowgfx") === "on") { clear(); return; }
+    build(document.documentElement.getAttribute("data-theme")||"default"); 
+  }
   const obs=new MutationObserver(()=>{ if(layer) clear(); sync(); });
-  obs.observe(document.documentElement,{attributes:true,attributeFilter:["data-theme"]});
+  obs.observe(document.documentElement,{attributes:true,attributeFilter:["data-theme","data-lowgfx"]});
   sync();
 })();
 </script>
