@@ -1338,3 +1338,114 @@ html[data-lowgfx="on"][data-theme="liquid-glass-light"] .sidebar { background: v
 .msg.find-hit .bubble { outline: 2px solid var(--accent); outline-offset: 2px; }
 .msg.find-current .bubble { outline: 3px solid var(--accent); box-shadow: 0 0 0 4px var(--accent-tint); }
 @media (max-width: 839px) { .findbar { top: 8px; left: 8px; right: 8px; } .findbar input { flex: 1; width: auto; } }
+
+/* ---------- Seasonal effects (winter / fall / summer) ---------- */
+.seasonal-layer {
+  position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden;
+}
+.snowflake, .leaf {
+  position: absolute; border-radius: 50%; pointer-events: none; z-index: 1;
+  filter: drop-shadow(0 2px 4px rgba(0,0,0,0.15));
+}
+[data-theme="winter"] .seasonal-layer {
+  background:
+    radial-gradient(2rem 2rem at 20% 30%, rgba(255,255,255,0.35), transparent 40%),
+    radial-gradient(2rem 2rem at 80% 70%, rgba(255,255,255,0.25), transparent 40%),
+    var(--paper);
+}
+.snowflake { background: #ffffff; opacity: 0.85; box-shadow: 0 0 6px #ffffff; }
+@keyframes snow-fall {
+  0% { transform: translateY(-12vh) translateX(0); opacity: 0; }
+  10% { opacity: 0.9; }
+  90% { opacity: 0.9; }
+  100% { transform: translateY(106vh) translateX(sin(var(--sway))*14vw); opacity: 0; }
+}
+[data-theme="winter"] .snowflake { animation: snow-fall linear infinite; }
+
+/* Snowman (CSS, no images) */
+.snowman { position: absolute; bottom: 26px; left: 50%; transform: translateX(-50%); z-index: 2; pointer-events: none; }
+.snowman .seg { position: absolute; left: 50%; background: #ffffff; border-radius: 50%; border: 2px solid rgba(0,0,0,0.06); box-shadow: 0 2px 6px rgba(0,0,0,0.12); }
+.snowman .seg.b { width: 56px; height: 56px; top: -8px; }
+.snowman .seg.m { width: 44px; height: 44px; top: 34px; }
+.snowman .seg.h { width: 34px; height: 34px; top: 68px; }
+.snowman .eye { position: absolute; width: 4px; height: 4px; background: #222; border-radius: 50%; top: 14px; }
+.snowman .eye.l { left: 30%; } .snowman .eye.r { left: 60%; }
+.snowman .nose { position: absolute; width: 10px; height: 4px; background: #ff7043; border-radius: 2px; top: 16px; left: 45%; transform: rotate(-8deg); }
+.snowman .scarf { position: absolute; width: 42px; height: 10px; background: #ff4d4d; border-radius: 4px; top: 86px; left: 50%; transform: translateX(-50%); box-shadow: 0 2px 4px rgba(0,0,0,0.12); }
+.snowman .hat { position: absolute; width: 46px; height: 14px; background: #222; border-radius: 4px 4px 0 0; top: 62px; left: 50%; transform: translateX(-50%); }
+.snowman .hat-brim { position: absolute; width: 58px; height: 8px; background: #222; border-radius: 2px; top: 74px; left: 50%; transform: translateX(-50%); z-index: -1; }
+
+/* Falling leaves */
+[data-theme="fall"] .seasonal-layer {
+  background:
+    radial-gradient(2.5rem 2.5rem at 25% 25%, rgba(193,90,30,0.18), transparent 45%),
+    radial-gradient(2.5rem 2.5rem at 85% 75%, rgba(193,90,30,0.14), transparent 45%),
+    var(--paper);
+}
+.leaf { background: #c15a1e; opacity: 0.85; }
+@keyframes leaf-fall {
+  0% { transform: translateY(-10vh) rotate(0deg) translateX(0); opacity: 0; }
+  15% { opacity: 0.85; }
+  85% { opacity: 0.85; }
+  100% { transform: translateY(108vh) rotate(720deg) translateX(sin(var(--sway))*16vw); opacity: 0; }
+}
+[data-theme="fall"] .leaf { animation: leaf-fall linear infinite; }
+
+/* Sunny day */
+[data-theme="summer"] .seasonal-layer {
+  background:
+    radial-gradient(18rem 12rem at 90% -8%, rgba(255,204,0,0.18), transparent 45%),
+    var(--paper);
+}
+.sun {
+  position: absolute; top: 28px; right: 28px; width: 42px; height: 42px;
+  background: #ffce00; border-radius: 50%; box-shadow: 0 0 28px #ffce00, inset 0 0 10px #ffffff;
+  pointer-events: none; z-index: 2;
+}
+.sun::after {
+  content: ""; position: absolute; inset: -6px; border: 2px solid #ffce00; border-radius: 50%;
+  animation: sun-ray 2s linear infinite;
+}
+@keyframes sun-ray { to { transform: rotate(360deg); } }
+[data-theme="summer"] .app { position: relative; z-index: 10; }
+@media (prefers-reduced-motion: reduce) {
+  .snowflake, .leaf { animation: none !important; display: none; }
+  .sun::after { animation: none; }
+}
+
+/* ---------- Cyberpunk ---------- */
+[data-theme="cyberpunk"] {
+  --paper: #0a0a0f; --paper-2: #111119; --surface: #14141f; --surface-2: #1a1a2e;
+  --line: #1a1a2e; --line-strong: #2a2a4e; --ink: #00ffff; --ink-soft: #40c4ff; --muted: #6b5b95;
+  --accent: #ff00ff; --accent-ink: #000000; --accent-tint: #330033; --user-card: #1a1a2e;
+  --shadow-ring: 0 0 0 1px rgba(255,0,255,0.35), 0 0 20px rgba(255,0,255,0.15);
+}
+[data-theme="cyberpunk"] .send, [data-theme="cyberpunk"] .stop { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+[data-theme="cyberpunk"] .think.live .think-label { color: #00ffff; }
+
+/* ---------- Winter ---------- */
+[data-theme="winter"] {
+  --paper: #f0f8ff; --paper-2: #e6f3ff; --surface: #eef7ff; --surface-2: #e6f3ff;
+  --line: #b8d4ff; --line-strong: #9cb8e6; --ink: #1a3a5c; --ink-soft: #4a6fa5; --muted: #8aa0b8;
+  --accent: #4a90e2; --accent-ink: #ffffff; --accent-tint: #dbeafe; --user-card: #dbeafe;
+  --shadow-ring: 0 0 0 1px rgba(74,144,226,0.25);
+}
+[data-theme="winter"] .send, [data-theme="winter"] .stop { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+
+/* ---------- Fall ---------- */
+[data-theme="fall"] {
+  --paper: #fdf5e3; --paper-2: #f3e5c9; --surface: #f3e5c9; --surface-2: #ede1c2;
+  --line: #e2c99b; --line-strong: #d4b47f; --ink: #4a2c1a; --ink-soft: #6b4f36; --muted: #8c6d4a;
+  --accent: #c15a1e; --accent-ink: #ffffff; --accent-tint: #d4b47f; --user-card: #f3e5c9;
+  --shadow-ring: 0 0 0 1px rgba(193,90,30,0.25);
+}
+[data-theme="fall"] .send, [data-theme="fall"] .stop { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+
+/* ---------- Summer ---------- */
+[data-theme="summer"] {
+  --paper: #fffdf0; --paper-2: #fff3cc; --surface: #fff3cc; --surface-2: #ffe9a8;
+  --line: #ffe08a; --line-strong: #ffd25a; --ink: #3a2e1a; --ink-soft: #5c4e2e; --muted: #8c7a4a;
+  --accent: #ffaa00; --accent-ink: #2d2200; --accent-tint: #ffd25a; --user-card: #fff3cc;
+  --shadow-ring: 0 0 0 1px rgba(255,170,0,0.25);
+}
+[data-theme="summer"] .send, [data-theme="summer"] .stop { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }

@@ -169,6 +169,10 @@
           <option value="glossy-glass-dark">Glossy Glass Dark</option>
           <option value="liquid-glass">Liquid Glass</option>
           <option value="liquid-glass-light">Liquid Glass Light</option>
+          <option value="cyberpunk">Cyberpunk</option>
+          <option value="winter">Winter</option>
+          <option value="fall">Fall</option>
+          <option value="summer">Summer</option>
           <optgroup id="theme-custom-group" label="Custom"></optgroup>
         </select></label>
         <label class="set-row"><span>Font style</span><select id="fontstyle">
@@ -382,6 +386,61 @@
     console.error(msg);
   };
   import("./js/app.js").catch((e) => fail(String((e && e.message) || e)));
+</script>
+
+<!-- Seasonal decorative effects (CSS-driven particles, injected by theme). -->
+<script>
+(function(){
+  const app = document.querySelector(".app");
+  if (!app) return;
+  let layer = null;
+  let raf = null;
+  function clear(){
+    if (layer) { layer.remove(); layer = null; }
+    if (raf) { cancelAnimationFrame(raf); raf = null; }
+  }
+  function rnd(a,b){ return Math.random()*(b-a)+a; }
+  function build(theme){
+    clear();
+    layer = document.createElement("div");
+    layer.className = "seasonal-layer";
+    app.prepend(layer);
+    if (theme === "winter"){
+      const snowman = document.createElement("div");
+      snowman.className = "snowman";
+      snowman.innerHTML =
+        '<div class="seg b"></div><div class="seg m"></div><div class="seg h">'+
+        '<div class="eye l"></div><div class="eye r"></div><div class="nose"></div>'+
+        '</div><div class="scarf"></div><div class="hat"></div><div class="hat-brim"></div>';
+      layer.appendChild(snowman);
+      for (let i=0;i<40;i++){
+        const f=document.createElement("div"); f.className="snowflake";
+        f.style.left=rnd(0,100)+"vw"; f.style.top=rnd(-20,100)+"vh";
+        f.style.width=rnd(2,6)+"px"; f.style.height=f.style.width;
+        f.style.animationDuration=rnd(3,9)+"s"; f.style.animationDelay=rnd(0,12)+"s";
+        f.style.setProperty("--sway", rnd(-1,1));
+        layer.appendChild(f);
+      }
+    } else if (theme === "fall"){
+      const colors=["#c15a1e","#d97706","#b45309","#a16207","#9c4221"];
+      for (let i=0;i<30;i++){
+        const l=document.createElement("div"); l.className="leaf";
+        l.style.left=rnd(0,100)+"vw"; l.style.top=rnd(-20,100)+"vh";
+        l.style.width=rnd(6,14)+"px"; l.style.height=l.style.width;
+        l.style.background=colors[Math.floor(Math.random()*colors.length)];
+        l.style.animationDuration=rnd(4,10)+"s"; l.style.animationDelay=rnd(0,14)+"s";
+        l.style.setProperty("--sway", rnd(-1,1));
+        layer.appendChild(l);
+      }
+    } else if (theme === "summer"){
+      const s=document.createElement("div"); s.className="sun"; layer.appendChild(s);
+    }
+  }
+  function sync(){ build(document.documentElement.getAttribute("data-theme")||"default"); }
+  const obs=new MutationObserver(()=>{ if(layer) clear(); sync(); });
+  obs.observe(document.documentElement,{attributes:true,attributeFilter:["data-theme"]});
+  sync();
+})();
 </script>
 </body>
 </html>

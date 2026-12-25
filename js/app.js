@@ -2986,6 +2986,7 @@ const THEMES = [
   "old-computer", "flat", "flat-dark", "material", "material-dark",
   "material-you", "material-you-dark",
   "glossy-glass", "glossy-glass-dark", "liquid-glass", "liquid-glass-light",
+  "cyberpunk", "winter", "fall", "summer",
 ];
 export function applyTheme(t) {
   document.documentElement.setAttribute("data-theme", t);
