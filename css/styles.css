@@ -1340,104 +1340,94 @@ html[data-lowgfx="on"][data-theme="liquid-glass-light"] .sidebar { background: v
 .msg.find-current .bubble { outline: 3px solid var(--accent); box-shadow: 0 0 0 4px var(--accent-tint); }
 @media (max-width: 839px) { .findbar { top: 8px; left: 8px; right: 8px; } .findbar input { flex: 1; width: auto; } }
 
-/* ---------- Seasonal effects (winter / fall / summer) ---------- */
+/* ---------- Seasonal effects (winter / fall / summer) ----------
+   Decorative overlay. The layer is TRANSPARENT and pointer-events:none, so it
+   can never hide or block buttons — only the particles are painted. Particles
+   use real glyphs (❄ 🍂) so they read as snow/leaves, not dots. Hidden entirely
+   in low-graphics mode. */
 .seasonal-layer {
-  position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden;
+  position: fixed; inset: 0; z-index: 3; pointer-events: none; overflow: hidden;
 }
-.seasonal-layer * { pointer-events: none; }
+.seasonal-layer * { pointer-events: none; user-select: none; }
 .snowflake, .leaf {
-  position: absolute; pointer-events: none; z-index: 1;
+  position: absolute; pointer-events: none; line-height: 1;
 }
 
-/* Winter: subtle frost at edges, NOT covering content */
+/* Winter: frost pools at the edges, never over the middle of the page */
 [data-theme="winter"] .seasonal-layer {
   background:
-    radial-gradient(ellipse 60% 40% at 50% 110%, rgba(200,225,255,0.25), transparent 70%),
-    radial-gradient(ellipse 40% 30% at 10% -10%, rgba(200,225,255,0.15), transparent 60%),
-    var(--paper);
+    radial-gradient(ellipse 70% 45% at 50% 116%, rgba(190,220,255,0.30), transparent 70%),
+    radial-gradient(ellipse 45% 30% at 8% -12%, rgba(190,220,255,0.18), transparent 60%);
 }
-/* Snowflakes: use ❄ character for real snowflake shape */
 .snowflake {
-  font-size: 12px;
-  color: #ffffff;
-  opacity: 0.8;
-  text-shadow: 0 0 4px rgba(255,255,255,0.8);
-  line-height: 1;
+  font-size: 12px; color: #ffffff; opacity: 0.95;
+  /* Cool glow + drop shadow so white flakes stay visible on the pale winter
+     ground instead of disappearing into it. */
+  text-shadow: 0 0 5px rgba(120,170,225,0.9), 0 1px 2px rgba(70,110,165,0.45);
 }
 @keyframes snow-fall {
-  0% { transform: translateY(-8vh) translateX(0) rotate(0deg); opacity: 0; }
-  8% { opacity: 0.85; }
-  92% { opacity: 0.85; }
-  100% { transform: translateY(108vh) translateX(var(--sway, 0px)) rotate(360deg); opacity: 0; }
+  0%   { transform: translate3d(0,-8vh,0) rotate(0deg); opacity: 0; }
+  8%   { opacity: 0.85; }
+  92%  { opacity: 0.85; }
+  100% { transform: translate3d(var(--sway,0px),108vh,0) rotate(360deg); opacity: 0; }
 }
 [data-theme="winter"] .snowflake { animation: snow-fall linear infinite; }
 
-/* Snowman: bottom-right corner, small, away from composer */
-.snowman {
-  position: absolute; bottom: 12px; right: 16px;
-  width: 40px; height: 64px;
-  pointer-events: none; z-index: 2;
-}
+/* Snowman: sits in the lower chat area, above the composer so it never covers
+   the send/attach buttons. Hidden on small phones where the composer (plus
+   safe-area) is tallest; falling snow still plays there. */
+.snowman { position: absolute; bottom: 106px; right: 18px; width: 44px; height: 78px; pointer-events: none; }
+@media (max-width: 700px) { .snowman { display: none; } }
 .snowman .seg {
-  position: absolute; left: 50%; background: #ffffff; border-radius: 50%;
-  border: 1px solid rgba(100,150,200,0.2);
-  box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+  position: absolute; left: 50%; transform: translateX(-50%);
+  background: #fff; border-radius: 50%;
+  border: 1px solid rgba(120,160,210,0.28);
+  box-shadow: 0 1px 3px rgba(40,70,110,0.12);
 }
-.snowman .seg.b { width: 36px; height: 36px; top: 24px; margin-left: -18px; }
-.snowman .seg.m { width: 28px; height: 28px; top: 6px; margin-left: -14px; }
-.snowman .seg.h { width: 20px; height: 20px; top: -8px; margin-left: -10px; }
-.snowman .eye { position: absolute; width: 3px; height: 3px; background: #1a3a5c; border-radius: 50%; top: -2px; }
-.snowman .eye.l { left: 25%; } .snowman .eye.r { left: 60%; }
-.snowman .nose { position: absolute; width: 6px; height: 2px; background: #ff7043; border-radius: 1px; top: 1px; left: 35%; }
-.snowman .scarf { position: absolute; width: 26px; height: 5px; background: #e53e3e; border-radius: 2px; top: 20px; left: 50%; transform: translateX(-50%); }
-.snowman .hat { position: absolute; width: 22px; height: 8px; background: #1a1a2e; border-radius: 2px 2px 0 0; top: -14px; left: 50%; transform: translateX(-50%); }
+.snowman .seg.b { width: 34px; height: 34px; bottom: 0; }
+.snowman .seg.m { width: 26px; height: 26px; bottom: 26px; }
+.snowman .seg.h { width: 18px; height: 18px; bottom: 46px; }
+.snowman .eye { position: absolute; width: 2.5px; height: 2.5px; background: #16324f; border-radius: 50%; top: 5px; }
+.snowman .eye.l { left: 3.5px; } .snowman .eye.r { right: 3.5px; }
+.snowman .nose { position: absolute; width: 6px; height: 2.5px; background: #ff7043; border-radius: 2px; top: 9px; left: 50%; transform: translateX(-40%) rotate(6deg); }
+.snowman .scarf { position: absolute; width: 24px; height: 5px; background: #e53e3e; border-radius: 3px; bottom: 43px; left: 50%; transform: translateX(-50%); box-shadow: 0 1px 2px rgba(0,0,0,0.1); }
+.snowman .scarf::after { content: ""; position: absolute; right: 1px; top: 4px; width: 4px; height: 9px; background: #e53e3e; border-radius: 0 0 2px 2px; }
+.snowman .hat-brim { position: absolute; width: 24px; height: 3px; background: #14141f; border-radius: 2px; bottom: 62px; left: 50%; transform: translateX(-50%); }
+.snowman .hat-top { position: absolute; width: 15px; height: 9px; background: #14141f; border-radius: 2px 2px 0 0; bottom: 64px; left: 50%; transform: translateX(-50%); }
 
-/* Fall: warm leaf shapes */
+/* Fall: warm glow low-right, leaves drift down */
 [data-theme="fall"] .seasonal-layer {
   background:
-    radial-gradient(ellipse 50% 35% at 85% 110%, rgba(193,90,30,0.12), transparent 60%),
-    radial-gradient(ellipse 40% 30% at 15% -5%, rgba(217,119,6,0.08), transparent 50%),
-    var(--paper);
+    radial-gradient(ellipse 55% 40% at 88% 116%, rgba(193,90,30,0.14), transparent 60%),
+    radial-gradient(ellipse 45% 30% at 12% -8%, rgba(217,119,6,0.10), transparent 55%);
 }
-/* Leaves: use 🍂 emoji for real leaf shape */
-.leaf {
-  font-size: 14px;
-  opacity: 0.75;
-  line-height: 1;
-}
+.leaf { font-size: 15px; opacity: 0.8; }
 @keyframes leaf-fall {
-  0% { transform: translateY(-8vh) rotate(0deg) translateX(0); opacity: 0; }
-  12% { opacity: 0.75; }
-  88% { opacity: 0.75; }
-  100% { transform: translateY(108vh) rotate(540deg) translateX(var(--sway, 0px)); opacity: 0; }
+  0%   { transform: translate3d(0,-8vh,0) rotate(0deg); opacity: 0; }
+  12%  { opacity: 0.8; }
+  88%  { opacity: 0.8; }
+  100% { transform: translate3d(var(--sway,0px),108vh,0) rotate(540deg); opacity: 0; }
 }
 [data-theme="fall"] .leaf { animation: leaf-fall linear infinite; }
 
-/* Summer: warm sun glow in corner */
+/* Summer: warm sun glow low in the top-right of the chat area. The sun sits
+   below the sticky topbar (which outranks this layer) so it is never hidden,
+   and never covers the topbar buttons. */
 [data-theme="summer"] .seasonal-layer {
   background:
-    radial-gradient(ellipse 30% 25% at 95% 5%, rgba(255,204,0,0.15), transparent 60%),
-    var(--paper);
+    radial-gradient(ellipse 34% 26% at 96% 14%, rgba(255,204,0,0.16), transparent 60%);
 }
 .sun {
-  position: absolute; top: 20px; right: 24px; width: 36px; height: 36px;
-  background: radial-gradient(circle, #fff7cc 0%, #ffce00 60%, #ffaa00 100%);
-  border-radius: 50%; box-shadow: 0 0 20px rgba(255,206,0,0.6), 0 0 40px rgba(255,206,0,0.3);
-  pointer-events: none; z-index: 2;
+  position: absolute; top: 78px; right: 24px; width: 38px; height: 38px;
+  background: radial-gradient(circle, #fff7cc 0%, #ffce00 55%, #ffaa00 100%);
+  border-radius: 50%; box-shadow: 0 0 22px rgba(255,206,0,0.6), 0 0 44px rgba(255,206,0,0.28);
+  pointer-events: none;
 }
 .sun::after {
-  content: ""; position: absolute; inset: -8px; border: 2px solid rgba(255,206,0,0.4); border-radius: 50%;
+  content: ""; position: absolute; inset: -9px; border: 2px solid rgba(255,206,0,0.4); border-radius: 50%;
   animation: sun-ray 3s linear infinite;
 }
 @keyframes sun-ray { to { transform: rotate(360deg); } }
-
-/* Ensure app content is above seasonal effects */
-[data-theme="winter"] .app,
-[data-theme="fall"] .app,
-[data-theme="summer"] .app,
-[data-theme="cyberpunk"] .app {
-  position: relative; z-index: 10;
-}
 
 @media (prefers-reduced-motion: reduce) {
   .snowflake, .leaf { animation: none !important; display: none; }
@@ -1461,10 +1451,18 @@ html[data-lowgfx="on"][data-theme="liquid-glass-light"] .sidebar { background: v
 }
 [data-theme="cyberpunk"] a { color: var(--accent); }
 [data-theme="cyberpunk"] .think.live .think-label { color: var(--accent); }
-/* Magenta secondary accent for highlights */
-[data-theme="cyberpunk"] .msg-user .bubble {
-  border-left: 2px solid #ff2bd6;
+/* Signature faint HUD grid over the night ground (static, lowgfx-safe) */
+[data-theme="cyberpunk"] body {
+  background:
+    linear-gradient(rgba(0,240,255,0.035) 1px, transparent 1px) 0 0 / 34px 34px,
+    linear-gradient(90deg, rgba(0,240,255,0.035) 1px, transparent 1px) 0 0 / 34px 34px,
+    var(--paper);
 }
+/* Magenta secondary accent: assistant identity + user bubble edge */
+[data-theme="cyberpunk"] .msg-user .bubble { border-left: 2px solid #ff2bd6; }
+[data-theme="cyberpunk"] .brand { color: #ff2bd6; }
+[data-theme="cyberpunk"] .brand small { color: var(--accent); }
+[data-theme="cyberpunk"] .btn-new { border-color: rgba(0,240,255,0.4); }
 
 /* ---------- Winter ---------- */
 [data-theme="winter"] {

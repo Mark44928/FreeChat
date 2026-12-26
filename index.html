@@ -409,29 +409,37 @@
       const snowman = document.createElement("div");
       snowman.className = "snowman";
       snowman.innerHTML =
-        '<div class="seg b"></div><div class="seg m"></div><div class="seg h">'+
-        '<div class="eye l"></div><div class="eye r"></div><div class="nose"></div>'+
-        '</div><div class="scarf"></div><div class="hat"></div>';
+        '<div class="seg b"></div><div class="seg m"></div>'+
+        '<div class="seg h"><div class="eye l"></div><div class="eye r"></div><div class="nose"></div></div>'+
+        '<div class="scarf"></div><div class="hat-brim"></div><div class="hat-top"></div>';
       layer.appendChild(snowman);
-      // Snowflakes: use ❄ emoji for real snowflake shape
+      // Snowflakes: real ❄ glyph. Fixed start above the viewport; a negative
+      // animation-delay pre-staggers each flake so the screen is already full
+      // of falling snow on load instead of everyone starting at the top.
       for (let i=0;i<35;i++){
         const f=document.createElement("div"); f.className="snowflake";
         f.textContent = "❄";
-        f.style.left=rnd(0,100)+"vw"; f.style.top=rnd(-15,100)+"vh";
+        const dur = rnd(5,11);
+        f.style.left=rnd(0,100)+"vw";
+        f.style.top="-10vh";
         f.style.fontSize=rnd(8,16)+"px";
-        f.style.animationDuration=rnd(4,10)+"s"; f.style.animationDelay=rnd(0,15)+"s";
+        f.style.animationDuration=dur+"s";
+        f.style.animationDelay=(-rnd(0,dur))+"s";
         f.style.setProperty("--sway", rnd(-60,60)+"px");
         layer.appendChild(f);
       }
     } else if (theme === "fall"){
-      // Leaves: use 🍂 emoji for real leaf shape
+      // Leaves: real 🍂🍁🍃 glyphs, same negative-delay stagger as snow.
       const leafChars = ["🍂","🍁","🍃"];
       for (let i=0;i<25;i++){
         const l=document.createElement("div"); l.className="leaf";
         l.textContent = leafChars[Math.floor(Math.random()*leafChars.length)];
-        l.style.left=rnd(0,100)+"vw"; l.style.top=rnd(-15,100)+"vh";
+        const dur = rnd(6,13);
+        l.style.left=rnd(0,100)+"vw";
+        l.style.top="-10vh";
         l.style.fontSize=rnd(12,20)+"px";
-        l.style.animationDuration=rnd(5,12)+"s"; l.style.animationDelay=rnd(0,18)+"s";
+        l.style.animationDuration=dur+"s";
+        l.style.animationDelay=(-rnd(0,dur))+"s";
         l.style.setProperty("--sway", rnd(-80,80)+"px");
         layer.appendChild(l);
       }
