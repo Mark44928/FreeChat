@@ -29,6 +29,7 @@ const LS = {
   thinkPreview: "fc-think-preview",
   enterSend: "fc-enter-send",
   lowGfx: "fc-lowgfx",
+  autoRouteModel: "fc-auto-route-model",
   seasonParticles: "fc-season-particles",
   particleDensity: "fc-particle-density",
   particleOpacity: "fc-particle-opacity",
@@ -605,7 +606,7 @@ function rebuildModels(perGate) {
   const storedOk =
     state.model &&
     state.models.some((m) => m.id === state.model && m.gate === state.gateway);
-  if (!storedOk) {
+  if (!storedOk && store.get(LS.autoRouteModel) !== "off") {
     const score = (m) => {
       let s = 0;
       if ((m.caps || []).includes("tools")) s += 4;
@@ -832,6 +833,13 @@ function applyLowGfx(on) {
   store.set(LS.lowGfx, v);
   document.documentElement.setAttribute("data-lowgfx", v);
   const sel = $("#lowgfx-toggle");
+  if (sel) sel.value = v;
+}
+
+function applyAutoRouteModel(on) {
+  const v = on === false || on === "off" ? "off" : "on";
+  store.set(LS.autoRouteModel, v);
+  const sel = $("#auto-route-toggle");
   if (sel) sel.value = v;
 }
 
@@ -4477,6 +4485,7 @@ function wire() {
   $("#think-preview-toggle")?.addEventListener("change", (e) => applyThinkPreview(e.target.value));
   $("#enter-send-toggle")?.addEventListener("change", (e) => applyEnterSend(e.target.value));
   $("#lowgfx-toggle")?.addEventListener("change", (e) => applyLowGfx(e.target.value));
+  $("#auto-route-toggle")?.addEventListener("change", (e) => applyAutoRouteModel(e.target.value));
   $("#season-particles-toggle")?.addEventListener("change", (e) => applySeasonParticles(e.target.value));
   $("#particle-density")?.addEventListener("change", (e) => applyParticleDensity(e.target.value));
   $("#particle-opacity")?.addEventListener("change", (e) => applyParticleOpacity(e.target.value));
@@ -4730,6 +4739,7 @@ async function boot() {
   applyThinkPreview(store.get(LS.thinkPreview) || "on");
   applyEnterSend(store.get(LS.enterSend) || "on");
   applyLowGfx(store.get(LS.lowGfx) || "off");
+  applyAutoRouteModel(store.get(LS.autoRouteModel) || "on");
   applySeasonParticles(store.get(LS.seasonParticles) || "on");
   applyParticleDensity(store.get(LS.particleDensity) || "normal");
   applyParticleOpacity(store.get(LS.particleOpacity) || "full");
