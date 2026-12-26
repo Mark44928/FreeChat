@@ -613,6 +613,7 @@ check("bulk data controls live in Settings exactly once, out of the sidebar", ((
     && !sidebarBlock.includes("export-all-chats") && !sidebarBlock.includes("import-chats") && !sidebarBlock.includes("import-input");
 })());
 check("Clear saved stays in the sidebar", sidebarBlock.includes('id="clear-all"'));
+check("Clear saved burns the saved chats before deleting", appSrc.includes("function fireClearAllChats()") && appSrc.includes("fireClearAllChats()") && cssText.includes(".chat-wrap.burning") && cssText.includes("@keyframes burn-collapse") && cssText.includes("flame-rise"));
 check("settings action buttons wrap on narrow screens", /\.set-actions \{[^}]*flex-wrap: wrap/.test(cssText));
 check("export all serializes the saved set (storableChats), never raw state", appSrc.includes("const chats = storableChats();") && /function buildAllChatsExport\(\) \{[^}]*storableChats\(\)/.test(appSrc));
 check("export all toast is honest about secret exclusion", appSrc.includes("(secret chats are never included)") && appSrc.includes("No saved chats to export"));

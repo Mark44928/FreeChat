@@ -2749,6 +2749,23 @@ function clearAllChats() {
   toast("All saved chats cleared. Secret chats untouched.", "ok", 2600);
 }
 
+// Burn-down send-off: light each saved chat pill on fire in turn, then clear.
+// Secret chats are not listed, so they never burn.
+function fireClearAllChats() {
+  const wraps = Array.from(document.querySelectorAll("#chat-list .chat-wrap")).filter(
+    (w) => !w.classList.contains("secret")
+  );
+  if (!wraps.length) {
+    clearAllChats();
+    return;
+  }
+  wraps.forEach((w, i) => {
+    w.style.setProperty("--burn-delay", i * 0.1 + "s");
+    w.classList.add("burning");
+  });
+  setTimeout(clearAllChats, 1500 + wraps.length * 100);
+}
+
 // ---------- files ----------
 const MAX_FILE = 12 * 1024 * 1024; // 12MB guard
 const MAX_TEXT = 200 * 1024; // 200KB inlined text
@@ -4398,7 +4415,7 @@ function wire() {
   });
   $("#temp-exit").addEventListener("click", exitTemporary);
   $("#clear-all").addEventListener("click", () => {
-    if (confirm("Delete all saved chats? Secret chats in this tab stay.")) clearAllChats();
+    if (confirm("Delete all saved chats? Secret chats in this tab stay.")) fireClearAllChats();
   });
   $("#model-pill").addEventListener("click", openModelSheet);
   $("#model-close").addEventListener("click", closeModelSheet);

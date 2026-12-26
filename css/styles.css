@@ -1439,6 +1439,34 @@ html[data-lowgfx="on"][data-theme="liquid-glass-light"] .sidebar { background: v
   .sun::after { animation: none; }
 }
 
+/* ---------- Clear-saved fire ----------
+   When "Clear saved" runs, each saved chat pill ignites in turn: a flame
+   gradient licks up the row, a 🔥 rises from the bottom, the row embers, then
+   it collapses. Secret chats are untouched. */
+.chat-wrap.burning {
+  position: relative;
+  overflow: hidden;
+  pointer-events: none;
+  animation: burn-collapse 1.4s var(--burn-delay, 0s) ease forwards;
+}
+.chat-wrap.burning .chat-row,
+.chat-wrap.burning .chat-menu-btn { animation: burn-ember 1.4s var(--burn-delay, 0s) ease forwards; }
+.chat-wrap.burning::before {
+  content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  background: linear-gradient(180deg, rgba(255,60,0,0) 0%, rgba(255,120,0,0.55) 45%, rgba(255,200,60,0.85) 100%);
+  animation: burn-lick 1.4s var(--burn-delay, 0s) ease forwards;
+}
+.chat-wrap.burning::after {
+  content: "🔥"; position: absolute; left: 50%; bottom: -10px; z-index: 2; pointer-events: none;
+  font-size: 13px; transform: translateX(-50%);
+  filter: drop-shadow(0 0 6px #ff6600);
+  animation: flame-rise 1.4s var(--burn-delay, 0s) ease forwards;
+}
+@keyframes burn-lick { from { opacity: 0; } 15% { opacity: 1; } to { opacity: 1; } }
+@keyframes flame-rise { from { bottom: -10px; opacity: 0; } 35% { opacity: 1; } to { bottom: 110%; opacity: 0; } }
+@keyframes burn-ember { to { color: #fff; text-shadow: 0 0 8px #ff9900; } }
+@keyframes burn-collapse { 65% { opacity: 1; } 100% { opacity: 0; transform: scale(0.6) translateY(26px); } }
+
 /* ---------- Cyberpunk ----------
    Based on research: body text stays soft off-white; neon reserved for
    accents, links, buttons and borders. One dominant neon (cyan) + one
