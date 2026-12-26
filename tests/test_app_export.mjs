@@ -147,6 +147,7 @@ store["fc-chats"] = JSON.stringify([chatA, chatB, secretChat, sharedChat, emptyC
 // One free kilo model in the gateway cache: the single-chat scenario's real
 // send() passes its model guard offline (bulk-export pins are unaffected).
 store["fc-gatecat"] = JSON.stringify({ kilo: { at: Date.now(), rows: [{ id: "test-model", isFree: true }] } });
+store["fc-auto-route-model"] = "on";
 
 const app = await import(new URL("js/app.js", root).href);
 await new Promise((r) => setTimeout(r, 50));
