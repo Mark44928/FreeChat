@@ -2118,6 +2118,7 @@ async function send(text, presetFiles) {
       const kind = err && err.kind;
       state._failoverKind = kind;
       const canFailover =
+        store.get(LS.autoRouteModel) !== "off" &&
         !(err && err.name === "AbortError") &&
         FAILOVER_KINDS.has(kind) &&
         state.abort &&
