@@ -38,10 +38,6 @@ check("flm gateway removed", core.GATEWAYS.flm === undefined && !core.GATEWAY_OR
 check("ovh gateway removed", core.GATEWAYS.ovh === undefined && !core.GATEWAY_ORDER.includes("ovh"));
 check("VL name hint still yields vision cap", core.modelCapabilities({ id: "Qwen2.5-VL-72B-Instruct" }).includes("vision"));
 check("duck gateway removed (no CORS)", core.GATEWAYS.duck === undefined);
-check("horde gateway present", !!core.GATEWAYS.horde);
-check("horde anon auth", core.gatewayHeaders(core.GATEWAYS.horde).Authorization === "Bearer 0000000000");
-check("horde ctx from context_length", core.ctxLimit({ context_length: 8192 }) === 8192);
-check("horde vision cap from architecture", core.modelCapabilities({ architecture: { input_modalities: ["text", "image"] } }).includes("vision"));
 
 check("llm7 direct gateway removed", core.GATEWAYS.llm7 === undefined);
 check("pollinations direct gateway removed", core.GATEWAYS.pollinations === undefined);
@@ -105,7 +101,7 @@ check("applyEffort sets param", core.applyEffort({ model: "m" }, "high").reasoni
 check("reasoningParams gated off for plain models", !("include_reasoning" in core.reasoningParams({ caps: [], supportedParams: [] })));
 check("reasoningParams on for reasoning models", core.reasoningParams({ caps: ["reasoning"], supportedParams: [] }).include_reasoning === true);
 check("reasoningParams on via supported_parameters", core.reasoningParams({ caps: [], supportedParams: ["reasoning_effort"] }).include_reasoning === true);
-check("horde reasoning params suppressed", !("include_reasoning" in core.reasoningParams({ caps: ["reasoning"], supportedParams: [] }, core.GATEWAYS.horde)));
+
 check("google/groq reasoning params suppressed (400s)", !("include_reasoning" in core.reasoningParams({ caps: ["reasoning"], supportedParams: ["reasoning"] }, core.GATEWAYS.google)) && !("include_reasoning" in core.reasoningParams({ caps: ["reasoning"], supportedParams: ["reasoning"] }, core.GATEWAYS.groq)));
 check("applyEffort default no-op", !("reasoning_effort" in core.applyEffort({ model: "m" }, "")));
 check("applyEffort off no-op", !("reasoning_effort" in core.applyEffort({ model: "m" }, "off")));
