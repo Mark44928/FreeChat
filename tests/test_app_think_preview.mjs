@@ -146,7 +146,7 @@ const reset = () => {
 };
 // One free kilo model in the gateway cache: loadModels maps it offline and
 // the auto-picker makes it the active model, so send() passes its guards.
-const seedGate = () => { store["fc-gatecat"] = JSON.stringify({ kilo: { at: Date.now(), rows: [{ id: "test-model", isFree: true }] } }); };
+const seedGate = () => { store["fc-gatecat"] = JSON.stringify({ kilo: { at: Date.now(), rows: [{ id: "test-model", isFree: true }] } }); store["fc-auto-route-model"] = "on"; };
 const waitFor = async (pred, ms = 4000) => {
   const t0 = Date.now();
   while (Date.now() - t0 < ms) {

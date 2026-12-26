@@ -149,7 +149,7 @@ const reset = () => {
   detailsEls.length = 0;
   sseReset();
 };
-const seedGate = () => { store["fc-gatecat"] = JSON.stringify({ kilo: { at: Date.now(), rows: [{ id: "test-model", isFree: true }] } }); };
+const seedGate = () => { store["fc-gatecat"] = JSON.stringify({ kilo: { at: Date.now(), rows: [{ id: "test-model", isFree: true }] } }); store["fc-auto-route-model"] = "on"; };
 // cb (Beta) has messages + newer timestamp; ca (Alpha) is empty → boot's
 // blankChat() lands on ca. The seeded fc-drafts gives cb a draft and a
 // "ghost" key for a chat id that does not exist (orphan-filter probe).
