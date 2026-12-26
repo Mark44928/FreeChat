@@ -636,6 +636,15 @@ check("low-graphics toggle wired (LS key + boot read + data attribute + CSS kill
   && settingsSheet.includes('id="lowgfx-toggle"') && appSrc.includes('data-lowgfx')
   && cssText.includes('[data-lowgfx="on"]') && cssText.includes("backdrop-filter: none !important")
   && cssText.includes("animation-iteration-count: 1 !important"));
+check("seasonal particles wired (toggle + density + opacity, season themes only)",
+  appSrc.includes('seasonParticles: "fc-season-particles"') && appSrc.includes('applySeasonParticles(store.get(LS.seasonParticles) || "on");')
+  && settingsSheet.includes('id="season-particles-toggle"')
+  && appSrc.includes('particleDensity: "fc-particle-density"') && appSrc.includes('applyParticleDensity(store.get(LS.particleDensity) || "normal");')
+  && settingsSheet.includes('id="particle-density"')
+  && appSrc.includes('particleOpacity: "fc-particle-opacity"') && appSrc.includes('applyParticleOpacity(store.get(LS.particleOpacity) || "full");')
+  && settingsSheet.includes('id="particle-opacity"')
+  && appSrc.includes('data-particles') && appSrc.includes('data-density') && appSrc.includes('data-opacity')
+  && cssText.includes('--flake-peak') && cssText.includes('--leaf-peak'));
 check("first-run onboarding card + dismissal", html.includes('id="onboard-card"') && html.includes('id="onboard-dismiss"') && appSrc.includes("fc-onboarded") && appSrc.includes("state.onboarded"));
 check("per-message token counts mirror the meter", appSrc.includes("function msgTokens") && appSrc.includes("msg-count") && appSrc.includes("chars += 3600"));
 check("deleteMessage + importChatsFromFile defined", (() => { const defined = new Set([...appSrc.matchAll(/(?:async\s+)?function\s+([A-Za-z_$][\w$]*)/g)].map((m) => m[1])); return defined.has("deleteMessage") && defined.has("importChatsFromFile") && defined.has("msgTokens") && defined.has("countHtml"); })());

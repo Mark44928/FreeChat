@@ -222,6 +222,10 @@
         <label class="set-row"><span>Thinking preview</span><select id="think-preview-toggle"><option value="on">On</option><option value="off">Off</option></select></label>
         <label class="set-row"><span>Send with Enter</span><select id="enter-send-toggle"><option value="on">On</option><option value="off">Off</option></select></label>
         <label class="set-row"><span>Low graphics</span><select id="lowgfx-toggle"><option value="on">On</option><option value="off">Off</option></select></label>
+        <label class="set-row"><span>Seasonal particles</span><select id="season-particles-toggle"><option value="on">On</option><option value="off">Off</option></select></label>
+        <label class="set-row"><span>Particle density</span><select id="particle-density"><option value="few">Few</option><option value="normal" selected>Normal</option><option value="many">Many</option></select></label>
+        <label class="set-row"><span>Particle opacity</span><select id="particle-opacity"><option value="full" selected>Full</option><option value="semi">Semi</option><option value="faint">Faint</option></select></label>
+        <p class="set-hint">Falling snow and leaves appear only on the Winter and Fall themes. Low graphics hides them regardless.</p>
         <label class="set-row"><span>Hands-free voice</span><select id="handsfree-toggle"><option value="on">On</option><option value="off">Off</option></select></label>
         <p class="set-hint">Hands-free voice: each finished reply is read aloud, then the mic reopens for your next question and sends it when you stop speaking. Needs dictation and speech support (Chrome/Android, Safari) — off by default.</p>
       </section>
@@ -400,11 +404,23 @@
     if (raf) { cancelAnimationFrame(raf); raf = null; }
   }
   function rnd(a,b){ return Math.random()*(b-a)+a; }
+  // Particle customization lives on <html> as data attributes (set by app.js):
+  // data-particles=on|off and data-density=few|normal|many. Only Winter/Fall
+  // render falling particles; the snowman (winter) and sun (summer) are
+  // decorations and stay regardless of the particle toggle.
+  const DENSITY = { few: 0.4, normal: 1, many: 1.8 };
+  const BASE_COUNT = { winter: 35, fall: 25 };
+  function particleAttr(name, fallback){
+    const v = document.documentElement.getAttribute(name);
+    return v === null || v === "" ? fallback : v;
+  }
   function build(theme){
     clear();
     layer = document.createElement("div");
     layer.className = "seasonal-layer";
     app.prepend(layer);
+    const particlesOn = particleAttr("data-particles", "on") !== "off";
+    const density = DENSITY[particleAttr("data-density", "normal")] || 1;
     if (theme === "winter"){
       const snowman = document.createElement("div");
       snowman.className = "snowman";
@@ -413,35 +429,41 @@
         '<div class="seg h"><div class="eye l"></div><div class="eye r"></div><div class="nose"></div></div>'+
         '<div class="scarf"></div><div class="hat-brim"></div><div class="hat-top"></div>';
       layer.appendChild(snowman);
-      // Snowflakes: real ❄ glyph. Fixed start above the viewport; a negative
-      // animation-delay pre-staggers each flake so the screen is already full
-      // of falling snow on load instead of everyone starting at the top.
-      for (let i=0;i<35;i++){
-        const f=document.createElement("div"); f.className="snowflake";
-        f.textContent = "❄";
-        const dur = rnd(5,11);
-        f.style.left=rnd(0,100)+"vw";
-        f.style.top="-10vh";
-        f.style.fontSize=rnd(8,16)+"px";
-        f.style.animationDuration=dur+"s";
-        f.style.animationDelay=(-rnd(0,dur))+"s";
-        f.style.setProperty("--sway", rnd(-60,60)+"px");
-        layer.appendChild(f);
+      if (particlesOn){
+        // Snowflakes: real ❄ glyph. Fixed start above the viewport; a negative
+        // animation-delay pre-staggers each flake so the screen is already full
+        // of falling snow on load instead of everyone starting at the top.
+        const n = Math.round(BASE_COUNT.winter * density);
+        for (let i=0;i<n;i++){
+          const f=document.createElement("div"); f.className="snowflake";
+          f.textContent = "❄";
+          const dur = rnd(5,11);
+          f.style.left=rnd(0,100)+"vw";
+          f.style.top="-10vh";
+          f.style.fontSize=rnd(8,16)+"px";
+          f.style.animationDuration=dur+"s";
+          f.style.animationDelay=(-rnd(0,dur))+"s";
+          f.style.setProperty("--sway", rnd(-60,60)+"px");
+          layer.appendChild(f);
+        }
       }
     } else if (theme === "fall"){
-      // Leaves: real 🍂🍁🍃 glyphs, same negative-delay stagger as snow.
-      const leafChars = ["🍂","🍁","🍃"];
-      for (let i=0;i<25;i++){
-        const l=document.createElement("div"); l.className="leaf";
-        l.textContent = leafChars[Math.floor(Math.random()*leafChars.length)];
-        const dur = rnd(6,13);
-        l.style.left=rnd(0,100)+"vw";
-        l.style.top="-10vh";
-        l.style.fontSize=rnd(12,20)+"px";
-        l.style.animationDuration=dur+"s";
-        l.style.animationDelay=(-rnd(0,dur))+"s";
-        l.style.setProperty("--sway", rnd(-80,80)+"px");
-        layer.appendChild(l);
+      if (particlesOn){
+        // Leaves: real 🍂🍁🍃 glyphs, same negative-delay stagger as snow.
+        const leafChars = ["🍂","🍁","🍃"];
+        const n = Math.round(BASE_COUNT.fall * density);
+        for (let i=0;i<n;i++){
+          const l=document.createElement("div"); l.className="leaf";
+          l.textContent = leafChars[Math.floor(Math.random()*leafChars.length)];
+          const dur = rnd(6,13);
+          l.style.left=rnd(0,100)+"vw";
+          l.style.top="-10vh";
+          l.style.fontSize=rnd(12,20)+"px";
+          l.style.animationDuration=dur+"s";
+          l.style.animationDelay=(-rnd(0,dur))+"s";
+          l.style.setProperty("--sway", rnd(-80,80)+"px");
+          layer.appendChild(l);
+        }
       }
     } else if (theme === "summer"){
       const s=document.createElement("div"); s.className="sun"; layer.appendChild(s);
@@ -452,7 +474,7 @@
     build(document.documentElement.getAttribute("data-theme")||"default"); 
   }
   const obs=new MutationObserver(()=>{ if(layer) clear(); sync(); });
-  obs.observe(document.documentElement,{attributes:true,attributeFilter:["data-theme","data-lowgfx"]});
+  obs.observe(document.documentElement,{attributes:true,attributeFilter:["data-theme","data-lowgfx","data-particles","data-density"]});
   sync();
 })();
 </script>

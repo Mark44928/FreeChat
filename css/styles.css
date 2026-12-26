@@ -1359,16 +1359,21 @@ html[data-lowgfx="on"][data-theme="liquid-glass-light"] .sidebar { background: v
     radial-gradient(ellipse 70% 45% at 50% 116%, rgba(190,220,255,0.30), transparent 70%),
     radial-gradient(ellipse 45% 30% at 8% -12%, rgba(190,220,255,0.18), transparent 60%);
 }
+/* Particle opacity presets ride on <html> data-opacity; the keyframes key their
+   peak off a custom property so semi/faint multiply cleanly and the fade-in/out
+   ends stay at zero either way. */
+[data-opacity="semi"] { --flake-peak: 0.5; --leaf-peak: 0.45; }
+[data-opacity="faint"] { --flake-peak: 0.22; --leaf-peak: 0.18; }
 .snowflake {
-  font-size: 12px; color: #ffffff; opacity: 0.95;
+  font-size: 12px; color: #ffffff;
   /* Cool glow + drop shadow so white flakes stay visible on the pale winter
      ground instead of disappearing into it. */
   text-shadow: 0 0 5px rgba(120,170,225,0.9), 0 1px 2px rgba(70,110,165,0.45);
 }
 @keyframes snow-fall {
   0%   { transform: translate3d(0,-8vh,0) rotate(0deg); opacity: 0; }
-  8%   { opacity: 0.85; }
-  92%  { opacity: 0.85; }
+  8%   { opacity: var(--flake-peak, 0.85); }
+  92%  { opacity: var(--flake-peak, 0.85); }
   100% { transform: translate3d(var(--sway,0px),108vh,0) rotate(360deg); opacity: 0; }
 }
 [data-theme="winter"] .snowflake { animation: snow-fall linear infinite; }
@@ -1401,11 +1406,11 @@ html[data-lowgfx="on"][data-theme="liquid-glass-light"] .sidebar { background: v
     radial-gradient(ellipse 55% 40% at 88% 116%, rgba(193,90,30,0.14), transparent 60%),
     radial-gradient(ellipse 45% 30% at 12% -8%, rgba(217,119,6,0.10), transparent 55%);
 }
-.leaf { font-size: 15px; opacity: 0.8; }
+.leaf { font-size: 15px; }
 @keyframes leaf-fall {
   0%   { transform: translate3d(0,-8vh,0) rotate(0deg); opacity: 0; }
-  12%  { opacity: 0.8; }
-  88%  { opacity: 0.8; }
+  12%  { opacity: var(--leaf-peak, 0.8); }
+  88%  { opacity: var(--leaf-peak, 0.8); }
   100% { transform: translate3d(var(--sway,0px),108vh,0) rotate(540deg); opacity: 0; }
 }
 [data-theme="fall"] .leaf { animation: leaf-fall linear infinite; }

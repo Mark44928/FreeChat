@@ -29,6 +29,9 @@ const LS = {
   thinkPreview: "fc-think-preview",
   enterSend: "fc-enter-send",
   lowGfx: "fc-lowgfx",
+  seasonParticles: "fc-season-particles",
+  particleDensity: "fc-particle-density",
+  particleOpacity: "fc-particle-opacity",
   handsfree: "fc-handsfree",
   onboard: "fc-onboarded",
   customThemes: "fc-custom-themes",
@@ -829,6 +832,35 @@ function applyLowGfx(on) {
   store.set(LS.lowGfx, v);
   document.documentElement.setAttribute("data-lowgfx", v);
   const sel = $("#lowgfx-toggle");
+  if (sel) sel.value = v;
+}
+
+// Seasonal particles: mirror low graphics — the flag lives on <html> as a data
+// attribute so the inline seasonal-effects script (and CSS) react to a
+// mid-session flip on the very next rebuild. Only Winter/Fall render particles;
+// these settings are inert on every other theme. Density is few/normal/many.
+function applySeasonParticles(on) {
+  const v = on === false || on === "off" ? "off" : "on";
+  store.set(LS.seasonParticles, v);
+  document.documentElement.setAttribute("data-particles", v);
+  const sel = $("#season-particles-toggle");
+  if (sel) sel.value = v;
+}
+function applyParticleDensity(d) {
+  const v = d === "few" || d === "many" ? d : "normal";
+  store.set(LS.particleDensity, v);
+  document.documentElement.setAttribute("data-density", v);
+  const sel = $("#particle-density");
+  if (sel) sel.value = v;
+}
+// Particle opacity: full/semi/faint. Mirrored to <html> as data-opacity; the
+// seasonal CSS keys the keyframe peak opacity off a custom property so a flip
+// lands on the next particle rebuild without touching the animation itself.
+function applyParticleOpacity(o) {
+  const v = o === "semi" || o === "faint" ? o : "full";
+  store.set(LS.particleOpacity, v);
+  document.documentElement.setAttribute("data-opacity", v);
+  const sel = $("#particle-opacity");
   if (sel) sel.value = v;
 }
 
@@ -4428,6 +4460,9 @@ function wire() {
   $("#think-preview-toggle")?.addEventListener("change", (e) => applyThinkPreview(e.target.value));
   $("#enter-send-toggle")?.addEventListener("change", (e) => applyEnterSend(e.target.value));
   $("#lowgfx-toggle")?.addEventListener("change", (e) => applyLowGfx(e.target.value));
+  $("#season-particles-toggle")?.addEventListener("change", (e) => applySeasonParticles(e.target.value));
+  $("#particle-density")?.addEventListener("change", (e) => applyParticleDensity(e.target.value));
+  $("#particle-opacity")?.addEventListener("change", (e) => applyParticleOpacity(e.target.value));
   $("#handsfree-toggle")?.addEventListener("change", (e) => applyHandsFree(e.target.value));
   $("#composer").addEventListener("submit", (e) => {
     e.preventDefault();
@@ -4678,6 +4713,9 @@ async function boot() {
   applyThinkPreview(store.get(LS.thinkPreview) || "on");
   applyEnterSend(store.get(LS.enterSend) || "on");
   applyLowGfx(store.get(LS.lowGfx) || "off");
+  applySeasonParticles(store.get(LS.seasonParticles) || "on");
+  applyParticleDensity(store.get(LS.particleDensity) || "normal");
+  applyParticleOpacity(store.get(LS.particleOpacity) || "full");
   applyHandsFree(store.get(LS.handsfree) || "off");
   githubMcp.ghSetToken(store.get(LS.ghToken) || "");
   githubMcp.ghSetReadonly(store.get(LS.ghReadonly) !== "off");
