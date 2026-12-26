@@ -4739,7 +4739,7 @@ async function boot() {
   applyThinkPreview(store.get(LS.thinkPreview) || "on");
   applyEnterSend(store.get(LS.enterSend) || "on");
   applyLowGfx(store.get(LS.lowGfx) || "off");
-  applyAutoRouteModel(store.get(LS.autoRouteModel) || "on");
+  applyAutoRouteModel(store.get(LS.autoRouteModel) || "off");
   applySeasonParticles(store.get(LS.seasonParticles) || "on");
   applyParticleDensity(store.get(LS.particleDensity) || "normal");
   applyParticleOpacity(store.get(LS.particleOpacity) || "full");
