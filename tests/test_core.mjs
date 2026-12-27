@@ -466,6 +466,10 @@ const share = core.sharePayload({ title: "T", messages: [{ role: "user", content
 check("share payload drops attachments", !JSON.stringify(share).includes("a.png") && share.messages[0].content === "x");
 
 check("single live think block path", appSrc.includes('querySelectorAll(".think.live")'));
+check("workspace features hint is defined and wired into both send system prompts", (() => {
+  return /function workspaceHint\(\)/.test(appSrc) && (appSrc.match(/composeSystem\([^\n]*workspaceHint\(\)/g) || []).length === 2;
+})());
+check("workspace hint names the three features", /Canvas/.test(appSrc) && /Mini apps/.test(appSrc) && /Library/.test(appSrc));
 check("global hidden guard", cssTextSafe().includes("[hidden] { display: none !important; }"));
 check("hidden menus stay hidden", cssTextSafe().includes(".chat-menu[hidden]"));
 check("quiet think block (no boxed chrome)", /\.think \{[^}]*border-left:/.test(cssTextSafe()) && !/\.think \{[^}]*border: 1px solid var\(--line\);/.test(cssTextSafe()));

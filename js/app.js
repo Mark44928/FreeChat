@@ -1350,6 +1350,10 @@ function canvasSystemHint() {
     : "";
 }
 
+function workspaceHint() {
+  return "FreeChat has a workspace beside the chat that the user operates: Canvas (▦) for documents, code and single-file HTML apps; Mini apps (⊞) with built-in tools — calculator, timer, pomodoro, stopwatch, unit converter, color picker, password generator, JSON formatter, word counter, coin & dice, base64, tip calculator; and Library (📚) to save (💾), search, reopen, download or delete their work. You cannot open these yourself, but point the user to them when they genuinely help — e.g. suggest a mini app for a quick task, or note that a result is worth saving to the library. Don't force it.";
+}
+
 // Stream a revision of the current canvas artifact; returns the new text.
 async function canvasRevise(content, instruction) {
   const gateway = core.GATEWAYS[state.gateway];
@@ -2416,7 +2420,7 @@ async function send(text, presetFiles) {
 
   const gateway = core.GATEWAYS[state.gateway];
   let reqMessages = [
-    { role: "system", content: core.composeSystem([core.personaPrompt(state.persona), state.custom, current.custom || "", canvasSystemHint()]) },
+    { role: "system", content: core.composeSystem([core.personaPrompt(state.persona), state.custom, current.custom || "", workspaceHint(), canvasSystemHint()]) },
     ...buildMessages(
       current.messages.filter((m) => m !== assistant && !m.failed),
       wireFiles
@@ -2475,7 +2479,7 @@ async function send(text, presetFiles) {
       });
     };
     reqMessages = [
-      { role: "system", content: core.composeSystem([core.personaPrompt(state.persona), state.custom, current.custom || "", canvasSystemHint()]) },
+      { role: "system", content: core.composeSystem([core.personaPrompt(state.persona), state.custom, current.custom || "", workspaceHint(), canvasSystemHint()]) },
       ...buildMessages(
         current.messages.filter((m) => m !== assistant && !m.failed),
         wireFiles
