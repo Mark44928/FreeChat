@@ -667,6 +667,17 @@ button, input, textarea, select { font: inherit; color: inherit; }
   color: var(--ink); font-size: 16px; min-width: 0;
 }
 .set-row select { width: min(220px, 55%); }
+/* Timed themes: a compact "hour → theme" schedule editor under the Theme row. */
+.timed-bands { display: flex; flex-direction: column; gap: 8px; margin: 2px 0 10px; }
+.timed-bands:empty { display: none; }
+.timed-band { display: flex; align-items: center; gap: 8px; }
+.timed-hour, .timed-theme {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 6px;
+  padding: 8px 10px; color: var(--ink); font-size: 16px; min-width: 0;
+}
+.timed-hour { width: 5.5ch; flex: 0 0 auto; text-align: center; padding: 8px 4px; }
+.timed-theme { flex: 1 1 auto; width: auto; }
+.timed-hour:focus, .timed-theme:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 3px var(--accent-tint); }
 .set-group > textarea, .settings-body textarea { width: 100%; resize: vertical; min-height: 84px; line-height: 1.5; }
 .key-fields { display: flex; flex-direction: column; gap: 14px; }
 .key-row { display: flex; flex-direction: column; gap: 5px; min-width: 0; }

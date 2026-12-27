@@ -5,12 +5,14 @@ import { streamChat, ChatError, buildMessages } from "./chat.js";
 import { idbAvailable, loadFullChats, saveFullChats } from "./idb.js";
 import * as githubMcp from "./github-mcp.js";
 import * as wolframMcp from "./wolfram-mcp.js";
+import * as timed from "./timed-themes.js";
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 
 const LS = {
   theme: "fc-theme",
+  timedThemes: "fc-timed-themes",
   gate: "fc-gateway",
   model: "fc-model",
   effort: "fc-effort",
@@ -3505,6 +3507,177 @@ function resolveThemeId(t) {
 
 state.customThemes = loadCustomThemes();
 
+// ---------- timed themes (schedule themes by time of day) ----------
+// The schedule math lives in ./timed-themes.js (pure, tested). This is the
+// DOM + storage wiring: state, the settings editor, and a ticker that
+// re-applies the theme only when the *active band* changes, so a manual pick
+// survives until the next time boundary instead of being fought every tick.
+const timedState = { enabled: false, bands: [] };
+let timedLastKey = "";
+let timedTicker = 0;
+
+function timedIsTheme(t) {
+  // resolveThemeId round-trips built-ins and live custom themes; anything else
+  // collapses to "default", so identity is the validity test.
+  return resolveThemeId(t) === t;
+}
+
+function loadTimedThemes() {
+  const parsed = timed.parse(store.get(LS.timedThemes), timedIsTheme);
+  timedState.enabled = parsed.enabled;
+  timedState.bands = parsed.bands;
+}
+
+function saveTimedThemes() {
+  store.set(LS.timedThemes, timed.serialize(timedState));
+}
+
+function applyTimedTheme(force) {
+  if (!timedState.enabled) return;
+  const now = new Date();
+  const theme = timed.resolveTheme(timedState.bands, now, timedIsTheme);
+  const key = timed.activeBandKey(timedState.bands, now);
+  if (theme && (force || key !== timedLastKey)) {
+    timedLastKey = key;
+    applyTheme(theme);
+  }
+}
+
+function tickTimedThemes() {
+  applyTimedTheme(false);
+}
+
+// Called after any schedule edit: re-validate, persist, redraw, and re-apply
+// the (possibly new) active band so the change is visible immediately.
+function onTimedScheduleChanged() {
+  timedState.bands = timed.normalizeBands(timedState.bands, timedIsTheme);
+  saveTimedThemes();
+  renderTimedBands();
+  timedLastKey = "";
+  applyTimedTheme(true);
+}
+
+function renderTimedBands() {
+  const host = $("#timed-bands");
+  const src = $("#theme");
+  if (!host || !src) return;
+  host.textContent = "";
+  timedState.bands.forEach((band, i) => {
+    const row = document.createElement("div");
+    row.className = "timed-band";
+
+    const hour = document.createElement("input");
+    hour.type = "number";
+    hour.min = "0";
+    hour.max = "23";
+    hour.step = "1";
+    hour.value = String(band.hour);
+    hour.className = "timed-hour";
+    hour.setAttribute("aria-label", `Band ${i + 1} start hour (0-23)`);
+    hour.addEventListener("change", () => {
+      timedState.bands[i].hour = timed.clampHour(hour.value);
+      onTimedScheduleChanged();
+    });
+
+    const tsel = document.createElement("select");
+    tsel.className = "timed-theme";
+    tsel.setAttribute("aria-label", `Band ${i + 1} theme`);
+    const frag = document.createDocumentFragment();
+    // Mirror the main theme picker's options (built-ins + saved custom themes).
+    for (const opt of src.options) {
+      const o = document.createElement("option");
+      o.value = opt.value;
+      o.textContent = opt.textContent;
+      if (opt.value === band.theme) o.selected = true;
+      frag.appendChild(o);
+    }
+    if (band.theme && ![...tsel.options].some((o) => o.value === band.theme)) {
+      const o = document.createElement("option");
+      o.value = band.theme;
+      o.textContent = band.theme;
+      o.selected = true;
+      frag.prepend(o);
+    }
+    tsel.appendChild(frag);
+    tsel.addEventListener("change", () => {
+      timedState.bands[i].theme = tsel.value;
+      onTimedScheduleChanged();
+    });
+
+    const del = document.createElement("button");
+    del.type = "button";
+    del.className = "timed-del mini";
+    del.textContent = "×";
+    del.setAttribute("aria-label", `Remove band ${i + 1}`);
+    del.addEventListener("click", () => {
+      if (timedState.bands.length <= 1) return; // always keep one band
+      timedState.bands.splice(i, 1);
+      onTimedScheduleChanged();
+    });
+
+    row.append(hour, tsel, del);
+    host.appendChild(row);
+  });
+}
+
+function initTimedThemes() {
+  loadTimedThemes();
+  const en = $("#timed-enabled");
+  const preset = $("#timed-preset");
+  const add = $("#timed-add");
+  if (en) {
+    en.value = timedState.enabled ? "on" : "off";
+    en.addEventListener("change", () => {
+      timedState.enabled = en.value === "on";
+      if (timedState.enabled && !timedState.bands.length) {
+        timedState.bands = timed.normalizeBands(timed.DEFAULT_BANDS, timedIsTheme);
+      }
+      timedLastKey = "";
+      saveTimedThemes();
+      renderTimedBands();
+      applyTimedTheme(true);
+    });
+  }
+  if (preset) {
+    preset.addEventListener("change", () => {
+      const name = preset.value;
+      if (!name || !timed.PRESETS[name]) return;
+      timedState.bands = timed.normalizeBands(timed.PRESETS[name], timedIsTheme);
+      onTimedScheduleChanged();
+      preset.value = ""; // one-shot: the schedule is now hand-editable
+    });
+  }
+  if (add) {
+    add.addEventListener("click", () => {
+      if (timedState.bands.length >= timed.MAX_BANDS) {
+        toast(`Band limit is ${timed.MAX_BANDS}`, "info", 1500);
+        return;
+      }
+      timedState.bands.push({ hour: 12, theme: timedState.bands[0]?.theme || "default" });
+      onTimedScheduleChanged();
+    });
+  }
+  renderTimedBands();
+  // Apply now if enabled, then keep checking: every 30s, when the tab becomes
+  // visible again, and on window focus (a asleep tab's timer may have drifted).
+  if (timedState.enabled) {
+    timedLastKey = "";
+    applyTimedTheme(true);
+  }
+  if (!timedTicker) {
+    const h = setInterval(tickTimedThemes, 30000);
+    // Node test harnesses import this module and would be held open forever by
+    // a recurring timer; unref() lets them exit. Browsers get a number (no
+    // unref) and keep the interval running normally.
+    if (h && typeof h.unref === "function") h.unref();
+    timedTicker = h;
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) tickTimedThemes();
+    });
+    window.addEventListener("focus", tickTimedThemes);
+  }
+}
+
 const FONTS = ["default", "typewriter", "pixel", "terminal", "book", "rounded", "condensed", "handwritten", "slab", "mono-pro", "grotesk", "humanist", "elegant", "novel", "workspace", "display", "google-sans", "google-sans-flex", "silly"];
 const FONT_ALIASES = { "microsoft-mono": "default" };
 export function applyFont(f) {
@@ -4881,6 +5054,7 @@ async function boot() {
   syncThemePicker();
   renderCustomThemeList();
   applyTheme(resolveThemeId(localStorage.getItem(LS.theme) || "default"));
+  initTimedThemes();
   applyFont(localStorage.getItem(LS.font) || "default");
   // Saved-font presets must exist (and be listed) BEFORE the active-font
   // restore so the picker can show the matching saved entry, never a

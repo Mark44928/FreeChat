@@ -175,6 +175,16 @@
           <option value="summer">Summer</option>
           <optgroup id="theme-custom-group" label="Custom"></optgroup>
         </select></label>
+        <label class="set-row"><span>Auto themes (timed)</span><select id="timed-enabled"><option value="off">Off</option><option value="on">On</option></select></label>
+        <label class="set-row"><span>Time preset</span><select id="timed-preset">
+          <option value="">Custom…</option>
+          <option value="Day &amp; night">Day &amp; night</option>
+          <option value="Classic">Classic</option>
+          <option value="Detailed">Detailed</option>
+        </select></label>
+        <div class="timed-bands" id="timed-bands" aria-label="Time bands"></div>
+        <div class="set-row"><span></span><button id="timed-add" class="mini" type="button">+ Add band</button></div>
+        <p class="set-hint">The theme follows the clock — dark at night, light in the morning. Each band is a start hour and a theme; a manual pick holds until the next band.</p>
         <label class="set-row"><span>Font style</span><select id="fontstyle">
           <option value="default">Default</option>
           <option value="typewriter">Typewriter</option>
