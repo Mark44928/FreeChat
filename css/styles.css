@@ -1639,7 +1639,7 @@ html[data-lowgfx="on"][data-theme="liquid-glass-light"] .sidebar { background: v
    (doc / code / HTML app) that reads, edits, versions and iterates side-by-side.
    Side-by-side column on wide screens, full overlay on narrow. */
 .canvas-panel { display: none; }
-.app.canvas-open .canvas-panel { display: flex; flex-direction: column; min-width: 0; background: var(--paper); }
+.app.canvas-open .canvas-panel { display: flex; flex-direction: column; min-width: 0; background: var(--paper); position: relative; z-index: 4; }
 .canvas-head { display: flex; align-items: center; gap: 6px; row-gap: 6px; flex-wrap: wrap; padding: 10px 12px; border-bottom: 1px solid var(--line); flex: 0 0 auto; }
 .canvas-tools { display: flex; align-items: center; gap: 6px; row-gap: 6px; margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
 .canvas-head .icon-btn:not(.icon-sm) { width: 32px; height: 32px; }
@@ -1769,4 +1769,10 @@ html[data-lowgfx="on"][data-theme="liquid-glass-light"] .sidebar { background: v
 }
 @media (prefers-reduced-motion: reduce) {
   .library-item { transition: none; }
+}
+
+/* phones: hide the decorative mascot + ctx meter so the pill and right-side actions fit */
+@media (max-width: 560px) {
+  .mascot-mini-wrap { display: none; }
+  .ctx { display: none; }
 }

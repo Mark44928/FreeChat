@@ -115,9 +115,10 @@ function isLightColor(c) {
 // ---- controller ----------------------------------------------------------
 
 export class Canvas {
-  // opts: { renderMarkdown, revise, toast, readStore, writeStore, doc }
+  // opts: { renderMarkdown, highlightCode, revise, toast, readStore, writeStore, doc }
   constructor(opts = {}) {
     this.renderMarkdown = opts.renderMarkdown || ((s) => `<pre>${esc(s)}</pre>`);
+    this.highlightCode = opts.highlightCode || null;
     this.revise = opts.revise || (async () => "");
     this.toast = opts.toast || (() => {});
     this.readStore = opts.readStore || (() => null);
@@ -427,6 +428,10 @@ export class Canvas {
     }
     if (cur.kind === "markdown") {
       body.innerHTML = `<div class="canvas-md md">${this.renderMarkdown(cur.content)}</div>`;
+      return;
+    }
+    if (cur.kind === "code" && this.highlightCode) {
+      body.innerHTML = `<pre class="canvas-pre"><code>${this.highlightCode(cur.content)}</code></pre>`;
       return;
     }
     body.innerHTML = `<pre class="canvas-pre"><code>${esc(cur.content)}</code></pre>`;

@@ -1642,7 +1642,11 @@ function messageHtml(m, idx) {
       .join("");
     const body = m.content ? `<div class="u-text">${escapeHtml(m.content)}</div>` : "";
     const when = msgTimeHtml(m.ts);
-    return `<div class="msg msg-user" style="--i:${i}" data-msg="${idx}"><div class="bubble">${atts}${body}</div>${when}${countHtml(m)}<div class="msg-tools"><button class="mini" data-edit-msg="${idx}">Edit</button><button class="mini" data-fork-msg="${idx}">Fork</button><button class="mini" data-copy-msg="${idx}">Copy</button><button class="mini is-danger" data-del-msg="${idx}">Delete</button></div></div>`;
+    const art = artifactFromMessage(m.content || "");
+    const canvasCard = art
+      ? `<button type="button" class="canvas-card" data-canvas-msg="${idx}" title="Open this in the canvas"><span class="cc-ico">▦</span><span>Open in canvas</span></button>`
+      : "";
+    return `<div class="msg msg-user" style="--i:${i}" data-msg="${idx}"><div class="bubble">${atts}${body}</div>${canvasCard}${when}${countHtml(m)}<div class="msg-tools"><button class="mini" data-edit-msg="${idx}">Edit</button><button class="mini" data-fork-msg="${idx}">Fork</button><button class="mini" data-copy-msg="${idx}">Copy</button><button class="mini is-danger" data-del-msg="${idx}">Delete</button></div></div>`;
   }
   const listen = "speechSynthesis" in window ? `<button class="mini" data-listen="${idx}">Listen</button>` : "";
   const whenA = msgTimeHtml(m.ts);
@@ -5385,6 +5389,7 @@ async function boot() {
   // mount it, and restore the Canvas-mode toggle from persisted state.
   canvasUI = new Canvas({
     renderMarkdown,
+    highlightCode,
     revise: canvasRevise,
     toast,
     readStore: () => store.get(LS.canvas),
