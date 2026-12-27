@@ -6,6 +6,9 @@ import { idbAvailable, loadFullChats, saveFullChats } from "./idb.js";
 import * as githubMcp from "./github-mcp.js";
 import * as wolframMcp from "./wolfram-mcp.js";
 import * as timed from "./timed-themes.js";
+import { Canvas, artifactFromMessage } from "./canvas.js";
+import { MINI_APPS } from "./mini-apps.js";
+import * as libraryMod from "./library.js";
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -13,6 +16,8 @@ const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 const LS = {
   theme: "fc-theme",
   timedThemes: "fc-timed-themes",
+  canvas: "fc-canvas",
+  library: "fc-library",
   gate: "fc-gateway",
   model: "fc-model",
   effort: "fc-effort",
@@ -1332,6 +1337,265 @@ function countHtml(m) {
   return `<span class="msg-count" title="Estimated size (~4 chars/token)">~${formatNum(tok)} tok</span>`;
 }
 
+
+// ---------- Canvas (side workspace) ----------
+// canvasUI is built in boot() (it needs the DOM + streaming/render callbacks);
+// these helpers are referenced by send() and the message renderer. Named
+// canvasUI to avoid the local `canvas` (<canvas> element) used for thumbnails.
+let canvasUI = null;
+
+function canvasSystemHint() {
+  return canvasUI && canvasUI.state.canvasMode
+    ? "Format your reply as one self-contained artifact the user can open in the canvas — a document, a code file, or a single-file HTML app. Use clear structure and skip chatty preamble."
+    : "";
+}
+
+// Stream a revision of the current canvas artifact; returns the new text.
+async function canvasRevise(content, instruction) {
+  const gateway = core.GATEWAYS[state.gateway];
+  const modelMeta = state.models.find((m) => m.id === state.model && m.gate === state.gateway) || null;
+  const out = await streamChat({
+    gateway,
+    model: state.model,
+    modelMeta,
+    apiKey: state.keys[gateway.id] || "",
+    messages: [
+      {
+        role: "system",
+        content: core.composeSystem([
+          core.personaPrompt(state.persona),
+          "You are editing a canvas artifact for the user. Return ONLY the revised artifact — no preamble, no explanation, and no surrounding code fences unless the artifact itself is code.",
+        ]),
+      },
+      { role: "user", content: `Current canvas artifact:\n\n${content}\n\nRevise it: ${instruction}` },
+    ],
+    tools: [],
+    effort: state.effort,
+    signal: new AbortController().signal,
+  });
+  return (out && out.text) || "";
+}
+
+function syncCanvasToggle() {
+  const b = $("#canvas-toggle");
+  if (!b || !canvasUI) return;
+  const on = !!canvasUI.state.canvasMode;
+  b.classList.toggle("is-active", on);
+  b.setAttribute("aria-pressed", on ? "true" : "false");
+}
+
+// ---- Mini apps ----
+// Built-in interactive tools. The launcher is a transient grid; picking one
+// loads its self-contained HTML into the Canvas panel (sandboxed iframe).
+function renderMiniAppsGrid() {
+  const grid = $("#miniapps-grid");
+  if (!grid) return;
+  grid.innerHTML = "";
+  MINI_APPS.forEach((app) => {
+    const card = document.createElement("button");
+    card.type = "button";
+    card.className = "miniapp-card";
+    const ico = document.createElement("span");
+    ico.className = "miniapp-ico";
+    ico.textContent = app.icon;
+    const name = document.createElement("span");
+    name.className = "miniapp-name";
+    name.textContent = app.name;
+    const desc = document.createElement("span");
+    desc.className = "miniapp-desc";
+    desc.textContent = app.desc;
+    card.append(ico, name, desc);
+    card.addEventListener("click", () => launchMiniApp(app));
+    grid.appendChild(card);
+  });
+}
+
+function openMiniApps() {
+  renderMiniAppsGrid();
+  const bd = $("#miniapps-backdrop");
+  if (bd) bd.hidden = false;
+}
+
+function closeMiniApps() {
+  const bd = $("#miniapps-backdrop");
+  if (bd) bd.hidden = true;
+}
+
+function launchMiniApp(app) {
+  if (!canvasUI) return;
+  canvasUI.setContent(app.html, { kind: "html", title: app.name });
+  canvasUI.setMode("preview");
+  closeMiniApps();
+  toast(app.name + " opened in canvas", "info", 1600);
+}
+
+// ---- Library ----
+// The shelf of saved creations. Items are saved from the Canvas (💾 in its
+// head) and browsed / reopened / downloaded / deleted from this overlay. The
+// data lives in LS.library; the pure logic is in library.js.
+const LIB_KIND = {
+  html: { ico: "🌐", label: "HTML" },
+  code: { ico: "💻", label: "Code" },
+  markdown: { ico: "📝", label: "Markdown" },
+  text: { ico: "📄", label: "Text" },
+};
+
+function getLibrary() {
+  return libraryMod.sanitizeLibrary(store.get(LS.library));
+}
+function saveLibrary(list) {
+  store.set(LS.library, JSON.stringify(list));
+}
+function libAgo(ts) {
+  const s = Math.floor((Date.now() - ts) / 1000);
+  if (s < 60) return "just now";
+  const m = Math.floor(s / 60);
+  if (m < 60) return m + "m ago";
+  const h = Math.floor(m / 60);
+  if (h < 24) return h + "h ago";
+  const d = Math.floor(h / 24);
+  if (d < 7) return d + "d ago";
+  return new Date(ts).toLocaleDateString();
+}
+function libSize(n) {
+  if (n < 1000) return n + " chars";
+  return (n / 1000).toFixed(1).replace(/\.0$/, "") + "k chars";
+}
+
+function saveCurrentToLibrary() {
+  if (!canvasUI) return;
+  const cur = canvasUI.current();
+  if (!cur || !String(cur.content || "").trim()) {
+    toast("Nothing to save — the canvas is empty", "info", 1800);
+    return;
+  }
+  const item = libraryMod.newItem(cur.content, cur.kind, cur.title);
+  saveLibrary(libraryMod.addToLibrary(getLibrary(), item));
+  toast("Saved to library", "ok", 1500);
+}
+
+function openLibrary() {
+  const search = $("#library-search");
+  if (search) search.value = "";
+  renderLibrary("");
+  const bd = $("#library-backdrop");
+  if (bd) bd.hidden = false;
+  if (search) search.focus();
+}
+
+function closeLibrary() {
+  const bd = $("#library-backdrop");
+  if (bd) bd.hidden = true;
+}
+
+function renderLibrary(q) {
+  const list = $("#library-list");
+  if (!list) return;
+  const all = getLibrary();
+  const items = libraryMod.searchLibrary(all, q);
+  list.innerHTML = "";
+  if (!items.length) {
+    const empty = document.createElement("div");
+    empty.className = "library-empty";
+    const ico = document.createElement("span");
+    ico.className = "library-empty-ico";
+    ico.textContent = all.length ? "🔍" : "📚";
+    const p1 = document.createElement("p");
+    p1.textContent = all.length
+      ? "No matches — try a different search."
+      : "Your library is empty.";
+    empty.append(ico, p1);
+    if (!all.length) {
+      const p2 = document.createElement("p");
+      p2.textContent = "Create something in the canvas, then tap Save (💾) to keep it here.";
+      empty.append(p2);
+    }
+    list.appendChild(empty);
+    return;
+  }
+  for (const item of items) {
+    const k = LIB_KIND[item.kind] || LIB_KIND.text;
+    const row = document.createElement("div");
+    row.className = "library-item";
+
+    const open = document.createElement("button");
+    open.type = "button";
+    open.className = "lib-open";
+    open.title = "Open in canvas";
+    const ico = document.createElement("span");
+    ico.className = "lib-ico";
+    ico.textContent = k.ico;
+    const main = document.createElement("span");
+    main.className = "lib-main";
+    const title = document.createElement("span");
+    title.className = "lib-title";
+    title.textContent = item.title;
+    const meta = document.createElement("span");
+    meta.className = "lib-meta";
+    meta.textContent = k.label + " · " + libAgo(item.ts) + " · " + libSize(item.content.length);
+    const prev = document.createElement("span");
+    prev.className = "lib-preview";
+    prev.textContent = item.content.replace(/\s+/g, " ").trim().slice(0, 90);
+    main.append(title, meta, prev);
+    open.append(ico, main);
+    open.addEventListener("click", () => openLibraryItem(item));
+
+    const dl = document.createElement("button");
+    dl.type = "button";
+    dl.className = "icon-btn lib-dl";
+    dl.title = "Download";
+    dl.setAttribute("aria-label", "Download " + item.title);
+    dl.textContent = "↓";
+    dl.addEventListener("click", () => downloadLibraryItem(item));
+
+    const del = document.createElement("button");
+    del.type = "button";
+    del.className = "icon-btn lib-del";
+    del.title = "Delete";
+    del.setAttribute("aria-label", "Delete " + item.title);
+    del.textContent = "🗑";
+    del.addEventListener("click", () => deleteLibraryItem(item.id));
+
+    row.append(open, dl, del);
+    list.appendChild(row);
+  }
+}
+
+function openLibraryItem(item) {
+  if (!canvasUI) return;
+  canvasUI.setContent(item.content, { kind: item.kind, title: item.title });
+  canvasUI.setMode(item.kind === "html" || item.kind === "markdown" ? "preview" : "code");
+  closeLibrary();
+  toast("Opened in canvas", "info", 1500);
+}
+
+function downloadLibraryItem(item) {
+  const ext = item.kind === "html" ? "html" : item.kind === "markdown" ? "md" : "txt";
+  const blob = new Blob([item.content], { type: "text/plain;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = (item.title || "library-item").replace(/[^\w.-]+/g, "-").slice(0, 40) + "." + ext;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function deleteLibraryItem(id) {
+  const list = getLibrary();
+  const item = libraryMod.findLibraryItem(list, id);
+  if (!item) return;
+  saveLibrary(libraryMod.removeFromLibrary(list, id));
+  const search = $("#library-search");
+  renderLibrary(search ? search.value : "");
+  toastWithUndo("Removed from library", () => {
+    saveLibrary(libraryMod.addToLibrary(getLibrary(), item));
+    const s = $("#library-search");
+    renderLibrary(s ? s.value : "");
+  }, 5000);
+}
+
 function messageHtml(m, idx) {
   // idx is the true message index (Edit/Copy/Regen target it). The stagger
   // delay uses it mod 6 inline so indices never wrap back to old messages.
@@ -1404,7 +1668,11 @@ function messageHtml(m, idx) {
   const followHtml = isLast && followUps.length
     ? `<div class="follow-ups">${followUps.map((f) => `<button type="button" class="follow-chip" data-follow="${escapeAttr(f)}">${escapeHtml(f)}</button>`).join("")}</div>`
     : "";
-  return `<div class="msg msg-assistant" style="--i:${i}">${thinkBlockHtml(m.reasoning, m.reasoningMs, false)}<div class="bubble md">${linkifyCitations(renderMarkdown(cleanBody), sources)}</div>${sourcesRowHtml(sources)}${followHtml}
+  const art = artifactFromMessage(m.content || "");
+  const canvasCard = art
+    ? `<button type="button" class="canvas-card" data-canvas-msg="${idx}" title="Open this in the canvas"><span class="cc-ico">▦</span><span>Open in canvas</span></button>`
+    : "";
+  return `<div class="msg msg-assistant" style="--i:${i}">${thinkBlockHtml(m.reasoning, m.reasoningMs, false)}<div class="bubble md">${linkifyCitations(renderMarkdown(cleanBody), sources)}</div>${canvasCard}${sourcesRowHtml(sources)}${followHtml}
     <div class="msg-tools">
       ${flag}
       <button class="mini" data-copy-msg="${idx}">Copy</button>
@@ -1644,6 +1912,12 @@ function wireMessageExtras() {
   );
   $$("[data-listen]").forEach((b) =>
     b.addEventListener("click", () => listenTo(Number(b.dataset.listen)))
+  );
+  $$("[data-canvas-msg]").forEach((b) =>
+    b.addEventListener("click", () => {
+      const m = current.messages[Number(b.dataset.canvasMsg)];
+      if (m && canvasUI) canvasUI.setContentFromMessage(m.content || "");
+    })
   );
 }
 
@@ -2142,7 +2416,7 @@ async function send(text, presetFiles) {
 
   const gateway = core.GATEWAYS[state.gateway];
   let reqMessages = [
-    { role: "system", content: core.composeSystem([core.personaPrompt(state.persona), state.custom, current.custom || ""]) },
+    { role: "system", content: core.composeSystem([core.personaPrompt(state.persona), state.custom, current.custom || "", canvasSystemHint()]) },
     ...buildMessages(
       current.messages.filter((m) => m !== assistant && !m.failed),
       wireFiles
@@ -2201,7 +2475,7 @@ async function send(text, presetFiles) {
       });
     };
     reqMessages = [
-      { role: "system", content: core.composeSystem([core.personaPrompt(state.persona), state.custom, current.custom || ""]) },
+      { role: "system", content: core.composeSystem([core.personaPrompt(state.persona), state.custom, current.custom || "", canvasSystemHint()]) },
       ...buildMessages(
         current.messages.filter((m) => m !== assistant && !m.failed),
         wireFiles
@@ -2290,6 +2564,9 @@ async function send(text, presetFiles) {
     thinkEl.remove();
     saveChats();
     renderChat();
+    if (canvasUI && canvasUI.state.canvasMode && (assistant.content || "").trim()) {
+      canvasUI.captureAssistant(assistant.content);
+    }
     announceDone("Reply complete.");
     setMascot("happy");
     if (handsFreeOn && (assistant.content || "").trim()) {
@@ -4896,6 +5173,38 @@ function wire() {
     }
   });
   $("#attach").addEventListener("click", () => $("#file-input").click());
+  $("#canvas-toggle").addEventListener("click", () => {
+    if (!canvasUI) return;
+    canvasUI.setCanvasMode(!canvasUI.state.canvasMode);
+    syncCanvasToggle();
+    toast(
+      canvasUI.state.canvasMode
+        ? "Canvas mode on — replies land in the canvas"
+        : "Canvas mode off",
+      "info",
+      1800,
+    );
+  });
+  $("#miniapps-toggle").addEventListener("click", openMiniApps);
+  $("#miniapps-close").addEventListener("click", closeMiniApps);
+  $("#miniapps-backdrop").addEventListener("click", (e) => {
+    if (e.target === e.currentTarget) closeMiniApps();
+  });
+  document.addEventListener("keydown", (e) => {
+    const bd = $("#miniapps-backdrop");
+    if (e.key === "Escape" && bd && !bd.hidden) closeMiniApps();
+  });
+  $("#library-btn").addEventListener("click", openLibrary);
+  $("#canvas-save-lib").addEventListener("click", saveCurrentToLibrary);
+  $("#library-close").addEventListener("click", closeLibrary);
+  $("#library-backdrop").addEventListener("click", (e) => {
+    if (e.target === e.currentTarget) closeLibrary();
+  });
+  $("#library-search").addEventListener("input", (e) => renderLibrary(e.target.value));
+  document.addEventListener("keydown", (e) => {
+    const bd = $("#library-backdrop");
+    if (e.key === "Escape" && bd && !bd.hidden) closeLibrary();
+  });
   $("#file-input").addEventListener("change", (e) => {
     // Snapshot first: resetting .value clears the live FileList mid-read.
     const picked = [...e.target.files];
@@ -5069,6 +5378,17 @@ async function boot() {
   renderCustomThemeList();
   applyTheme(resolveThemeId(localStorage.getItem(LS.theme) || "default"));
   initTimedThemes();
+  // Canvas: build the controller (it needs the DOM + streaming/render callbacks),
+  // mount it, and restore the Canvas-mode toggle from persisted state.
+  canvasUI = new Canvas({
+    renderMarkdown,
+    revise: canvasRevise,
+    toast,
+    readStore: () => store.get(LS.canvas),
+    writeStore: (v) => store.set(LS.canvas, v),
+  });
+  canvasUI.mount();
+  syncCanvasToggle();
   applyFont(localStorage.getItem(LS.font) || "default");
   // Saved-font presets must exist (and be listed) BEFORE the active-font
   // restore so the picker can show the matching saved entry, never a
