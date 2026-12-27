@@ -50,6 +50,9 @@
       <button class="icon-btn" id="sidebar-toggle" aria-label="Toggle sidebar" aria-controls="sidebar" aria-expanded="false">☰</button>
       <span class="mascot-mini-wrap" aria-hidden="true"><svg class="mascot mascot-mini" data-mood="idle" viewBox="0 0 120 104" width="64" height="56" role="img" aria-label="FreeChat mascot"><ellipse class="m-shadow" cx="60" cy="96" rx="30" ry="5"/><g class="m-body"><rect x="26" y="22" width="68" height="54" rx="16" class="m-shell"/><path d="M40 76 L50 90 L62 76 Z" class="m-tail"/><circle class="m-eye m-eye-l" cx="48" cy="46" r="5"/><circle class="m-eye m-eye-r" cx="72" cy="46" r="5"/><circle class="m-cheek m-cheek-l" cx="38" cy="58" r="4"/><circle class="m-cheek m-cheek-r" cx="82" cy="58" r="4"/><path class="m-mouth" d="M52 60 Q60 66 68 60"/><path class="m-brow m-brow-l" d="M42 36 Q48 33 54 36"/><path class="m-brow m-brow-r" d="M66 36 Q72 33 78 36"/><g class="m-dots"><circle cx="60" cy="8" r="3"/><circle cx="74" cy="4" r="2.4"/><circle cx="46" cy="4" r="2.4"/></g><path class="m-exclaim" d="M60 2 v10 M60 16.5 v.5"/></g></svg></span>
       <button class="model-pill" id="model-pill" aria-haspopup="dialog" aria-expanded="false"><span class="dot"></span> Loading models…</button>
+      <button class="icon-btn ghost-btn" id="temp-toggle" aria-label="Temporary chat" aria-pressed="false" title="Temporary chat — not saved">👻</button>
+      <button class="icon-btn" id="cmdk-btn" aria-label="Command palette" title="Commands (Ctrl+/)">⌘</button>
+      <button class="icon-btn" id="clear-chat" aria-label="Clear chat" title="Clear chat">⟲</button>
       <div class="ctx" title="Estimated context usage for the current model">
         <div class="ctx-track" role="progressbar" aria-label="Context usage" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="ctx-fill" id="ctx-bar"></div></div>
         <span id="ctx-label">~0 tokens</span>
@@ -58,10 +61,6 @@
       <label id="effort-wrap" hidden title="Reasoning effort (from models.dev)">
         <select id="effort" class="effort-select" aria-label="Reasoning effort"></select>
       </label>
-      <button class="icon-btn ghost-btn" id="temp-toggle" aria-label="Temporary chat" aria-pressed="false" title="Temporary chat — not saved">👻</button>
-      <button class="icon-btn" id="library-btn" aria-label="Library" title="Library — your saved creations">📚</button>
-      <button class="icon-btn" id="cmdk-btn" aria-label="Command palette" title="Commands (Ctrl+/)">⌘</button>
-      <button class="icon-btn" id="clear-chat" aria-label="Clear chat" title="Clear chat">⟲</button>
     </header>
 
     <div id="temp-banner" class="temp-banner" hidden>
@@ -96,8 +95,6 @@
         <div class="composer-row">
           <button type="button" class="icon-btn" id="attach" aria-label="Attach files" title="Attach image or text file">📎</button>
           <button type="button" class="icon-btn mic" id="mic" aria-label="Voice input" title="Dictate (Web Speech)" hidden>🎤</button>
-          <button type="button" class="icon-btn canvas-toggle" id="canvas-toggle" aria-pressed="false" title="Canvas mode — replies land in the canvas" aria-label="Canvas mode">▦</button>
-          <button type="button" class="icon-btn" id="miniapps-toggle" aria-label="Mini apps" title="Mini apps — small tools that run in the canvas">⊞</button>
           <textarea id="input" rows="1" placeholder="Message FreeChat… (Enter to send, Shift+Enter for newline)" aria-label="Message"></textarea>
           <button type="submit" class="send" id="send" aria-label="Send">↑</button>
           <button type="button" class="stop" id="stop" hidden aria-label="Stop">Stop</button>
@@ -110,59 +107,6 @@
       </form>
     </div>
   </main>
-  <aside class="canvas-panel" id="canvas-panel" aria-label="Canvas" aria-hidden="true">
-    <div class="canvas-head">
-      <span class="canvas-title">▦ Canvas</span>
-      <span class="canvas-ver" id="canvas-ver" hidden>
-        <button class="icon-btn icon-sm" id="canvas-prev" aria-label="Previous version" title="Previous version">‹</button>
-        <span class="canvas-ver-label" id="canvas-ver-label">v1/1</span>
-        <button class="icon-btn icon-sm" id="canvas-next" aria-label="Next version" title="Next version">›</button>
-      </span>
-      <span class="canvas-tools">
-        <span class="canvas-tabs" id="canvas-tabs" role="tablist" hidden>
-          <button type="button" class="canvas-tab" data-canvas-mode="preview" role="tab">Preview</button>
-          <button type="button" class="canvas-tab" data-canvas-mode="code" role="tab">Code</button>
-        </span>
-        <button class="icon-btn" id="canvas-save-lib" aria-label="Save to library" title="Save to library">💾</button>
-        <button class="icon-btn" id="canvas-copy" aria-label="Copy canvas" title="Copy">⧉</button>
-        <button class="icon-btn" id="canvas-download" aria-label="Download canvas" title="Download">↓</button>
-        <button class="icon-btn" id="canvas-clear" aria-label="Clear canvas" title="Clear canvas">🧹</button>
-        <button class="icon-btn" id="canvas-close" aria-label="Close canvas" title="Close canvas">×</button>
-      </span>
-    </div>
-    <div class="canvas-body" id="canvas-body"></div>
-    <div class="canvas-foot" id="canvas-foot" hidden>
-      <input type="text" id="canvas-revise" placeholder="Revise with AI… e.g. make it shorter" aria-label="Revise the canvas with AI" maxlength="500">
-      <button type="button" class="mini" id="canvas-revise-go">Revise</button>
-    </div>
-  </aside>
-</div>
-
-<div class="miniapps-backdrop" id="miniapps-backdrop" hidden>
-  <div class="miniapps-modal" role="dialog" aria-modal="true" aria-labelledby="miniapps-title">
-    <div class="miniapps-head">
-      <div>
-        <h2 id="miniapps-title">Mini apps</h2>
-        <p class="miniapps-sub">Small tools that run right here — tap one to open it in the canvas.</p>
-      </div>
-      <button type="button" class="icon-btn" id="miniapps-close" aria-label="Close mini apps">×</button>
-    </div>
-    <div class="miniapps-grid" id="miniapps-grid"></div>
-  </div>
-</div>
-
-<div class="library-backdrop" id="library-backdrop" hidden>
-  <div class="library-modal" role="dialog" aria-modal="true" aria-labelledby="library-title">
-    <div class="library-head">
-      <div class="library-head-text">
-        <h2 id="library-title">Library</h2>
-        <p class="library-sub">Your saved creations — open one to bring it back into the canvas.</p>
-      </div>
-      <input type="search" id="library-search" class="library-search" placeholder="Search…" aria-label="Search library">
-      <button type="button" class="icon-btn" id="library-close" aria-label="Close library">×</button>
-    </div>
-    <div class="library-list" id="library-list"></div>
-  </div>
 </div>
 
 <div class="sheet" id="model-sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title" aria-hidden="true">

@@ -11,7 +11,7 @@ check: lint test
 	@echo "check: OK"
 
 lint:
-	@for f in js/app.js js/canvas.js js/chat.js js/core.js js/github-mcp.js js/idb.js js/library.js js/markdown.js js/mcp.js js/mini-apps.js js/timed-themes.js js/wolfram-mcp.js sw.js; do \
+	@for f in js/app.js js/chat.js js/core.js js/github-mcp.js js/idb.js js/markdown.js js/mcp.js js/timed-themes.js js/wolfram-mcp.js sw.js; do \
 		node --check "$$f" || exit 1; \
 	done
 	@$(PY) -c "import json; json.load(open('manifest.webmanifest')); print('manifest JSON: OK')"
@@ -21,9 +21,7 @@ lint:
 test:
 	@node tests/test_core.mjs
 	@node tests/test_timed_themes.mjs
-	@node tests/test_canvas.mjs
-	@node tests/test_mini_apps.mjs
-	@node tests/test_library.mjs
+
 	@node --loader ./tests/loader.mjs tests/boot-smoke.mjs 2>/dev/null || node --experimental-loader ./tests/loader.mjs tests/boot-smoke.mjs
 	@node --loader ./tests/loader.mjs tests/test_app_citations.mjs 2>/dev/null || node --experimental-loader ./tests/loader.mjs tests/test_app_citations.mjs
 	@node --loader ./tests/loader.mjs tests/test_app_export.mjs 2>/dev/null || node --experimental-loader ./tests/loader.mjs tests/test_app_export.mjs
