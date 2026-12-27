@@ -3512,7 +3512,7 @@ state.customThemes = loadCustomThemes();
 // DOM + storage wiring: state, the settings editor, and a ticker that
 // re-applies the theme only when the *active band* changes, so a manual pick
 // survives until the next time boundary instead of being fought every tick.
-const timedState = { enabled: false, bands: [] };
+const timedState = { enabled: false, bands: [], clock: "24h" };
 let timedLastKey = "";
 let timedTicker = 0;
 
@@ -3526,6 +3526,7 @@ function loadTimedThemes() {
   const parsed = timed.parse(store.get(LS.timedThemes), timedIsTheme);
   timedState.enabled = parsed.enabled;
   timedState.bands = parsed.bands;
+  timedState.clock = parsed.clock;
 }
 
 function saveTimedThemes() {
@@ -3579,6 +3580,10 @@ function renderTimedBands() {
       onTimedScheduleChanged();
     });
 
+    const label = document.createElement("span");
+    label.className = "timed-label";
+    label.textContent = timed.hourLabel(band.hour, timedState.clock === "12h");
+
     const tsel = document.createElement("select");
     tsel.className = "timed-theme";
     tsel.setAttribute("aria-label", `Band ${i + 1} theme`);
@@ -3615,7 +3620,7 @@ function renderTimedBands() {
       onTimedScheduleChanged();
     });
 
-    row.append(hour, tsel, del);
+    row.append(hour, label, tsel, del);
     host.appendChild(row);
   });
 }
@@ -3655,6 +3660,15 @@ function initTimedThemes() {
       }
       timedState.bands.push({ hour: 12, theme: timedState.bands[0]?.theme || "default" });
       onTimedScheduleChanged();
+    });
+  }
+  const clockSel = $("#timed-clock");
+  if (clockSel) {
+    clockSel.value = timedState.clock;
+    clockSel.addEventListener("change", () => {
+      timedState.clock = timed.normalizeClock(clockSel.value);
+      saveTimedThemes();
+      renderTimedBands();
     });
   }
   renderTimedBands();

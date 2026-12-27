@@ -677,6 +677,7 @@ button, input, textarea, select { font: inherit; color: inherit; }
 }
 .timed-hour { width: 5.5ch; flex: 0 0 auto; text-align: center; padding: 8px 4px; }
 .timed-theme { flex: 1 1 auto; width: auto; }
+.timed-label { flex: 0 0 auto; min-width: 7.5ch; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
 .timed-hour:focus, .timed-theme:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 3px var(--accent-tint); }
 .set-group > textarea, .settings-body textarea { width: 100%; resize: vertical; min-height: 84px; line-height: 1.5; }
 .key-fields { display: flex; flex-direction: column; gap: 14px; }

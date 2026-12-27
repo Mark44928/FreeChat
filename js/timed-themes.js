@@ -9,6 +9,13 @@
 
 export const MAX_BANDS = 12;
 
+// Clock display layouts for band times. "24h" → 06:00 / 21:00;
+// "12h" → 6:00 AM / 9:00 PM.
+export const CLOCK_FORMATS = ["24h", "12h"];
+export function normalizeClock(v) {
+  return v === "12h" ? "12h" : "24h";
+}
+
 // Presets are convenience starting points; every band stays editable after
 // applying one. Theme ids are FreeChat's built-in registry (see THEMES).
 export const PRESETS = {
@@ -101,6 +108,7 @@ export function serialize(config) {
   return JSON.stringify({
     enabled: !!(config && config.enabled),
     bands: normalizeBands(config && config.bands),
+    clock: normalizeClock(config && config.clock),
   });
 }
 
@@ -112,15 +120,19 @@ export function parse(raw, isTheme) {
   } catch {
     data = null;
   }
-  if (!data || typeof data !== "object") return { enabled: false, bands: [] };
+  if (!data || typeof data !== "object") return { enabled: false, bands: [], clock: "24h" };
   return {
     enabled: data.enabled === true,
     bands: normalizeBands(data.bands, isTheme),
+    clock: normalizeClock(data.clock),
   };
 }
 
-// "06:00" style label for a band hour, for the settings UI.
-export function hourLabel(hour) {
+// Format a band hour for display: "06:00" (24h) or "6:00 AM" (12h).
+export function hourLabel(hour, clock12 = false) {
   const h = clampHour(hour);
-  return `${String(h).padStart(2, "0")}:00`;
+  if (!clock12) return `${String(h).padStart(2, "0")}:00`;
+  const suffix = h < 12 ? "AM" : "PM";
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${h12}:00 ${suffix}`;
 }

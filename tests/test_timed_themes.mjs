@@ -63,11 +63,14 @@ check("parse filters invalid themes", timed.parse(JSON.stringify({ enabled: true
 check("every preset band is well-formed", Object.values(timed.PRESETS).every((bands) => bands.length > 0 && bands.every((b) => Number.isFinite(b.hour) && b.hour >= 0 && b.hour <= 23 && typeof b.theme === "string" && b.theme)));
 check("DEFAULT_BANDS is a non-empty classic schedule", Array.isArray(timed.DEFAULT_BANDS) && timed.DEFAULT_BANDS.length >= 2);
 check("PRESET_NAMES matches PRESETS keys", JSON.stringify(timed.PRESET_NAMES) === JSON.stringify(Object.keys(timed.PRESETS)));
-check("hourLabel zero-pads", timed.hourLabel(6) === "06:00" && timed.hourLabel(21) === "21:00");
+check("hourLabel 24h zero-pads", timed.hourLabel(6) === "06:00" && timed.hourLabel(21) === "21:00");
+check("hourLabel 12h renders AM/PM", timed.hourLabel(0, true) === "12:00 AM" && timed.hourLabel(6, true) === "6:00 AM" && timed.hourLabel(12, true) === "12:00 PM" && timed.hourLabel(13, true) === "1:00 PM" && timed.hourLabel(21, true) === "9:00 PM");
+check("normalizeClock defaults to 24h", timed.normalizeClock("12h") === "12h" && timed.normalizeClock("24h") === "24h" && timed.normalizeClock("x") === "24h");
+check("serialize/parse preserves clock", timed.parse(timed.serialize({ enabled: true, bands: SCHEDULE, clock: "12h" })).clock === "12h" && timed.parse(null).clock === "24h");
 
 // ---- wiring contracts (keep the feature connected) ----
 check("service worker precaches timed-themes.js", read("sw.js").includes('./js/timed-themes.js'));
-check("settings DOM has the timed-theme controls", ["timed-enabled", "timed-preset", "timed-bands", "timed-add"].every((id) => read("index.html").includes(`id="${id}"`)));
+check("settings DOM has the timed-theme controls", ["timed-enabled", "timed-preset", "timed-clock", "timed-bands", "timed-add"].every((id) => read("index.html").includes(`id="${id}"`)));
 check("app.js imports + initialises timed themes", read("js/app.js").includes('./timed-themes.js') && read("js/app.js").includes("initTimedThemes()"));
 check("Makefile lints timed-themes.js", read("Makefile").includes("js/timed-themes.js"));
 check("styles.css styles the band editor", read("css/styles.css").includes(".timed-band"));
