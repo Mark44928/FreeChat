@@ -2888,8 +2888,29 @@ function clearAllChats() {
   toast("All saved chats cleared. Secret chats untouched.", "ok", 2600);
 }
 
-// Burn-down send-off: light each saved chat pill on fire in turn, then clear.
-// Secret chats are not listed, so they never burn.
+// Burn-down send-off: light each saved chat pill on fire in turn, with rising
+// ember particles, then clear. Secret chats are not listed, so they never burn.
+function spawnEmbers(wrap, delay) {
+  const rect = wrap.getBoundingClientRect();
+  const container = document.body;
+  const count = 8 + Math.floor(Math.random() * 6);
+  for (let i = 0; i < count; i++) {
+    const ember = document.createElement("div");
+    const heat = Math.random();
+    ember.className = "fire-ember " + (heat > 0.6 ? "hot" : heat > 0.3 ? "warm" : "cool");
+    const x = rect.left + Math.random() * rect.width;
+    const y = rect.top + rect.height * (0.3 + Math.random() * 0.5);
+    ember.style.left = x + "px";
+    ember.style.top = y + "px";
+    ember.style.setProperty("--ember-dur", (0.8 + Math.random() * 0.8) + "s");
+    ember.style.setProperty("--ember-dx", (Math.random() - 0.5) * 30 + "px");
+    ember.style.setProperty("--ember-dy", -(30 + Math.random() * 50) + "px");
+    ember.style.animationDelay = delay + Math.random() * 0.3 + "s";
+    container.appendChild(ember);
+    setTimeout(() => ember.remove(), 2000 + delay * 1000);
+  }
+}
+
 function fireClearAllChats() {
   const wraps = Array.from(document.querySelectorAll("#chat-list .chat-wrap")).filter(
     (w) => !w.classList.contains("secret")
@@ -2899,10 +2920,12 @@ function fireClearAllChats() {
     return;
   }
   wraps.forEach((w, i) => {
-    w.style.setProperty("--burn-delay", i * 0.1 + "s");
+    const delay = i * 0.12;
+    w.style.setProperty("--burn-delay", delay + "s");
     w.classList.add("burning");
+    spawnEmbers(w, delay);
   });
-  setTimeout(clearAllChats, 1500 + wraps.length * 100);
+  setTimeout(clearAllChats, 1800 + wraps.length * 120);
 }
 
 // ---------- files ----------
