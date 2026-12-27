@@ -1072,8 +1072,7 @@ function renderModelPill() {
     pill.textContent = "No models";
     return;
   }
-  pill.innerHTML = `<span class="dot"></span> ${escapeHtml(meta.label)}
-    <span class="pill-gate">${escapeHtml(core.GATEWAYS[meta.gate].name)}</span>`;
+  pill.innerHTML = `<span class="dot"></span><span class="pill-name">${escapeHtml(meta.label)}</span><span class="pill-gate">${escapeHtml(core.GATEWAYS[meta.gate].name)}</span>`;
   pill.title = `${meta.gate}/${meta.id}${meta.ctx ? ` · ${formatNum(meta.ctx)} ctx` : ""}`;
 }
 

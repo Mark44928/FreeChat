@@ -95,6 +95,23 @@ export function sanitizeState(raw) {
   };
 }
 
+function isLightColor(c) {
+  const s = String(c == null ? "" : c).trim();
+  let r = 0, g = 0, b = 0;
+  const hex = s.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
+  if (hex) {
+    let h = hex[1];
+    if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+    r = parseInt(h.slice(0, 2), 16);
+    g = parseInt(h.slice(2, 4), 16);
+    b = parseInt(h.slice(4, 6), 16);
+  } else {
+    const rgb = s.match(/rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)/i);
+    if (rgb) { r = +rgb[1]; g = +rgb[2]; b = +rgb[3]; }
+  }
+  return 0.299 * r + 0.587 * g + 0.114 * b > 140;
+}
+
 // ---- controller ----------------------------------------------------------
 
 export class Canvas {
@@ -312,6 +329,44 @@ export class Canvas {
     this.render();
   }
 
+  // Bridge the host theme into HTML previews so mini-apps match FreeChat's colors.
+  _themeVars() {
+    if (!this.doc || !this.doc.defaultView) return "";
+    let cs;
+    try {
+      cs = this.doc.defaultView.getComputedStyle(this.doc.documentElement);
+    } catch {
+      return "";
+    }
+    if (!cs) return "";
+    const pick = (v, fb) => {
+      const x = (cs.getPropertyValue(v) || "").trim();
+      return x || fb;
+    };
+    const paper = pick("--paper", "#15171d");
+    return [
+      "--fc-bg:" + paper,
+      "--fc-fg:" + pick("--ink", "#e8eaf0"),
+      "--fc-surface:" + pick("--surface", "#262b36"),
+      "--fc-surface-2:" + pick("--surface-2", "#323a4a"),
+      "--fc-border:" + pick("--line", "#3a4150"),
+      "--fc-accent:" + pick("--accent", "#5b5bd6"),
+      "--fc-accent-ink:" + pick("--accent-ink", "#ffffff"),
+      "--fc-muted:" + pick("--muted", "#99a1b3"),
+      "--fc-err:" + pick("--err", "#f87171"),
+      "color-scheme:" + (isLightColor(paper) ? "light" : "dark"),
+    ].join(";");
+  }
+
+  _themed(html) {
+    const vars = this._themeVars();
+    if (!vars) return html;
+    const tag = "<style>:root{" + vars + "}</style>";
+    if (/<\/head>/i.test(html)) return html.replace(/<\/head>/i, tag + "</head>");
+    if (/<body/i.test(html)) return html.replace(/<body/i, tag + "<body");
+    return tag + html;
+  }
+
   // ---- render ----
   render() {
     this._applyOpen();
@@ -367,7 +422,7 @@ export class Canvas {
         `<iframe class="canvas-preview-frame" id="canvas-frame" sandbox="allow-scripts" ` +
         `referrerPolicy="no-referrer" title="Canvas preview"></iframe>`;
       const frame = this.doc.getElementById("canvas-frame");
-      if (frame) frame.srcdoc = cur.content;
+      if (frame) frame.srcdoc = this._themed(cur.content);
       return;
     }
     if (cur.kind === "markdown") {

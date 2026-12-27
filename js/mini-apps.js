@@ -34,42 +34,42 @@ function shell(title, body, script) {
   body {
     padding: 16px; min-height: 100vh;
     font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
-    background: #15171d; color: #e8eaf0;
+    background: var(--fc-bg, #15171d); color: var(--fc-fg, #e8eaf0);
   }
   h1 { font-size: 15px; font-weight: 600; margin: 0 0 2px; }
-  .sub { margin: 0 0 14px; color: #99a1b3; font-size: 12.5px; }
+  .sub { margin: 0 0 14px; color: var(--fc-muted, #99a1b3); font-size: 12.5px; }
   button {
-    font: inherit; cursor: pointer; color: #e8eaf0; background: #262b36;
-    border: 1px solid #3a4150; border-radius: 9px; padding: 9px 13px;
+    font: inherit; cursor: pointer; color: var(--fc-fg, #e8eaf0); background: var(--fc-surface, #262b36);
+    border: 1px solid var(--fc-border, #3a4150); border-radius: 9px; padding: 9px 13px;
   }
-  button:hover { background: #323a4a; }
+  button:hover { background: var(--fc-surface-2, #323a4a); }
   button:disabled { opacity: .5; cursor: default; }
-  button.primary { background: #5b5bd6; border-color: #5b5bd6; color: #fff; }
-  button.primary:hover { background: #6d6de3; }
+  button.primary { background: var(--fc-accent, #5b5bd6); border-color: var(--fc-accent, #5b5bd6); color: var(--fc-accent-ink, #fff); }
+  button.primary:hover { filter: brightness(1.12); }
   input, select, textarea {
-    font: inherit; color: #e8eaf0; background: #1d212a;
-    border: 1px solid #343b48; border-radius: 9px; padding: 9px 11px; width: 100%;
+    font: inherit; color: var(--fc-fg, #e8eaf0); background: var(--fc-surface, #1d212a);
+    border: 1px solid var(--fc-border, #343b48); border-radius: 9px; padding: 9px 11px; width: 100%;
   }
-  input:focus, select:focus, textarea:focus { outline: none; border-color: #5b5bd6; }
+  input:focus, select:focus, textarea:focus { outline: none; border-color: var(--fc-accent, #5b5bd6); }
   textarea { resize: vertical; min-height: 96px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
-  label { display: block; font-size: 12.5px; color: #99a1b3; margin: 0 0 4px; }
+  label { display: block; font-size: 12.5px; color: var(--fc-muted, #99a1b3); margin: 0 0 4px; }
   .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .row label { display: flex; align-items: center; gap: 6px; margin: 0; }
   .col { display: flex; flex-direction: column; gap: 10px; }
-  .muted { color: #99a1b3; }
+  .muted { color: var(--fc-muted, #99a1b3); }
   .small { font-size: 12px; }
-  .out { background: #1d212a; border: 1px solid #343b48; border-radius: 9px; padding: 12px; overflow-wrap: anywhere; }
+  .out { background: var(--fc-surface, #1d212a); border: 1px solid var(--fc-border, #343b48); border-radius: 9px; padding: 12px; overflow-wrap: anywhere; }
   .big { font-size: 30px; font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; letter-spacing: .5px; }
   .grid { display: grid; gap: 8px; }
   .g2 { grid-template-columns: repeat(2, 1fr); }
   .g3 { grid-template-columns: repeat(3, 1fr); }
   .g4 { grid-template-columns: repeat(4, 1fr); }
   .calc-btn { padding: 15px 0; font-size: 17px; }
-  .calc-btn.op { background: #2f3644; }
-  .calc-btn.eq { background: #5b5bd6; border-color: #5b5bd6; color: #fff; }
+  .calc-btn.op { background: var(--fc-surface-2, #2f3644); }
+  .calc-btn.eq { background: var(--fc-accent, #5b5bd6); border-color: var(--fc-accent, #5b5bd6); color: var(--fc-accent-ink, #fff); }
   .list { display: flex; flex-direction: column; gap: 6px; }
-  .list-item { display: flex; align-items: center; gap: 8px; background: #1d212a; border: 1px solid #343b48; border-radius: 8px; padding: 8px 10px; }
-  .chip { display: inline-block; padding: 3px 9px; border-radius: 99px; background: #262b36; border: 1px solid #3a4150; font-size: 12px; }
+  .list-item { display: flex; align-items: center; gap: 8px; background: var(--fc-surface, #1d212a); border: 1px solid var(--fc-border, #343b48); border-radius: 8px; padding: 8px 10px; }
+  .chip { display: inline-block; padding: 3px 9px; border-radius: 99px; background: var(--fc-surface, #262b36); border: 1px solid var(--fc-border, #3a4150); font-size: 12px; }
   input[type="checkbox"] { width: auto; }
   input[type="color"] { padding: 2px; height: 42px; }
   input[type="range"] { padding: 0; }
@@ -453,7 +453,7 @@ export const MINI_APPS = [
         <button id="min">Minify</button>
         <button id="copy">Copy</button>
       </div>
-      <div class="out" id="err" style="color:#f87171" hidden></div>
+      <div class="out" id="err" style="color:var(--fc-err,#f87171)" hidden></div>
       <pre class="out" id="out" hidden></pre>
     </div>
   `, `
@@ -562,7 +562,7 @@ export const MINI_APPS = [
         <button id="dec">Decode</button>
         <button id="copy">Copy</button>
       </div>
-      <div class="out" id="err" style="color:#f87171" hidden></div>
+      <div class="out" id="err" style="color:var(--fc-err,#f87171)" hidden></div>
       <pre class="out" id="out" hidden style="word-break:break-all"></pre>
     </div>
   `, `

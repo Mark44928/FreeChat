@@ -762,13 +762,15 @@ button, input, textarea, select { font: inherit; color: inherit; }
   flex: 0 1 auto; min-width: 0;
   display: flex; align-items: center; gap: 7px; background: var(--surface);
   border: 1px solid var(--line); border-radius: 999px; padding: 7px 13px;
-  cursor: pointer; max-width: 100%; overflow: hidden; white-space: nowrap;
+  cursor: pointer; max-width: min(100%, 260px); overflow: hidden; white-space: nowrap;
   box-shadow: inset 0 1px 0 color-mix(in srgb, white 55%, transparent), 0 1px 2px rgba(38,34,26,0.06);
   transition: border-color var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-spring), box-shadow var(--dur-fast) var(--ease-out);
 }
 .model-pill:hover { border-color: var(--line-strong); box-shadow: inset 0 1px 0 color-mix(in srgb, white 65%, transparent), 0 2px 8px rgba(38,34,26,0.10); }
 .model-pill:active { transform: scale(0.985); }
+.pill-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pill-gate {
+  flex: 0 0 auto;
   font-family: var(--font-mono); font-size: 10px; text-transform: uppercase; letter-spacing: 0.1em;
   color: var(--muted); border-left: 1px solid var(--line); padding-left: 8px;
 }
@@ -1638,7 +1640,9 @@ html[data-lowgfx="on"][data-theme="liquid-glass-light"] .sidebar { background: v
    Side-by-side column on wide screens, full overlay on narrow. */
 .canvas-panel { display: none; }
 .app.canvas-open .canvas-panel { display: flex; flex-direction: column; min-width: 0; background: var(--paper); }
-.canvas-head { display: flex; align-items: center; gap: 6px; padding: 10px 12px; border-bottom: 1px solid var(--line); flex: 0 0 auto; }
+.canvas-head { display: flex; align-items: center; gap: 6px; row-gap: 6px; flex-wrap: wrap; padding: 10px 12px; border-bottom: 1px solid var(--line); flex: 0 0 auto; }
+.canvas-tools { display: flex; align-items: center; gap: 6px; row-gap: 6px; margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
+.canvas-head .icon-btn:not(.icon-sm) { width: 32px; height: 32px; }
 .canvas-title { font-family: var(--font-display); font-weight: 600; font-size: 14px; color: var(--ink); display: flex; align-items: center; gap: 6px; white-space: nowrap; }
 .canvas-ver { display: flex; align-items: center; gap: 2px; }
 .canvas-ver-label { font-family: var(--font-mono); font-size: 11px; color: var(--muted); min-width: 5.5ch; text-align: center; }
@@ -1648,7 +1652,7 @@ html[data-lowgfx="on"][data-theme="liquid-glass-light"] .sidebar { background: v
 .canvas-body { flex: 1 1 auto; overflow: auto; min-height: 0; position: relative; }
 .canvas-editor { width: 100%; height: 100%; min-height: 100%; box-sizing: border-box; border: 0; resize: none; background: var(--paper); color: var(--ink); font-family: var(--font-mono); font-size: 13px; line-height: 1.55; padding: 12px 14px; tab-size: 2; }
 .canvas-editor:focus { outline: none; }
-.canvas-preview-frame { width: 100%; height: 100%; min-height: 100%; border: 0; background: #fff; display: block; }
+.canvas-preview-frame { width: 100%; height: 100%; min-height: 100%; border: 0; background: var(--paper); display: block; }
 .canvas-md { padding: 14px 16px; }
 .canvas-pre { margin: 0; padding: 14px 16px; font-family: var(--font-mono); font-size: 13px; line-height: 1.55; color: var(--ink); white-space: pre-wrap; word-break: break-word; }
 .canvas-foot { flex: 0 0 auto; display: flex; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--line); }
