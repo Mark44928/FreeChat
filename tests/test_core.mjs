@@ -640,8 +640,9 @@ check("seasonal particles wired (toggle + density + opacity, season themes only)
   && settingsSheet.includes('id="season-particles-toggle"')
   && appSrc.includes('particleDensity: "fc-particle-density"') && appSrc.includes('applyParticleDensity(store.get(LS.particleDensity) || "normal");')
   && settingsSheet.includes('id="particle-density"')
-  && appSrc.includes('particleOpacity: "fc-particle-opacity"') && appSrc.includes('applyParticleOpacity(store.get(LS.particleOpacity) || "full");')
-  && settingsSheet.includes('id="particle-opacity"')
+  && appSrc.includes('particleOpacity: "fc-particle-opacity"') && appSrc.includes('applyParticleOpacity(store.get(LS.particleOpacity) || "semi");')
+  && settingsSheet.includes('id="particle-opacity"') && settingsSheet.includes('<option value="semi" selected>Semi</option>')
+  && cssText.includes('.seasonal-layer {\n  position: fixed; inset: 0; z-index: 0;')
   && appSrc.includes('data-particles') && appSrc.includes('data-density') && appSrc.includes('data-opacity')
   && cssText.includes('--flake-peak') && cssText.includes('--leaf-peak'));
 check("first-run onboarding card + dismissal", html.includes('id="onboard-card"') && html.includes('id="onboard-dismiss"') && appSrc.includes("fc-onboarded") && appSrc.includes("state.onboarded"));

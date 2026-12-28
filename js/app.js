@@ -1093,7 +1093,7 @@ function applyParticleDensity(d) {
 // seasonal CSS keys the keyframe peak opacity off a custom property so a flip
 // lands on the next particle rebuild without touching the animation itself.
 function applyParticleOpacity(o) {
-  const v = o === "semi" || o === "faint" ? o : "full";
+  const v = o === "full" || o === "faint" ? o : "semi";
   store.set(LS.particleOpacity, v);
   document.documentElement.setAttribute("data-opacity", v);
   const sel = $("#particle-opacity");
@@ -5202,7 +5202,7 @@ async function boot() {
   applyAutoRouteModel(store.get(LS.autoRouteModel) || "off");
   applySeasonParticles(store.get(LS.seasonParticles) || "on");
   applyParticleDensity(store.get(LS.particleDensity) || "normal");
-  applyParticleOpacity(store.get(LS.particleOpacity) || "full");
+  applyParticleOpacity(store.get(LS.particleOpacity) || "semi");
   applyHandsFree(store.get(LS.handsfree) || "off");
   githubMcp.ghSetToken(store.get(LS.ghToken) || "");
   githubMcp.ghSetReadonly(store.get(LS.ghReadonly) !== "off");

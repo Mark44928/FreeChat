@@ -1360,8 +1360,9 @@ html[data-lowgfx="on"][data-theme="liquid-glass-light"] .sidebar { background: v
    use real glyphs (❄ 🍂) so they read as snow/leaves, not dots. Hidden entirely
    in low-graphics mode. */
 .seasonal-layer {
-  position: fixed; inset: 0; z-index: 3; pointer-events: none; overflow: hidden;
+  position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden;
 }
+.sidebar { position: relative; z-index: 1; }
 .seasonal-layer * { pointer-events: none; user-select: none; }
 .snowflake, .leaf {
   position: absolute; pointer-events: none; line-height: 1;
@@ -1376,6 +1377,8 @@ html[data-lowgfx="on"][data-theme="liquid-glass-light"] .sidebar { background: v
 /* Particle opacity presets ride on <html> data-opacity; the keyframes key their
    peak off a custom property so semi/faint multiply cleanly and the fade-in/out
    ends stay at zero either way. */
+:root { --flake-peak: 0.5; --leaf-peak: 0.45; }
+[data-opacity="full"] { --flake-peak: 0.85; --leaf-peak: 0.8; }
 [data-opacity="semi"] { --flake-peak: 0.5; --leaf-peak: 0.45; }
 [data-opacity="faint"] { --flake-peak: 0.22; --leaf-peak: 0.18; }
 .snowflake {
@@ -1386,33 +1389,33 @@ html[data-lowgfx="on"][data-theme="liquid-glass-light"] .sidebar { background: v
 }
 @keyframes snow-fall {
   0%   { transform: translate3d(0,-8vh,0) rotate(0deg); opacity: 0; }
-  8%   { opacity: var(--flake-peak, 0.85); }
-  92%  { opacity: var(--flake-peak, 0.85); }
+  8%   { opacity: var(--flake-peak, 0.5); }
+  92%  { opacity: var(--flake-peak, 0.5); }
   100% { transform: translate3d(var(--sway,0px),108vh,0) rotate(360deg); opacity: 0; }
 }
 [data-theme="winter"] .snowflake { animation: snow-fall linear infinite; }
 
 /* Snowman: sits in the lower chat area, above the composer so it never covers
-   the send/attach buttons. Hidden on small phones where the composer (plus
-   safe-area) is tallest; falling snow still plays there. */
-.snowman { position: absolute; bottom: 106px; right: 18px; width: 44px; height: 78px; pointer-events: none; }
-@media (max-width: 700px) { .snowman { display: none; } }
-.snowman .seg {
-  position: absolute; left: 50%; transform: translateX(-50%);
-  background: #fff; border-radius: 50%;
-  border: 1px solid rgba(120,160,210,0.28);
-  box-shadow: 0 1px 3px rgba(40,70,110,0.12);
+   the send/attach buttons. Kept visible on phones as a smaller decoration. */
+.snowman {
+  position: absolute; bottom: 108px; right: 20px; width: 72px; height: 104px;
+  pointer-events: none; z-index: 1; transform-origin: 50% 100%;
+  filter: drop-shadow(0 4px 6px rgba(40, 70, 110, .18));
+  animation: snowman-sway 6s ease-in-out infinite;
 }
-.snowman .seg.b { width: 34px; height: 34px; bottom: 0; }
-.snowman .seg.m { width: 26px; height: 26px; bottom: 26px; }
-.snowman .seg.h { width: 18px; height: 18px; bottom: 46px; }
-.snowman .eye { position: absolute; width: 2.5px; height: 2.5px; background: #16324f; border-radius: 50%; top: 5px; }
-.snowman .eye.l { left: 3.5px; } .snowman .eye.r { right: 3.5px; }
-.snowman .nose { position: absolute; width: 6px; height: 2.5px; background: #ff7043; border-radius: 2px; top: 9px; left: 50%; transform: translateX(-40%) rotate(6deg); }
-.snowman .scarf { position: absolute; width: 24px; height: 5px; background: #e53e3e; border-radius: 3px; bottom: 43px; left: 50%; transform: translateX(-50%); box-shadow: 0 1px 2px rgba(0,0,0,0.1); }
-.snowman .scarf::after { content: ""; position: absolute; right: 1px; top: 4px; width: 4px; height: 9px; background: #e53e3e; border-radius: 0 0 2px 2px; }
-.snowman .hat-brim { position: absolute; width: 24px; height: 3px; background: #14141f; border-radius: 2px; bottom: 62px; left: 50%; transform: translateX(-50%); }
-.snowman .hat-top { position: absolute; width: 15px; height: 9px; background: #14141f; border-radius: 2px 2px 0 0; bottom: 64px; left: 50%; transform: translateX(-50%); }
+.snowman svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.snowman .sm-blink { transform-box: fill-box; transform-origin: center; animation: snowman-blink 6s infinite; }
+.snowman .sm-scarf { transform-box: fill-box; transform-origin: 50% 0; animation: scarf-flutter 3.4s ease-in-out infinite; }
+@keyframes snowman-sway { 0%, 100% { transform: rotate(-1.4deg); } 50% { transform: rotate(1.4deg); } }
+@keyframes snowman-blink { 0%, 44%, 48%, 100% { transform: scaleY(1); } 46% { transform: scaleY(.08); } }
+@keyframes scarf-flutter { 0%, 100% { transform: rotate(0deg) skewX(0deg); } 50% { transform: rotate(1.5deg) skewX(-2deg); } }
+@media (max-width: 700px) {
+  .snowman {
+    width: 56px; height: 80px; right: 10px;
+    bottom: calc(112px + env(safe-area-inset-bottom));
+  }
+}
+@media (max-width: 420px) { .snowman { width: 48px; height: 68px; right: 8px; } }
 
 /* Fall: warm glow low-right, leaves drift down */
 [data-theme="fall"] .seasonal-layer {
@@ -1423,8 +1426,8 @@ html[data-lowgfx="on"][data-theme="liquid-glass-light"] .sidebar { background: v
 .leaf { font-size: 15px; }
 @keyframes leaf-fall {
   0%   { transform: translate3d(0,-8vh,0) rotate(0deg); opacity: 0; }
-  12%  { opacity: var(--leaf-peak, 0.8); }
-  88%  { opacity: var(--leaf-peak, 0.8); }
+  12%  { opacity: var(--leaf-peak, 0.45); }
+  88%  { opacity: var(--leaf-peak, 0.45); }
   100% { transform: translate3d(var(--sway,0px),108vh,0) rotate(540deg); opacity: 0; }
 }
 [data-theme="fall"] .leaf { animation: leaf-fall linear infinite; }
@@ -1451,6 +1454,7 @@ html[data-lowgfx="on"][data-theme="liquid-glass-light"] .sidebar { background: v
 @media (prefers-reduced-motion: reduce) {
   .snowflake, .leaf { animation: none !important; display: none; }
   .sun::after { animation: none; }
+  .snowman, .snowman .sm-blink, .snowman .sm-scarf { animation: none !important; }
 }
 
 /* ---------- Clear-saved fire ----------
