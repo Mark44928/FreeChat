@@ -24,6 +24,19 @@ export const GATEWAYS = {
     label: (m) => String(m.id || ""),
   },
 
+  tokenharbor: {
+    id: "tokenharbor",
+    name: "Token Harbor",
+    base: "https://tokenharbor.ai/v1",
+    modelsPath: "/models",
+    browserOk: true,
+    keyed: true,
+    keyUrl: "https://tokenharbor.ai/dashboard/api-keys",
+    note: "Your Token Harbor key · free models end in :free",
+    isFree: (m) => /:free$/i.test(String(m.id || "")),
+    label: (m) => String(m.id || ""),
+  },
+
   google: {
     id: "google",
     name: "Google AI Studio",
@@ -270,7 +283,7 @@ export const GATEWAYS = {
   },
 };
 
-export const GATEWAY_ORDER = ["kilo", "google", "groq", "openrouter", "requesty", "hanzo", "agnes", "meganova", "sandbase", "cloudflare", "blockrun", "zai"];
+export const GATEWAY_ORDER = ["kilo", "tokenharbor", "google", "groq", "openrouter", "requesty", "hanzo", "agnes", "meganova", "sandbase", "cloudflare", "blockrun", "zai"];
 
 // For Google/Groq/Agnes, free listings come from provider-scoped models.dev
 // index facts attached by app.js. Missing facts fail closed.

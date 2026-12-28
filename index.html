@@ -271,6 +271,12 @@
         <p class="set-hint">Paste a free-tier key to use that provider’s free models. Keys stay only in this browser — never in share links or exports. The app lists free-ranked models only. SandBase requires a public CORS relay because it sends no CORS headers; its key transits that relay. BlockRun Free needs no key.</p>
         <div class="key-fields">
           <div class="key-row">
+            <label for="key-tokenharbor">Token Harbor</label>
+            <input type="password" id="key-tokenharbor" autocomplete="off" placeholder="thk_live_…">
+            <p class="side-note key-status" id="key-status-tokenharbor">No key yet. Create one at tokenharbor.ai/dashboard/api-keys</p>
+            <p class="side-note">Free models end in <code>:free</code> (enable free routes in the Token Harbor dashboard). The paid catalog stays hidden.</p>
+          </div>
+          <div class="key-row">
             <label for="key-google">Google AI Studio</label>
             <input type="password" id="key-google" autocomplete="off" placeholder="AIza… (free Flash tier)">
             <p class="side-note key-status" id="key-status-google">No key yet.</p>
