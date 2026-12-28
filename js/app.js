@@ -939,6 +939,21 @@ async function loadModels({ force = false } = {}) {
       const data = await res.json();
       let rows = Array.isArray(data.data) ? data.data : Array.isArray(data) ? data : [];
       rows = rows.map((m) => (m && !m.id && m.name ? { ...m, id: m.name } : m));
+      if (gw.id === "tokenharbor") {
+        try {
+          const fr = await fetchWithTimeout("https://tokenharbor.ai/api/cli/free-tier", {
+            headers: core.gatewayHeaders(gw, state.keys.tokenharbor),
+          });
+          if (fr.ok) {
+            const fd = await fr.json();
+            const ids = Array.isArray(fd.models) ? fd.models : [];
+            for (const id of ids) {
+              const sid = String(id || "");
+              if (sid && !rows.some((m) => String((m && m.id) || "") === sid)) rows.push({ id: sid });
+            }
+          }
+        } catch { /* catalog still works without the allowance endpoint */ }
+      }
       gateCache[gw.id] = { at: Date.now(), rows };
       saveGateCache();
       // MegaNova: free-tagged $0 rows include Tier-2-only models (0/day on
