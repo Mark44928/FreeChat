@@ -1358,6 +1358,13 @@ export function personaPrompt(id) {
   return p ? p.prompt : "";
 }
 
+// Human Mode: natural, human-sounding conversation without changing facts.
+export const HUMAN_MODE_PROMPT =
+  "Human Mode: reply like a real person chatting, not a corporate assistant. Use contractions, natural rhythm and varied sentence lengths. Skip stock openers like 'Certainly' or 'Great question', flattery, filler, forced three-item lists, excessive bold labels, em dashes and neat one-line closers unless asked. Match the user's energy and tone, be warm but direct, give a real opinion when asked, and admit uncertainty plainly. Never invent facts or citations, and keep code and technical answers accurate.";
+export function humanModePrompt() {
+  return HUMAN_MODE_PROMPT;
+}
+
 export function composeSystem(custom) {
   // Baked date context leads (temporal anchoring), then stable rules, then
   // user preferences (additive only — they cannot drop the rules). Accepts a

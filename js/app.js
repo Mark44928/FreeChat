@@ -19,6 +19,7 @@ const LS = {
   sidebar: "fc-sidebar",
   custom: "fc-custom",
   persona: "fc-persona",
+  humanMode: "fc-human-mode",
   chats: "fc-chats",
   active: "fc-active",
   disabled: "fc-disabled-models",
@@ -116,6 +117,7 @@ const state = {
   effort: store.get(LS.effort) || "",
   custom: store.get(LS.custom) || "",
   persona: store.get(LS.persona) || "default",
+  humanMode: store.get(LS.humanMode) !== "0",
   disabled: new Set(parseJsonSafe(store.get(LS.disabled), [])),
   models: [],
   chats: parseJsonSafe(store.get(LS.chats), []),
@@ -2238,7 +2240,7 @@ async function send(text, presetFiles) {
 
   const gateway = core.GATEWAYS[state.gateway];
   let reqMessages = [
-    { role: "system", content: core.composeSystem([core.personaPrompt(state.persona), state.custom, current.custom || ""]) },
+    { role: "system", content: core.composeSystem([state.humanMode ? core.humanModePrompt() : "", core.personaPrompt(state.persona), state.custom, current.custom || ""]) },
     ...buildMessages(
       current.messages.filter((m) => m !== assistant && !m.failed),
       wireFiles
@@ -2297,7 +2299,7 @@ async function send(text, presetFiles) {
       });
     };
     reqMessages = [
-      { role: "system", content: core.composeSystem([core.personaPrompt(state.persona), state.custom, current.custom || ""]) },
+      { role: "system", content: core.composeSystem([state.humanMode ? core.humanModePrompt() : "", core.personaPrompt(state.persona), state.custom, current.custom || ""]) },
       ...buildMessages(
         current.messages.filter((m) => m !== assistant && !m.failed),
         wireFiles
@@ -5036,6 +5038,14 @@ function wire() {
   });
   $("#custom-instr").addEventListener("input", () => persistCustom());
   {
+    const hm = $("#human-mode");
+    if (hm) {
+      hm.checked = state.humanMode;
+      hm.addEventListener("change", () => {
+        state.humanMode = hm.checked;
+        try { store.set(LS.humanMode, state.humanMode ? "1" : "0"); } catch {}
+      });
+    }
     const sel = $("#persona");
     if (sel) {
       sel.innerHTML = core.PERSONAS.map((p) => `<option value="${p.id}">${p.label}</option>`).join("");
