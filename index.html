@@ -95,7 +95,7 @@
         <div class="composer-row">
           <button type="button" class="icon-btn" id="attach" aria-label="Attach files" title="Attach image or text file">📎</button>
           <button type="button" class="icon-btn mic" id="mic" aria-label="Voice input" title="Dictate (Web Speech)" hidden>🎤</button>
-          <textarea id="input" rows="1" placeholder="Message FreeChat… (Enter to send, Shift+Enter for newline)" aria-label="Message"></textarea>
+          <textarea id="input" rows="1" dir="auto" placeholder="Message FreeChat… (Enter to send, Shift+Enter for newline)" aria-label="Message"></textarea>
           <button type="submit" class="send" id="send" aria-label="Send">↑</button>
           <button type="button" class="stop" id="stop" hidden aria-label="Stop">Stop</button>
         </div>
@@ -314,6 +314,12 @@
             <input type="password" id="key-sandbase" autocomplete="off" placeholder="sk-… (free models)">
             <p class="side-note key-status" id="key-status-sandbase">No key yet. Get a free one at sandbase.ai/console</p>
             <p class="side-note">SandBase lists free chat models from its public catalog. Sending needs your key; requests ride public CORS relays, so the key and prompts transit the relay (best effort). BlockRun Free is keyless.</p>
+          </div>
+          <div class="key-row">
+            <label for="key-cloudflare">Cloudflare Workers AI</label>
+            <input type="password" id="key-cloudflare" autocomplete="off" placeholder="account_id:api_token">
+            <p class="side-note key-status" id="key-status-cloudflare">No key yet. Create a token at dash.cloudflare.com/profile/api-tokens</p>
+            <p class="side-note">Paste <code>account_id:api_token</code> (Workers AI Read + Run). Free plan: 10,000 neurons/day; paid-plan-only models are hidden. Cloudflare sends no CORS headers, so requests ride public relays — the key and prompts transit the relay (best effort).</p>
           </div>
         </div>
       </section>

@@ -42,6 +42,7 @@ const LS = {
   savedFonts: "fc-custom-fonts",
   installDismissed: "fc-install-dismissed",
   drafts: "fc-drafts",
+  history: "fc-prompt-history",
   ghToken: "fc-github-token",
   ghReadonly: "fc-github-readonly",
 };
@@ -71,6 +72,42 @@ migrateStorage();
 
 function parseJsonSafe(raw, fallback) {
   try { const v = JSON.parse(raw || ""); return v ?? fallback; } catch { return fallback; }
+}
+
+// Prompt history: sent prompts are kept locally (newest last, capped) and
+// recalled with Up/Down at the edges of the composer, preserving the draft.
+const PROMPT_HISTORY_MAX = 100;
+function loadPromptHistory() {
+  const v = parseJsonSafe(store.get(LS.history), []);
+  return Array.isArray(v) ? v.filter((x) => typeof x === "string" && x.trim()).slice(-PROMPT_HISTORY_MAX) : [];
+}
+function recordPromptHistory(text) {
+  const t = String(text || "").trim();
+  if (!t || t.startsWith("/")) return;
+  const list = loadPromptHistory();
+  if (list[list.length - 1] !== t) list.push(t);
+  store.set(LS.history, JSON.stringify(list.slice(-PROMPT_HISTORY_MAX)));
+}
+let promptHistoryIdx = -1;
+let promptHistoryDraft = "";
+function navigatePromptHistory(dir) {
+  const ta = $("#input");
+  if (!ta) return false;
+  const list = loadPromptHistory();
+  if (!list.length) return false;
+  if (dir < 0) {
+    if (promptHistoryIdx < 0) { promptHistoryDraft = ta.value; promptHistoryIdx = list.length - 1; }
+    else if (promptHistoryIdx > 0) promptHistoryIdx -= 1;
+    ta.value = list[promptHistoryIdx];
+  } else {
+    if (promptHistoryIdx < 0) return false;
+    if (promptHistoryIdx < list.length - 1) { promptHistoryIdx += 1; ta.value = list[promptHistoryIdx]; }
+    else { promptHistoryIdx = -1; ta.value = promptHistoryDraft; }
+  }
+  autoGrow();
+  ta.setSelectionRange(ta.value.length, ta.value.length);
+  if (current) setDraft(current.id, ta.value);
+  return true;
 }
 
 const state = {
@@ -682,6 +719,33 @@ function mapSandbaseCatalog(rows) {
     }));
 }
 
+// Cloudflare Workers AI catalog: free-plan models only (paid-billing-only
+// ids excluded per the Workers AI pricing page, all tasks other than Text
+// Generation filtered out — no image/embedding/TTS rows).
+const CF_PAID_ONLY = /^@cf\/(moonshotai\/kimi-k2\.[67]|zai-org\/glm-5\.[23]|deepseek-ai\/deepseek-v4(\.1)?-(flash|pro)|thinkingmachines\/inkling-2-small)/;
+
+function cfProp(m, id) {
+  const hit = (Array.isArray(m.properties) ? m.properties : []).find((p) => p && p.property_id === id);
+  return hit ? hit.value : undefined;
+}
+
+function mapCloudflareCatalog(rows) {
+  return (Array.isArray(rows) ? rows : [])
+    .filter((m) => m && m.task && m.task.name === "Text Generation" && !m.deprecated)
+    .map((m) => ({ m, id: String(m.name || m.id || "") }))
+    .filter(({ id }) => id && !CF_PAID_ONLY.test(id))
+    .map(({ m, id }) => ({
+      id,
+      limit: { context: Number(cfProp(m, "context_window")) || 0 },
+      supported_parameters: [
+        ...(String(cfProp(m, "function_calling")) === "true" ? ["tools"] : []),
+        ...(cfProp(m, "reasoning_effort") || String(cfProp(m, "reasoning")) === "true" ? ["reasoning"] : []),
+      ],
+      capabilities: { vision: String(cfProp(m, "vision")) === "true" },
+      _cfFree: true,
+    }));
+}
+
 function synthesizeDerivedRows(gw, rows) {
   if (!derivedGateways.has(gw.id) || !modelIndex) return rows;
   const have = new Set(rows.map((m) => String(m.id || "").replace(/^models\//, "")));
@@ -814,6 +878,36 @@ async function loadModels({ force = false } = {}) {
         if (!catRes.ok) throw new Error("HTTP " + catRes.status);
         const cat = await catRes.json();
         const rows = mapSandbaseCatalog(Array.isArray(cat.models) ? cat.models : []);
+        gateCache[gw.id] = { at: Date.now(), rows };
+        saveGateCache();
+        perGate[gw.id] = mapCatalogRows(gw, rows);
+      } catch (err) {
+        if (!perGate[gw.id]) perGate[gw.id] = [];
+        if (gw.id === state.gateway) {
+          toast(`Could not load ${gw.name} models (${err.message}).`, "error");
+        }
+      }
+      return;
+    }
+    if (gw.catalogKind === "cloudflare") {
+      try {
+        const acct = core.cfCreds(state.keys.cloudflare).account;
+        const target = gw.catalogUrl.replace("{account}", encodeURIComponent(acct));
+        const bases = gw.proxyGets && gw.proxyGets.length ? gw.proxyGets : [""];
+        let res = null;
+        let lastErr = null;
+        for (const px of bases) {
+          try {
+            const u = core.proxyUrl(px, target);
+            res = await fetchWithTimeout(u, { headers: core.gatewayHeaders(gw, state.keys.cloudflare) });
+            if (res.ok) break;
+            lastErr = new Error("HTTP " + res.status);
+            res = null;
+          } catch (e) { lastErr = e; res = null; }
+        }
+        if (!res) throw lastErr || new Error("catalog fetch failed");
+        const data = await res.json();
+        const rows = mapCloudflareCatalog(Array.isArray(data.result) ? data.result : Array.isArray(data.data) ? data.data : []);
         gateCache[gw.id] = { at: Date.now(), rows };
         saveGateCache();
         perGate[gw.id] = mapCatalogRows(gw, rows);
@@ -1373,7 +1467,7 @@ function messageHtml(m, idx) {
         return `<span class="att-file"><span class="ficon">file</span>${escapeHtml(a.name || "file")}</span>`;
       })
       .join("");
-    const body = m.content ? `<div class="u-text">${escapeHtml(m.content)}</div>` : "";
+    const body = m.content ? `<div class="u-text" dir="auto">${escapeHtml(m.content)}</div>` : "";
     const when = msgTimeHtml(m.ts);
     return `<div class="msg msg-user" style="--i:${i}" data-msg="${idx}"><div class="bubble">${atts}${body}</div>${when}${countHtml(m)}<div class="msg-tools"><button class="mini" data-edit-msg="${idx}">Edit</button><button class="mini" data-fork-msg="${idx}">Fork</button><button class="mini" data-copy-msg="${idx}">Copy</button><button class="mini is-danger" data-del-msg="${idx}">Delete</button></div></div>`;
   }
@@ -1404,7 +1498,7 @@ function messageHtml(m, idx) {
   const followHtml = isLast && followUps.length
     ? `<div class="follow-ups">${followUps.map((f) => `<button type="button" class="follow-chip" data-follow="${escapeAttr(f)}">${escapeHtml(f)}</button>`).join("")}</div>`
     : "";
-  return `<div class="msg msg-assistant" style="--i:${i}">${thinkBlockHtml(m.reasoning, m.reasoningMs, false)}<div class="bubble md">${linkifyCitations(renderMarkdown(cleanBody), sources)}</div>${sourcesRowHtml(sources)}${followHtml}
+  return `<div class="msg msg-assistant" style="--i:${i}">${thinkBlockHtml(m.reasoning, m.reasoningMs, false)}<div class="bubble md" dir="auto">${linkifyCitations(renderMarkdown(cleanBody), sources)}</div>${sourcesRowHtml(sources)}${followHtml}
     <div class="msg-tools">
       ${flag}
       <button class="mini" data-copy-msg="${idx}">Copy</button>
@@ -2049,6 +2143,8 @@ async function send(text, presetFiles) {
     store.set(LS.onboard, "1");
   }
   if (checkSendReady(presetFiles && presetFiles.length ? presetFiles : state.files)) return;
+  recordPromptHistory(content);
+  promptHistoryIdx = -1;
   if (!current) current = newChat();
   if (current.shared) {
     // Shared-link chats are read-only copies: sending forks a normal chat
@@ -4845,6 +4941,17 @@ function wire() {
   // Hint + placeholder match behavior; repaint them on every toggle change.
   paintComposerHints();
   $("#input").addEventListener("keydown", (e) => {
+    const ta = e.target;
+    if (!e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing) {
+      if (e.key === "ArrowUp" && ta.selectionStart === 0 && ta.selectionEnd === 0) {
+        if (navigatePromptHistory(-1)) e.preventDefault();
+        return;
+      }
+      if (e.key === "ArrowDown" && promptHistoryIdx >= 0 && ta.selectionStart === ta.value.length && ta.selectionEnd === ta.value.length) {
+        if (navigatePromptHistory(1)) e.preventDefault();
+        return;
+      }
+    }
     const isPlainEnter = e.key === "Enter" && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.isComposing;
     const isModEnter = e.key === "Enter" && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.isComposing;
     if (!enterSendOn) {
@@ -4867,6 +4974,7 @@ function wire() {
     }
   });
   $("#input").addEventListener("input", (e) => {
+    promptHistoryIdx = -1;
     autoGrow();
     if (current) setDraft(current.id, e.target.value);
   });
