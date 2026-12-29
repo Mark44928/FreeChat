@@ -18,7 +18,7 @@ make start   # http://127.0.0.1:8791
 make check   # syntax + JSON + tests (must pass)
 ```
 
-`tests/test_core.mjs` enforces the HTML↔JS id contract and theme sync across CSS/HTML/JS — if you add an element or theme, update all three.
+`tests/test_core.mjs` enforces the HTML↔JS id contract and theme sync across CSS/HTML/JS, so if you add an element or theme, update all three.
 
 ## Pull requests
 
@@ -28,4 +28,4 @@ make check   # syntax + JSON + tests (must pass)
 
 ## Reporting issues
 
-Include browser + version, the model id and gateway you picked, and any toast text. Never paste secrets — free tiers may log prompts.
+Include browser + version, the model id and gateway you picked, and any toast text. Never paste secrets, since free tiers may log prompts.
