@@ -785,7 +785,9 @@ async function handleTools(calls, messages, onTool, reasoningSignature = "", sou
     });
     summary = summariseTool(call.function.name, args, result);
   }
-  return summary;
+  // The loop gates on this string, so a tool that ran but produced no summary
+  // (e.g. an error result) must still signal that a round happened.
+  return summary || (calls.length ? "Tool ran." : "");
 }
 
 // Plain-text fallback so a model that stays silent after a tool call still

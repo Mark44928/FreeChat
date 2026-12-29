@@ -1082,6 +1082,17 @@ const runChat = async (rounds) => {
   ]);
   check("non-SSE stall after tool: nudge fires, raw tool output never becomes the reply", result.text === "It is nine PM in UTC." && messages.some((m) => m.role === "user" && m.content === POST_TOOL_NUDGE), result.text);
 }
+{
+  // A failed tool returns an {error} result and no human summary; the round
+  // must still count as handled so the model can react instead of the turn
+  // ending with an empty-reply error.
+  const { result, messages } = await runChat([
+    toolRound("nope", {}),
+    textRound("recovered after the error"),
+  ]);
+  check("failed tool round still returns to the model", result.text === "recovered after the error", result.text);
+  check("failed tool result is pushed on the wire", messages.some((m) => m.role === "tool" && /error/i.test(m.content)));
+}
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
