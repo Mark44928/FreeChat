@@ -94,6 +94,12 @@ check("system prompt states sandbox rules and catches",
   coreSrc.includes("use a plain ```text fence") && coreSrc.includes("complete updated app again") &&
   coreSrc.includes("closest offline-capable version"));
 check("run button delegation + library palette actions wired", appSrc.includes('closest(".app-run-btn")') && appSrc.includes('label: "Mini Apps"') && appSrc.includes('label: "Build a Mini App"'));
+check("starter app templates exist and follow sandbox rules",
+  app.BUILTIN_MINI_APPS.length >= 4 &&
+  new Set(app.BUILTIN_MINI_APPS.map((t) => t.id)).size === app.BUILTIN_MINI_APPS.length &&
+  app.BUILTIN_MINI_APPS.every((t) => t.title && t.tagline && /<title>/.test(t.code) && /<script>/.test(t.code) &&
+    !/fetch\s*\(|XMLHttpRequest|<script\s+src=|localStorage|https?:\/\//i.test(t.code)));
+check("starter template titles come from their <title>", app.BUILTIN_MINI_APPS.every((t) => app.miniAppTitle(t.code) === t.title));
 
 // normalizeMiniAppHtml: wrapping, CSP and full documents.
 const frag = app.normalizeMiniAppHtml("<button onclick=\"x()\">Go</button>");
@@ -162,7 +168,8 @@ check("library lists saved apps with version badge", listEl.innerHTML.includes("
 check("library escapes title and code", !listEl.innerHTML.includes("<img src=x") && !listEl.innerHTML.includes("<script>alert(1)") && listEl.innerHTML.includes("&lt;img"));
 store["fc-miniapps"] = JSON.stringify([]);
 app.renderMiniAppsList();
-check("empty library shows helpful copy", listEl.innerHTML.includes("No Mini Apps yet") && listEl.innerHTML.includes("Run app"));
+check("empty library shows helpful copy", listEl.innerHTML.includes("No saved apps yet") && listEl.innerHTML.includes("Run app"));
+check("library always lists starter templates", listEl.innerHTML.includes("Starter apps") && listEl.innerHTML.includes('data-app-template="t-tip"') && listEl.innerHTML.includes("Tip Splitter"));
 
 // Delete removes the app and closes it if active.
 store["fc-miniapps"] = JSON.stringify([first]);

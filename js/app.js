@@ -4800,6 +4800,227 @@ const MINI_APP_CSP =
   "img-src data: blob: https:; media-src data: blob:; connect-src 'none'; frame-src 'none'; " +
   "base-uri 'none'; form-action 'none'";
 const MINI_APP_CAP = 50;
+// Built-in starter apps: complete single-file HTML apps that obey the same
+// sandbox rules as model-generated ones (inline CSS/JS, no network, no
+// storage). They show in the Mini Apps library; opening one saves a copy to
+// `fc-miniapps` so it can be edited/versioned like any other app.
+export const BUILTIN_MINI_APPS = [
+  {
+    id: "t-tip",
+    title: "Tip Splitter",
+    tagline: "Split a bill with tip between any number of people.",
+    code: `<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tip Splitter</title>
+<style>
+*{box-sizing:border-box}body{margin:0;padding:24px;background:#f6f7f9;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#1f2937}
+main{max-width:420px;margin:0 auto;background:#fff;border-radius:16px;padding:22px;box-shadow:0 8px 30px rgba(0,0,0,.08)}
+h1{margin:0 0 16px;font-size:22px}label{display:block;font-size:13px;font-weight:600;color:#4b5563;margin:12px 0 4px}
+input{width:100%;font:inherit;padding:10px 12px;border:1px solid #d1d5db;border-radius:10px}
+.out{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:18px}
+.out div{background:#eef2ff;border-radius:10px;padding:10px;text-align:center;font-size:12px;color:#4b5563}
+.out b{display:block;font-size:18px;color:#1e3a8a;margin-top:4px}
+</style></head>
+<body><main><h1>Tip Splitter</h1>
+<label for="bill">Bill</label><input id="bill" type="number" min="0" step="0.01" value="42.50">
+<label for="tip">Tip %</label><input id="tip" type="number" min="0" step="1" value="15">
+<label for="people">People</label><input id="people" type="number" min="1" step="1" value="2">
+<div class="out"><div>Tip<b id="t">$0.00</b></div><div>Total<b id="tot">$0.00</b></div><div>Each<b id="each">$0.00</b></div></div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+function calc(){
+  const bill = Math.max(0, Number($("bill").value) || 0);
+  const tipPct = Math.max(0, Number($("tip").value) || 0);
+  const people = Math.max(1, Math.floor(Number($("people").value) || 1));
+  const tip = bill * tipPct / 100;
+  const total = bill + tip;
+  $("t").textContent = "$" + tip.toFixed(2);
+  $("tot").textContent = "$" + total.toFixed(2);
+  $("each").textContent = "$" + (total / people).toFixed(2);
+}
+["bill","tip","people"].forEach((id) => $(id).addEventListener("input", calc));
+calc();
+</script></body></html>`,
+  },
+  {
+    id: "t-pomodoro",
+    title: "Pomodoro Timer",
+    tagline: "A focused 25-minute timer with a session counter.",
+    code: `<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pomodoro Timer</title>
+<style>
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:#111827;color:#f9fafb;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+main{text-align:center;padding:28px;border-radius:20px;background:#1f2937;box-shadow:0 10px 40px rgba(0,0,0,.4)}
+h1{margin:0 0 6px;font-size:20px;color:#9ca3af;font-weight:600}
+#time{font-size:84px;font-weight:800;letter-spacing:-.04em;font-variant-numeric:tabular-nums;margin:6px 0 14px}
+button{font:inherit;font-weight:700;font-size:15px;padding:11px 22px;border:0;border-radius:999px;cursor:pointer;margin:0 4px;background:#374151;color:#f9fafb}
+button.primary{background:#ef4444;color:#fff}button:disabled{opacity:.5;cursor:default}
+#sessions{margin-top:16px;font-size:13px;color:#9ca3af}
+</style></head>
+<body><main><h1>FOCUS</h1><div id="time">25:00</div>
+<button id="toggle" class="primary">Start</button><button id="reset">Reset</button>
+<div id="sessions">Sessions completed: 0</div></main>
+<script>
+const $ = (id) => document.getElementById(id);
+const TOTAL = 25 * 60;
+let left = TOTAL, timer = null, done = 0;
+function paint(){
+  const m = Math.floor(left / 60), s = left % 60;
+  $("time").textContent = String(m).padStart(2,"0") + ":" + String(s).padStart(2,"0");
+  $("toggle").textContent = timer ? "Pause" : "Start";
+}
+function tick(){
+  left -= 1;
+  if (left <= 0) { clearInterval(timer); timer = null; left = TOTAL; done += 1; $("sessions").textContent = "Sessions completed: " + done; }
+  paint();
+}
+$("toggle").addEventListener("click", () => {
+  if (timer) { clearInterval(timer); timer = null; }
+  else { timer = setInterval(tick, 1000); }
+  paint();
+});
+$("reset").addEventListener("click", () => {
+  if (timer) clearInterval(timer);
+  timer = null; left = TOTAL; paint();
+});
+paint();
+</script></body></html>`,
+  },
+  {
+    id: "t-dice",
+    title: "Dice Roller",
+    tagline: "Roll a d6 or d20 and keep the last few results.",
+    code: `<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dice Roller</title>
+<style>
+body{margin:0;padding:28px;background:#faf5ff;color:#3b0764;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;text-align:center}
+h1{margin:0 0 16px;font-size:22px}
+#die{font-size:96px;line-height:1;margin:18px auto;width:150px;height:150px;display:grid;place-items:center;border-radius:24px;background:#fff;box-shadow:0 10px 30px rgba(88,28,135,.18);font-weight:800;font-variant-numeric:tabular-nums}
+button{font:inherit;font-weight:700;font-size:15px;padding:11px 22px;border:0;border-radius:999px;cursor:pointer;margin:0 4px;background:#7e22ce;color:#fff}
+button.alt{background:#ede9fe;color:#5b21b6}
+#hist{margin-top:18px;font-size:14px;color:#6b21a8;min-height:22px}
+</style></head>
+<body><h1>Dice Roller</h1><div id="die">–</div>
+<div><button onclick="roll(6)">Roll d6</button><button class="alt" onclick="roll(20)">Roll d20</button></div>
+<div id="hist"></div>
+<script>
+const hist = [];
+function roll(sides){
+  const n = Math.floor(Math.random() * sides) + 1;
+  const die = document.getElementById("die");
+  die.textContent = n;
+  hist.unshift("d" + sides + ": " + n);
+  document.getElementById("hist").textContent = hist.slice(0, 8).join("  ·  ");
+}
+</script></body></html>`,
+  },
+  {
+    id: "t-todo",
+    title: "Quick Todo",
+    tagline: "A tiny in-memory checklist for the current session.",
+    code: `<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Quick Todo</title>
+<style>
+body{margin:0;padding:24px;background:#f0fdf4;color:#14532d;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:460px;margin:0 auto;background:#fff;border-radius:18px;padding:22px;box-shadow:0 12px 34px rgba(20,83,45,.12)}
+h1{margin:0 0 14px;font-size:22px}
+form{display:flex;gap:8px}input{flex:1;font:inherit;padding:10px 12px;border:1px solid #bbf7d0;border-radius:10px}
+button{font:inherit;font-weight:700;padding:10px 16px;border:0;border-radius:10px;background:#16a34a;color:#fff;cursor:pointer}
+ul{list-style:none;margin:16px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
+li{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:10px;background:#f0fdf4}
+li.done span{text-decoration:line-through;color:#86efac}
+li span{flex:1}li button{padding:4px 9px;background:#dcfce7;color:#166534;border-radius:8px}
+#count{margin-top:12px;font-size:12px;color:#4d7c5a}
+</style></head>
+<body><main><h1>Quick Todo</h1>
+<form id="form"><input id="text" placeholder="What needs doing?" autocomplete="off"><button>Add</button></form>
+<ul id="list"></ul><div id="count">0 tasks</div></main>
+<script>
+const $ = (id) => document.getElementById(id);
+const todos = [];
+function render(){
+  $("list").innerHTML = "";
+  todos.forEach((t, i) => {
+    const li = document.createElement("li");
+    if (t.done) li.className = "done";
+    const box = document.createElement("input");
+    box.type = "checkbox"; box.checked = t.done;
+    box.addEventListener("change", () => { t.done = box.checked; render(); });
+    const span = document.createElement("span");
+    span.textContent = t.text;
+    const del = document.createElement("button");
+    del.textContent = "×";
+    del.addEventListener("click", () => { todos.splice(i, 1); render(); });
+    li.append(box, span, del);
+    $("list").appendChild(li);
+  });
+  const open = todos.filter((t) => !t.done).length;
+  $("count").textContent = open + " open · " + todos.length + " total";
+}
+$("form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const text = $("text").value.trim();
+  if (!text) return;
+  todos.push({ text, done: false });
+  $("text").value = "";
+  render();
+});
+render();
+</script></body></html>`,
+  },
+  {
+    id: "t-convert",
+    title: "Unit Converter",
+    tagline: "Convert length, weight and temperature in one place.",
+    code: `<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Unit Converter</title>
+<style>
+body{margin:0;padding:24px;background:#f8fafc;color:#0f172a;font-family:system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:440px;margin:0 auto;background:#fff;border-radius:18px;padding:22px;box-shadow:0 12px 34px rgba(15,23,42,.1)}
+h1{margin:0 0 14px;font-size:22px}label{display:block;font-size:12px;font-weight:700;color:#64748b;margin:12px 0 4px;text-transform:uppercase;letter-spacing:.06em}
+input,select{width:100%;font:inherit;padding:10px 12px;border:1px solid #cbd5e1;border-radius:10px;background:#fff}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#out{margin-top:16px;padding:14px;border-radius:12px;background:#eff6ff;color:#1d4ed8;font-size:22px;font-weight:800;text-align:center}
+</style></head>
+<body><main><h1>Unit Converter</h1>
+<label for="cat">Category</label><select id="cat"><option value="len">Length</option><option value="wt">Weight</option><option value="temp">Temperature</option></select>
+<label for="val">Value</label><input id="val" type="number" value="1" step="any">
+<div class="row"><div><label for="from">From</label><select id="from"></select></div><div><label for="to">To</label><select id="to"></select></div></div>
+<div id="out">1 m = 1 m</div></main>
+<script>
+const $ = (id) => document.getElementById(id);
+const UNITS = {
+  len: { m: 1, km: 1000, cm: 0.01, in: 0.0254, ft: 0.3048, mi: 1609.344 },
+  wt: { kg: 1, g: 0.001, lb: 0.45359237, oz: 0.0283495 },
+  temp: { C: 1, F: 1, K: 1 },
+};
+function fill(){
+  const cat = $("cat").value;
+  const keys = Object.keys(UNITS[cat]);
+  for (const id of ["from","to"]) {
+    $(id).innerHTML = "";
+    keys.forEach((k) => { const o = document.createElement("option"); o.value = k; o.textContent = k; $(id).appendChild(o); });
+  }
+  $("to").value = keys[1] || keys[0];
+  convert();
+}
+function convert(){
+  const cat = $("cat").value, v = Number($("val").value) || 0, f = $("from").value, t = $("to").value;
+  let res;
+  if (cat === "temp") {
+    const c = f === "C" ? v : f === "F" ? (v - 32) * 5 / 9 : v - 273.15;
+    res = t === "C" ? c : t === "F" ? c * 9 / 5 + 32 : c + 273.15;
+  } else {
+    res = v * UNITS[cat][f] / UNITS[cat][t];
+  }
+  $("out").textContent = (+res.toFixed(4)) + " " + t + "  =  " + (+v) + " " + f;
+}
+$("cat").addEventListener("change", fill);
+["val","from","to"].forEach((id) => $(id).addEventListener("input", convert));
+fill();
+</script></body></html>`,
+  },
+];
 const MINI_APP_BASE_STYLE =
   "<style>html,body{margin:0;padding:0}body{font-family:system-ui,-apple-system,'Segoe UI',sans-serif;padding:16px;line-height:1.45}</style>";
 
@@ -4939,23 +5160,36 @@ export function renderMiniAppsList() {
   const list = $("#apps-list");
   if (!list) return;
   const apps = loadMiniApps();
-  if (!apps.length) {
-    list.innerHTML = `<div class="prompt-empty">No Mini Apps yet. Ask the model for an interactive app (calculator, timer, game, chart…) or try the “Build a Mini App” starter prompt, then press <b>Run app</b> on any HTML reply.</div>`;
-    return;
-  }
-  list.innerHTML = apps.map((a) => `<div class="prompt-item">
+  const yours = apps.length
+    ? apps.map((a) => `<div class="prompt-item">
     <button type="button" class="prompt-use" data-app-open="${escapeAttr(a.id)}">
       <strong>${escapeHtml(a.title)} <span class="app-ver">v${a.version}</span></strong>
       <span>${escapeHtml(a.code.replace(/\s+/g, " ").slice(0, 120))}</span>
     </button>
     <button type="button" class="prompt-del" data-app-del="${escapeAttr(a.id)}" aria-label="Delete app ${escapeAttr(a.title)}" title="Delete app">×</button>
+  </div>`).join("")
+    : `<div class="prompt-empty">No saved apps yet. Ask the model for an interactive app, press <b>Run app</b> on any HTML reply, or start from a template below.</div>`;
+  const starters = BUILTIN_MINI_APPS.map((t) => `<div class="prompt-item">
+    <button type="button" class="prompt-use" data-app-template="${escapeAttr(t.id)}">
+      <strong>${escapeHtml(t.title)} <span class="app-ver">starter</span></strong>
+      <span>${escapeHtml(t.tagline)}</span>
+    </button>
   </div>`).join("");
+  list.innerHTML = `<div class="prompt-group-label">Your apps</div>${yours}<div class="prompt-group-label">Starter apps</div>${starters}`;
   $$("[data-app-open]", list).forEach((b) =>
     b.addEventListener("click", () => {
       const app = loadMiniApps().find((a) => a.id === b.dataset.appOpen);
       if (!app) return;
       closeMiniAppsSheet();
       openMiniApp(app.code, { opener: null });
+    })
+  );
+  $$("[data-app-template]", list).forEach((b) =>
+    b.addEventListener("click", () => {
+      const tpl = BUILTIN_MINI_APPS.find((t) => t.id === b.dataset.appTemplate);
+      if (!tpl) return;
+      closeMiniAppsSheet();
+      openMiniApp(tpl.code, { opener: null });
     })
   );
   $$("[data-app-del]", list).forEach((b) =>
