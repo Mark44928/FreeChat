@@ -1980,6 +1980,14 @@ body { font: 400 15px/1.6 var(--font-ui); }
   .miniapp-heading strong { max-width: 30vw; }
   .miniapp-head .mini { padding: 7px 10px; }
 }
+/* Long code blocks collapse to a fixed height with a Show-all toggle. */
+.code-block.code-folded:not(.expanded) pre { max-height: 360px; overflow-y: hidden; }
+.code-more {
+  display: block; width: 100%; border: 0; border-top: 1px solid var(--line);
+  background: var(--paper-2); color: var(--muted); font-family: var(--font-mono);
+  font-size: 10px; text-transform: uppercase; letter-spacing: .08em; padding: 7px 10px; cursor: pointer;
+}
+.code-more:hover { color: var(--ink); }
 
 
 

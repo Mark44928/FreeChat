@@ -37,10 +37,18 @@ md.renderer.rules.fence = (tokens, idx) => {
   const cls = lang ? `hljs language-${lang}` : "hljs";
   const inner = highlighted(token.content, lang);
   const run = isApp ? `<button class="app-run-btn" type="button" data-app-run title="Run this HTML in a sandboxed Mini App">Run app</button>` : "";
+  // Long blocks collapse to a fixed height with a Show-all toggle; the full
+  // code stays in the DOM (Copy and Run app always act on the whole block).
+  const lineCount = token.content ? token.content.split("\n").length - (token.content.endsWith("\n") ? 1 : 0) : 0;
+  const tooLong = lineCount > 28;
+  const foldedCls = tooLong ? " code-folded" : "";
+  const more = tooLong
+    ? `<button class="code-more" type="button" aria-expanded="false" data-lines="${lineCount}">Show all ${lineCount} lines</button>`
+    : "";
   return (
-    `<div class="code-block"><div class="code-head"><span>${label}</span>` +
+    `<div class="code-block${foldedCls}"><div class="code-head"><span>${label}</span>` +
     `${run}<button class="copy-btn" type="button">Copy</button></div>` +
-    `<pre><code class="${cls}">${inner}</code></pre></div>\n`
+    `<pre><code class="${cls}">${inner}</code></pre>${more}</div>\n`
   );
 };
 
@@ -66,6 +74,15 @@ export function highlightCode(code, lang) {
 // Rendered markdown contains copy buttons; delegate clicks once per container.
 export function wireCopyButtons(root) {
   root.addEventListener("click", async (e) => {
+    const more = e.target.closest(".code-more");
+    if (more) {
+      const block = more.closest(".code-block");
+      if (!block) return;
+      const expanded = block.classList.toggle("expanded");
+      more.setAttribute("aria-expanded", expanded ? "true" : "false");
+      more.textContent = expanded ? "Show less" : `Show all ${more.dataset.lines || ""} lines`.trim();
+      return;
+    }
     const btn = e.target.closest(".copy-btn");
     if (!btn) return;
     const code = btn.closest(".code-block")?.querySelector("code");

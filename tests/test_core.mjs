@@ -575,6 +575,8 @@ check("markdown uses bundled markdown-it", mdSrc.includes("markdown-it@15.0.3/+e
 check("markdown html disabled (XSS-safe)", /html:\s*false/.test(mdSrc));
 check("custom fence renderer (no regex chrome)", mdSrc.includes("renderer.rules.fence") && !mdSrc.includes(".replace("));
 check("markdown exports renderMarkdown", mdSrc.includes("export function renderMarkdown"));
+check("long code blocks fold with a Show-all toggle", mdSrc.includes("code-folded") && mdSrc.includes("code-more") && mdSrc.includes("Show all") && mdSrc.includes("Show less") && mdSrc.includes("lineCount > 28"));
+check("collapsed code CSS caps the preview height", /\.code-block\.code-folded:not\(\.expanded\) pre \{[^}]*max-height/.test(cssSrcForThemes));
 
 // ---------- chonky guards ----------
 check("file size guard present", /MAX_FILE/.test(appSrc));
