@@ -203,6 +203,9 @@ for (const t of appThemes) {
   }
 }
 check(`all ${appThemes.size} themes resolve the ${requiredThemeTokens.length}-token set`, unresolvedTokens.length === 0, unresolvedTokens.join(","));
+check("composer autoGrow accounts for border-box padding/borders and overflow", appSrc.includes('style.height = "auto"') && appSrc.includes("offsetHeight") && appSrc.includes("clientHeight") && appSrc.includes("overflowY") && appSrc.includes("scrollH + borders"));
+check("composer textarea height is not overridden by column flex-basis", /#input \{[^}]*flex: 0 0 auto/.test(cssSrcForThemes) && !/#input \{[^}]*flex: 1;/.test(cssSrcForThemes) && cssSrcForThemes.includes("#input::-webkit-scrollbar-thumb"));
+check("theme select text and options use strong theme ink + color-scheme", /\.set-row select \{[^}]*color: var\(--ink\); font-weight: 600/.test(cssSrcForThemes) && cssSrcForThemes.includes("select option { color: var(--ink); background: var(--surface); }") && appSrc.includes("style.colorScheme = scheme") && appSrc.includes("LIGHT_THEMES"));
 check("applyTheme contract: data-theme + fc-theme + select sync",
   appSrc.includes("function applyTheme(t) {")
   && appSrc.includes('document.documentElement.setAttribute("data-theme", t);')

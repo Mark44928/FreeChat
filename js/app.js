@@ -3352,12 +3352,40 @@ const THEMES = [
   "old-computer", "flat", "flat-dark", "material", "material-dark",
   "material-you", "material-you-dark",
   "glossy-glass", "glossy-glass-dark", "liquid-glass", "liquid-glass-light",
+  "kanagawa", "everforest", "catppuccin-frappe", "ayu-mirage", "rose-pine-moon", "github-light",
   "cyberpunk", "winter", "fall", "summer",
 ];
+const LIGHT_THEMES = new Set([
+  "default", "solar", "mono-light", "light", "gruvbox-light", "catppuccin-latte",
+  "rose-pine-dawn", "tokyo-night-day", "ayu-light", "night-owl-light", "one-light",
+  "flat", "material", "material-you", "glossy-glass", "liquid-glass", "github-light",
+  "summer", "winter", "fall",
+]);
 export function applyTheme(t) {
   document.documentElement.setAttribute("data-theme", t);
   localStorage.setItem(LS.theme, t);
   $("#theme").value = t;
+  // Keep native controls (select dropdowns, scrollbars) in the theme's
+  // polarity so option text never renders white-on-white in dark themes.
+  let scheme = LIGHT_THEMES.has(t) ? "light" : "dark";
+  try {
+    if (typeof getComputedStyle === "function") {
+      const bg = getComputedStyle(document.documentElement).getPropertyValue("--paper").trim();
+      const m = /^#([0-9a-f]{6})$/i.exec(bg);
+      if (m) {
+        const n = parseInt(m[1], 16);
+        const lum = 0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255);
+        scheme = lum > 140 ? "light" : "dark";
+      }
+    }
+  } catch {
+    /* keep the name-based scheme */
+  }
+  try {
+    document.documentElement.style.colorScheme = scheme;
+  } catch {
+    /* stub */
+  }
 }
 
 // ---------- custom themes (user-made; on-device only) ----------
@@ -4586,8 +4614,28 @@ function scrollToBottom({ force = false } = {}) {
 }
 function autoGrow() {
   const ta = $("#input");
-  ta.style.height = "auto";
-  ta.style.height = Math.min(180, ta.scrollHeight) + "px";
+  if (!ta) return;
+  const style = ta.style;
+  style.height = "auto";
+  style.overflowY = "hidden";
+  const scrollH = ta.scrollHeight || 0;
+  if (!scrollH) return; // hidden element / test stub: leave the CSS min-height
+  // border-box: scrollHeight includes padding but never borders, so add them
+  // back or the last line (a new wrapped line or a trailing newline) stays
+  // clipped and the box appears not to grow.
+  let borders = 0;
+  try {
+    if (typeof getComputedStyle === "function") {
+      const cs = getComputedStyle(ta);
+      borders = (parseFloat(cs.borderTopWidth) || 0) + (parseFloat(cs.borderBottomWidth) || 0);
+    }
+  } catch { /* stub */ }
+  if (!borders) borders = Math.max(0, (ta.offsetHeight || 0) - (ta.clientHeight || 0));
+  const max = 200; // matches #input max-height
+  const needed = scrollH + borders;
+  style.height = Math.min(max, needed) + "px";
+  // Past the cap the box scrolls: switch to auto so the themed scrollbar shows.
+  style.overflowY = needed > max ? "auto" : "hidden";
 }
 
 // ---------- sheet focus trap + return-focus ----------
@@ -5840,6 +5888,7 @@ function wire() {
       "show",
       mobile && document.documentElement.getAttribute("data-sidebar") === "open"
     );
+    autoGrow(); // re-wrap the composer after width changes
   });
 }
 
