@@ -31,6 +31,8 @@ test:
 	@node --loader ./tests/loader.mjs tests/test_app_install.mjs 2>/dev/null || node --experimental-loader ./tests/loader.mjs tests/test_app_install.mjs
 	@node --loader ./tests/loader.mjs tests/test_app_enter_send.mjs 2>/dev/null || node --experimental-loader ./tests/loader.mjs tests/test_app_enter_send.mjs
 	@node --loader ./tests/loader.mjs tests/test_app_drafts.mjs 2>/dev/null || node --experimental-loader ./tests/loader.mjs tests/test_app_drafts.mjs
+	@node --loader ./tests/loader.mjs tests/test_app_prompts.mjs 2>/dev/null || node --experimental-loader ./tests/loader.mjs tests/test_app_prompts.mjs
+	@node --loader ./tests/loader.mjs tests/test_app_miniapps.mjs 2>/dev/null || node --experimental-loader ./tests/loader.mjs tests/test_app_miniapps.mjs
 
 # Local preview (needed for ES modules + service worker; file:// won't work).
 start:

@@ -1,0 +1,173 @@
+#!/usr/bin/env node
+// Mini Apps tests: HTML fences get a Run button, app HTML is normalized with
+// an injected CSP, the preview runs in a sandboxed iframe (no same-origin),
+// saved apps validate/persist/version, and the library escapes user content.
+// Run:
+//   node --loader ./tests/loader.mjs tests/test_app_miniapps.mjs
+
+import { readFileSync } from "node:fs";
+
+const created = [];
+const els = new Map();
+const mkEl = (tag) => {
+  const classes = new Set();
+  return {
+    tag: tag || "",
+    classList: {
+      add(...c) { c.forEach((x) => classes.add(x)); },
+      remove(...c) { c.forEach((x) => classes.delete(x)); },
+      toggle(c, f) { const on = f === undefined ? !classes.has(c) : !!f; if (on) classes.add(c); else classes.delete(c); return on; },
+      contains: (c) => classes.has(c),
+    },
+    style: { setProperty(){}, removeProperty(){}, getPropertyValue: () => "", height: "" },
+    dataset: {}, children: [], childNodes: [],
+    setAttribute(k, v) { (this.attrs ||= {})[k] = String(v); },
+    getAttribute(k) { return this.attrs?.[k] ?? null; },
+    removeAttribute(k) { if (this.attrs) delete this.attrs[k]; },
+    listeners: {},
+    addEventListener(t, fn) { (this.listeners[t] ||= []).push(fn); },
+    fire(t, ev) { for (const fn of this.listeners[t] || []) fn(ev || {}); },
+    appendChild(c){ c.parentElement = this; this.children.push(c); return c; },
+    prepend(){}, remove(){ this.removed = true; },
+    querySelector: () => null, querySelectorAll: () => [],
+    focus(){}, closest: () => null, click(){},
+    scrollIntoView(){}, setSelectionRange(){},
+    innerHTML: "", textContent: "", hidden: false, value: "", checked: false, disabled: false,
+    scrollHeight: 0, scrollTop: 0, clientHeight: 0, offsetParent: null, parentElement: null,
+    lastElementChild: null, firstElementChild: null,
+  };
+};
+const getEl = (sel) => { if (!els.has(sel)) els.set(sel, mkEl()); return els.get(sel); };
+Object.defineProperty(globalThis, "document", { value: {
+  querySelector: (sel) => getEl(sel),
+  querySelectorAll: () => [],
+  getElementById: () => null,
+  createElement: (tag) => { const el = mkEl(tag); created.push(el); return el; },
+  createTextNode: (t) => ({ textContent: String(t) }),
+  addEventListener(){},
+  documentElement: {
+    setAttribute(){}, getAttribute: () => null, removeAttribute(){},
+    classList: { add(){}, remove(){}, toggle(){}, contains: () => false },
+    style: { setProperty(){}, removeProperty(){}, getPropertyValue: () => "" },
+  },
+  body: mkEl(), activeElement: null, hidden: false,
+}, configurable: true });
+const store = {};
+Object.defineProperty(globalThis, "localStorage", { value: { getItem(k){ return store[k] ?? null; }, setItem(k,v){ store[k]=String(v); }, removeItem(k){ delete store[k]; } }, configurable: true });
+Object.defineProperty(globalThis, "navigator", { value: { onLine: true, language: "en-US", userAgent: "node-test", clipboard: { writeText: async () => {} } }, configurable: true });
+globalThis.CSS = { escape: (s) => String(s) };
+globalThis.matchMedia = () => ({ matches: false, addEventListener(){} });
+globalThis.DOMParser = class { parseFromString() { return { querySelector: () => null }; } };
+globalThis.XMLSerializer = class { serializeToString() { return ""; } };
+globalThis.requestAnimationFrame = (cb) => cb();
+globalThis.addEventListener = () => {};
+globalThis.window = globalThis;
+Object.defineProperty(globalThis, "location", { value: { href: "https://mark44928.github.io/FreeChat/", protocol: "https:", search: "", pathname: "/FreeChat/", hash: "", replaceState() {}, assign() {} }, configurable: true });
+globalThis.speechSynthesis = undefined;
+globalThis.fetch = async () => ({ ok: false, status: 503, headers: { get: () => null }, json: async () => ({}), text: async () => "" });
+
+let passed = 0;
+let failed = 0;
+const check = (name, cond, detail = "") => {
+  if (cond) { passed += 1; console.log(`ok ${name}`); }
+  else { failed += 1; console.log(`FAIL ${name} ${detail}`); }
+};
+
+const root = new URL("..", import.meta.url);
+const app = await import(root.href + "js/app.js");
+await new Promise((r) => setTimeout(r, 30));
+
+const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+const appSrc = readFileSync(new URL("../js/app.js", import.meta.url), "utf8");
+const mdSrc = readFileSync(new URL("../js/markdown.js", import.meta.url), "utf8");
+const coreSrc = readFileSync(new URL("../js/core.js", import.meta.url), "utf8");
+
+// Contract checks.
+check("mini app sheet + library markup present", ["miniapp-sheet", "miniapp-frame", "miniapp-code", "miniapp-code-btn", "miniapp-reload", "miniapp-copy", "miniapp-download", "miniapp-close", "apps-open", "apps-sheet", "apps-list"].every((id) => html.includes(`id="${id}"`)));
+const sandboxAttr = (html.match(/id="miniapp-frame"[^>]*sandbox="([^"]+)"/) || html.match(/sandbox="([^"]+)"[^>]*id="miniapp-frame"/) || [])[1] || "";
+check("preview iframe is sandboxed without same-origin", sandboxAttr.includes("allow-scripts") && !sandboxAttr.includes("allow-same-origin") && !sandboxAttr.includes("allow-top-navigation"));
+check("html fences get a Run app button", mdSrc.includes("app-run-btn") && mdSrc.includes('data-app-run') && mdSrc.includes('lower === "html"') && mdSrc.includes('lower === "mini-app"'));
+check("system prompt teaches the Mini App fence", coreSrc.includes("Mini Apps:") && coreSrc.includes("single-file HTML document"));
+check("system prompt states sandbox rules and catches",
+  coreSrc.includes("viewport meta") && coreSrc.includes("no placeholders") &&
+  coreSrc.includes("fetch/XHR/WebSockets") && coreSrc.includes("no localStorage") &&
+  coreSrc.includes("use a plain ```text fence") && coreSrc.includes("complete updated app again") &&
+  coreSrc.includes("closest offline-capable version"));
+check("run button delegation + library palette actions wired", appSrc.includes('closest(".app-run-btn")') && appSrc.includes('label: "Mini Apps"') && appSrc.includes('label: "Build a Mini App"'));
+
+// normalizeMiniAppHtml: wrapping, CSP and full documents.
+const frag = app.normalizeMiniAppHtml("<button onclick=\"x()\">Go</button>");
+check("fragment is wrapped in a full document", frag.startsWith("<!doctype html>") && frag.includes("<body><button"));
+check("CSP meta is injected and blocks network/forms/frames", frag.includes("Content-Security-Policy") && frag.includes("connect-src 'none'") && frag.includes("frame-src 'none'") && frag.includes("form-action 'none'"));
+const fullDoc = "<!doctype html><html><head><title>T</title></head><body><h1>T</h1></body></html>";
+const wrapped = app.normalizeMiniAppHtml(fullDoc);
+check("full document keeps its head and gains CSP", wrapped.includes("<head><meta http-equiv=\"Content-Security-Policy\"") && wrapped.includes("<title>T</title>"));
+const noHead = "<html><body><p>hi</p></body></html>";
+check("html without head gets one injected", app.normalizeMiniAppHtml(noHead).includes("<head><meta http-equiv=\"Content-Security-Policy\""));
+
+// Title extraction.
+check("title prefers <title>, strips tags", app.miniAppTitle("<html><head><title>Tip Splitter</title></head><body></body></html>") === "Tip Splitter");
+check("title falls back to <h1>, strips inline tags", app.miniAppTitle("<body><h1>Hello <em>World</em></h1></body>") === "Hello World");
+check("title falls back to Mini App", app.miniAppTitle("<canvas></canvas>") === "Mini App");
+
+// Save / version / persistence.
+store["fc-miniapps"] = JSON.stringify([]);
+const first = app.saveMiniApp("<h1>Calc</h1><script>1</script>");
+check("first run saves v1", !!first && first.title === "Calc" && first.version === 1 && JSON.parse(store["fc-miniapps"]).length === 1);
+check("re-running the same code does not bump the version", app.saveMiniApp("<h1>Calc</h1><script>1</script>").version === 1 && app.loadMiniApps().length === 1);
+const second = app.saveMiniApp("<h1>Calc</h1><script>2</script>");
+check("changed code under the same title bumps the version", second.version === 2 && second.id === first.id && app.loadMiniApps().length === 1);
+const other = app.saveMiniApp("<title>Timer</title><p>tick</p>");
+check("different title creates a separate app", other.version === 1 && other.id !== first.id && app.loadMiniApps().length === 2);
+
+// Validation: malformed blobs and bad rows degrade safely.
+store["fc-miniapps"] = "not json";
+check("malformed app blob reads as empty", app.loadMiniApps().length === 0);
+store["fc-miniapps"] = JSON.stringify([
+  { id: "a", title: "A", code: "<h1>A</h1>", version: 2 },
+  { id: "a", title: "dup", code: "<h1>dup</h1>" },
+  { id: "", title: "No id", code: "x" },
+  { id: "b", title: "", code: "x" },
+  { id: "c", title: "Empty code", code: "   " },
+  null, 7,
+  { id: "d", title: "D", code: "<h1>D</h1>", version: 0 },
+]);
+const cleaned = app.loadMiniApps();
+check("bad rows dropped, duplicate ids deduped, version normalized", cleaned.length === 2 && cleaned[0].id === "a" && cleaned[0].version === 2 && cleaned[1].version === 1);
+
+// Open sheet: frame srcdoc, code view toggle, close.
+store["fc-miniapps"] = JSON.stringify([first]);
+const opened = app.openMiniApp("<h1>Calc</h1><script>2</script>");
+const sheet = getEl("#miniapp-sheet");
+const frame = getEl("#miniapp-frame");
+const pre = getEl("#miniapp-code");
+const codeBody = getEl("#miniapp-code-body");
+check("openMiniApp opens the sheet and loads srcdoc", opened === true && sheet.classList.contains("open") && frame.srcdoc.includes("<h1>Calc</h1><script>2</script>") && frame.srcdoc.includes("Content-Security-Policy"));
+check("sheet header shows title + version", getEl("#miniapp-title").textContent === "Calc" && /v2/.test(getEl("#miniapp-meta").textContent));
+check("code view starts hidden and body is populated", pre.hidden === true && codeBody.textContent === "<h1>Calc</h1><script>2</script>");
+app.toggleMiniAppCode();
+check("Code toggle shows source and hides preview", pre.hidden === false && frame.hidden === true && getEl("#miniapp-code-btn").textContent === "Preview");
+app.toggleMiniAppCode();
+check("Second toggle returns to preview", pre.hidden === true && frame.hidden === false && getEl("#miniapp-code-btn").textContent === "Code");
+app.closeMiniApp();
+check("closeMiniApp closes the sheet", !sheet.classList.contains("open"));
+
+// Library rendering escapes injected markup + version badge.
+store["fc-miniapps"] = JSON.stringify([
+  { id: "x1", title: "<img src=x onerror=alert(1)>", code: "<script>alert(1)</script>", version: 3, ts: 1 },
+]);
+const listEl = getEl("#apps-list");
+app.renderMiniAppsList();
+check("library lists saved apps with version badge", listEl.innerHTML.includes("v3") && listEl.innerHTML.includes("data-app-open=\"x1\""));
+check("library escapes title and code", !listEl.innerHTML.includes("<img src=x") && !listEl.innerHTML.includes("<script>alert(1)") && listEl.innerHTML.includes("&lt;img"));
+store["fc-miniapps"] = JSON.stringify([]);
+app.renderMiniAppsList();
+check("empty library shows helpful copy", listEl.innerHTML.includes("No Mini Apps yet") && listEl.innerHTML.includes("Run app"));
+
+// Delete removes the app and closes it if active.
+store["fc-miniapps"] = JSON.stringify([first]);
+check("deleteMiniApp removes the saved app", app.deleteMiniApp(first.id) === true && app.loadMiniApps().length === 0);
+check("deleteMiniApp missing id is a no-op", app.deleteMiniApp("nope") === false);
+
+console.log(`\n${passed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);

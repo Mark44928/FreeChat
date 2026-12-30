@@ -1930,6 +1930,56 @@ body { font: 400 15px/1.6 var(--font-ui); }
 @media (min-width: 1200px) {
   .messages, .composer { max-width: 800px; }
 }
+/* Prompt library sheet: reusable saved prompts + built-in starters. */
+.prompt-panel { width: min(560px, 100%); }
+.prompt-body { padding: 14px; display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+.prompt-save { display: flex; gap: 8px; }
+.prompt-save input {
+  flex: 1; min-width: 0; background: var(--surface); border: 1px solid var(--line);
+  border-radius: 6px; padding: 8px 10px; color: var(--ink); font-size: 16px;
+}
+.prompt-save input:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 3px var(--accent-tint); }
+.prompt-hint { margin: 0; font-size: 12px; line-height: 1.5; color: var(--muted); }
+.prompt-hint kbd { font-family: var(--font-mono); font-size: 11px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; }
+.prompt-list { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; min-height: 0; }
+.prompt-group-label { font-family: var(--font-mono); font-size: 10px; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); margin-top: 6px; }
+.prompt-empty { font-size: 12.5px; color: var(--muted); line-height: 1.45; padding: 4px 0 2px; }
+.prompt-item { display: flex; align-items: stretch; gap: 6px; }
+.prompt-use {
+  flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+  text-align: left; background: var(--surface); border: 1px solid var(--line); border-radius: 8px;
+  padding: 8px 10px; cursor: pointer; color: var(--ink);
+}
+.prompt-use:hover { border-color: var(--accent); background: var(--surface-2); }
+.prompt-use strong { font-size: 13px; font-weight: 600; }
+.prompt-use span { font-size: 12px; color: var(--muted); line-height: 1.4; overflow-wrap: anywhere; }
+.prompt-del {
+  flex: none; width: 34px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px;
+  color: var(--muted); font-size: 18px; line-height: 1; cursor: pointer;
+}
+.prompt-del:hover { color: var(--err); border-color: var(--err); }
+/* Mini Apps: sandboxed single-file HTML apps + saved library. */
+.app-run-btn {
+  background: var(--accent); border: 1px solid var(--accent); color: #fff; border-radius: 5px;
+  padding: 2px 9px; font-size: 10px; font-family: var(--font-mono); text-transform: uppercase; letter-spacing: 0.08em; cursor: pointer;
+  margin-left: auto; margin-right: 6px;
+}
+.app-run-btn:hover { filter: brightness(1.08); }
+.app-ver { font-family: var(--font-mono); font-size: 10px; font-weight: 500; color: var(--muted); margin-left: 4px; }
+.miniapp-panel { width: min(1120px, 100%); height: min(86vh, 900px); max-height: 92vh; max-height: 92dvh; display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+.miniapp-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 10px 12px; border-bottom: 1px solid var(--line); flex: none; }
+.miniapp-heading { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.miniapp-heading strong { font-family: var(--font-display); font-size: 1.05rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 42vw; }
+.miniapp-meta { font-family: var(--font-mono); font-size: 10px; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); white-space: nowrap; }
+.miniapp-body { flex: 1; min-height: 0; display: flex; background: #fff; }
+.miniapp-frame { flex: 1; width: 100%; height: 100%; border: 0; background: #fff; display: block; }
+.miniapp-code { flex: 1; margin: 0; padding: 14px; overflow: auto; font-family: var(--font-mono); font-size: 12px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; background: #2a2826; color: var(--soft); }
+.miniapp-code[hidden], .miniapp-frame[hidden] { display: none; }
+@media (max-width: 720px) {
+  .miniapp-panel { width: 100%; height: 100vh; height: 100dvh; max-height: none; border-radius: 0; }
+  .miniapp-heading strong { max-width: 30vw; }
+  .miniapp-head .mini { padding: 7px 10px; }
+}
 
 
 

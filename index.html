@@ -41,6 +41,7 @@
     <div class="chat-search"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="chat-search" type="search" placeholder="Search chats…" aria-label="Search chats"></div>
     <div class="chat-list" id="chat-list"></div>
     <div class="side-foot">
+      <button class="btn-settings" id="apps-open" type="button" title="Saved Mini Apps"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18M8 13l2 2-2 2M12 17h4"/></svg>Mini Apps<span class="set-chev">›</span></button>
       <button class="btn-settings" id="settings-open" type="button"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 0 1-4 0v-.09a1.7 1.7 0 0 0-1.11-1.56 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 0 1 0-4h.09A1.7 1.7 0 0 0 4.65 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1.03-1.56V3a2 2 0 0 1 4 0v.09A1.7 1.7 0 0 0 15.1 4.65a1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9c.2.6.75 1.03 1.56 1.03H21a2 2 0 0 1 0 4h-.09a1.7 1.7 0 0 0-1.51.97z"/></svg>Settings<span class="set-chev">›</span></button>
       <button class="btn-clear" id="clear-all">Clear saved</button>
     </div>
@@ -94,6 +95,7 @@
         <textarea id="input" rows="1" dir="auto" placeholder="Message FreeChat…" aria-label="Message"></textarea>
         <div class="composer-toolbar">
           <div class="composer-tools">
+            <button type="button" class="icon-btn composer-icon" id="prompts-btn" aria-label="Prompt library" title="Prompt library (type // in an empty composer)"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5z"/><path d="M4 5.5v16M8 7h8M8 11h6"/></svg></button>
             <button type="button" class="icon-btn composer-icon" id="attach" aria-label="Attach files" title="Attach image or text file"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5l-8.5 8.5a5 5 0 0 1-7-7l9-9a3.5 3.5 0 0 1 5 5l-9 9a2 2 0 0 1-3-3l8-8"/></svg></button>
             <button type="button" class="icon-btn composer-icon mic" id="mic" aria-label="Voice input" title="Dictate (Web Speech)" hidden><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8 21h8"/></svg></button>
           </div>
@@ -389,6 +391,56 @@
       <button class="icon-btn" id="preview-close" aria-label="Close preview">×</button>
     </div>
     <div class="preview-body" id="preview-body"></div>
+  </div>
+</div>
+
+<div class="sheet prompt-sheet" id="prompt-sheet" role="dialog" aria-modal="true" aria-labelledby="prompt-title" aria-hidden="true">
+  <div class="sheet-panel prompt-panel">
+    <div class="sheet-head">
+      <strong id="prompt-title">Prompt library</strong>
+      <span class="grow"></span>
+      <button class="icon-btn" id="prompt-close" aria-label="Close prompt library" title="Close">×</button>
+    </div>
+    <div class="prompt-body">
+      <div class="prompt-save">
+        <input id="prompt-name" type="text" maxlength="80" placeholder="Name (optional)" aria-label="Prompt name" autocomplete="off">
+        <button id="prompt-save-btn" class="mini" type="button" title="Save what is in the composer as a reusable prompt">Save composer text</button>
+      </div>
+      <p class="prompt-hint">Type <kbd>//</kbd> in an empty composer to open this library. Saved prompts stay on this device and travel with the browser, not your chats or exports.</p>
+      <div class="prompt-list" id="prompt-list"></div>
+    </div>
+  </div>
+</div>
+
+<div class="sheet miniapp-sheet" id="miniapp-sheet" role="dialog" aria-modal="true" aria-labelledby="miniapp-title" aria-hidden="true">
+  <div class="sheet-panel miniapp-panel">
+    <div class="miniapp-head">
+      <div class="miniapp-heading"><strong id="miniapp-title">Mini App</strong><span class="miniapp-meta" id="miniapp-meta">sandboxed</span></div>
+      <span class="grow"></span>
+      <button class="mini" id="miniapp-code-btn" type="button" title="Show or hide the app source">Code</button>
+      <button class="mini" id="miniapp-reload" type="button" title="Reload the app">Reload</button>
+      <button class="mini" id="miniapp-copy" type="button" title="Copy the app HTML">Copy</button>
+      <button class="mini" id="miniapp-download" type="button" title="Download as a single HTML file">Download</button>
+      <button class="icon-btn" id="miniapp-close" aria-label="Close Mini App" title="Close">×</button>
+    </div>
+    <div class="miniapp-body">
+      <iframe id="miniapp-frame" class="miniapp-frame" sandbox="allow-scripts allow-forms allow-modals allow-popups allow-downloads" referrerpolicy="no-referrer" title="Mini App preview"></iframe>
+      <pre class="miniapp-code" id="miniapp-code" hidden><code id="miniapp-code-body"></code></pre>
+    </div>
+  </div>
+</div>
+
+<div class="sheet apps-sheet" id="apps-sheet" role="dialog" aria-modal="true" aria-labelledby="apps-title" aria-hidden="true">
+  <div class="sheet-panel prompt-panel">
+    <div class="sheet-head">
+      <strong id="apps-title">Mini Apps</strong>
+      <span class="grow"></span>
+      <button class="icon-btn" id="apps-close" aria-label="Close Mini Apps" title="Close">×</button>
+    </div>
+    <div class="prompt-body">
+      <p class="prompt-hint">Apps come from HTML replies — press <b>Run app</b> on a code block, or ask for an interactive tool, game or calculator. Each app runs in a sandboxed frame with no access to your chats, keys or browser storage. Same-title updates bump the version; the library stays on this device.</p>
+      <div class="prompt-list" id="apps-list"></div>
+    </div>
   </div>
 </div>
 

@@ -31,12 +31,15 @@ md.renderer.rules.fence = (tokens, idx) => {
   const token = tokens[idx];
   const info = (token.info || "").trim();
   const lang = info ? info.split(/\s+/)[0] : "";
+  const lower = lang.toLowerCase();
+  const isApp = lower === "html" || lower === "htm" || lower === "mini-app" || lower === "app";
   const label = md.utils.escapeHtml(lang || "code");
   const cls = lang ? `hljs language-${lang}` : "hljs";
   const inner = highlighted(token.content, lang);
+  const run = isApp ? `<button class="app-run-btn" type="button" data-app-run title="Run this HTML in a sandboxed Mini App">Run app</button>` : "";
   return (
     `<div class="code-block"><div class="code-head"><span>${label}</span>` +
-    `<button class="copy-btn" type="button">Copy</button></div>` +
+    `${run}<button class="copy-btn" type="button">Copy</button></div>` +
     `<pre><code class="${cls}">${inner}</code></pre></div>\n`
   );
 };

@@ -44,6 +44,8 @@ const LS = {
   installDismissed: "fc-install-dismissed",
   drafts: "fc-drafts",
   history: "fc-prompt-history",
+  prompts: "fc-prompts",
+  miniapps: "fc-miniapps",
   ghToken: "fc-github-token",
   ghReadonly: "fc-github-readonly",
 };
@@ -1496,7 +1498,7 @@ function messageHtml(m, idx) {
       .join("");
     const body = m.content ? `<div class="u-text" dir="auto">${escapeHtml(m.content)}</div>` : "";
     const when = msgTimeHtml(m.ts);
-    return `<div class="msg msg-user" style="--i:${i}" data-msg="${idx}"><div class="bubble">${atts}${body}</div>${when}${countHtml(m)}<div class="msg-tools"><button class="mini" data-edit-msg="${idx}">Edit</button><button class="mini" data-fork-msg="${idx}">Fork</button><button class="mini" data-copy-msg="${idx}">Copy</button><button class="mini is-danger" data-del-msg="${idx}">Delete</button></div></div>`;
+    return `<div class="msg msg-user" style="--i:${i}" data-msg="${idx}"><div class="bubble">${atts}${body}</div>${when}${countHtml(m)}<div class="msg-tools"><button class="mini" data-edit-msg="${idx}">Edit</button><button class="mini" data-fork-msg="${idx}">Fork</button><button class="mini" data-copy-msg="${idx}">Copy</button><button class="mini" data-save-prompt="${idx}" title="Save this message to the prompt library">Save prompt</button><button class="mini is-danger" data-del-msg="${idx}">Delete</button></div></div>`;
   }
   const listen = "speechSynthesis" in window ? `<button class="mini" data-listen="${idx}">Listen</button>` : "";
   const whenA = msgTimeHtml(m.ts);
@@ -1759,6 +1761,15 @@ function wireMessageExtras() {
   );
   $$("[data-del-msg]").forEach((b) =>
     b.addEventListener("click", () => deleteMessage(Number(b.dataset.delMsg)))
+  );
+  $$("[data-save-prompt]").forEach((b) =>
+    b.addEventListener("click", () => {
+      const m = current && current.messages[Number(b.dataset.savePrompt)];
+      if (!m || !m.content) return;
+      const entry = savePromptEntry("", m.content);
+      if (entry) toast(`Saved prompt: ${entry.title}`, "ok", 2200);
+      else toast("That prompt is already in your library.", "info", 2200);
+    })
   );
   $$("[data-open-keys]").forEach((b) =>
     b.addEventListener("click", () => openKeySettings(state.gateway))
@@ -4639,6 +4650,332 @@ function closeSettingsSheet() {
   closeSheet($("#settings-sheet"));
 }
 
+// ---------- prompt library (saved reusable prompts + starter pack) ----------
+// Saved prompts live on-device only (`fc-prompts`, array of {id,title,text});
+// the starter pack is built in and never written to storage. Open with the
+// composer's book button, the command palette, or by typing `//` on an empty
+// composer. Inserting is a plain composer value (never innerHTML), so prompt
+// text cannot inject markup.
+export const BUILTIN_PROMPTS = [
+  { id: "b-miniapp", title: "Build a Mini App", text: "Build a single-file interactive Mini App as a complete HTML document (inline CSS and JS, no build step) that: " },
+  { id: "b-summarize", title: "Summarize & extract", text: "Summarize the text below in 3 bullets, then list any action items.\n\n" },
+  { id: "b-eli5", title: "Explain like I'm five", text: "Explain the concept below simply, like I'm five, with one analogy.\n\n" },
+  { id: "b-rewrite", title: "Rewrite for clarity", text: "Rewrite the text below to be clear and concise, keeping my meaning.\n\n" },
+  { id: "b-critique", title: "Critique & improve", text: "Critique the draft below and propose a stronger version, showing what changed and why.\n\n" },
+  { id: "b-codereview", title: "Code review", text: "Review the code below for bugs, edge cases and readability. Suggest a concrete fix.\n\n" },
+  { id: "b-plan", title: "Step-by-step plan", text: "Make a concise step-by-step plan for the task below, with the first step I can start now.\n\n" },
+  { id: "b-compare", title: "Compare options", text: "Compare the options below in a small table, then recommend one with reasons." },
+  { id: "b-brainstorm", title: "Brainstorm 10 ideas", text: "Brainstorm 10 practical ideas for:\n\n" },
+];
+const PROMPT_CAP = 200;
+const PROMPT_TEXT_CAP = 20000;
+export function loadSavedPrompts() {
+  try {
+    const raw = JSON.parse(store.get(LS.prompts) || "[]");
+    if (!Array.isArray(raw)) return [];
+    const out = [];
+    const seen = new Set();
+    for (const p of raw) {
+      if (!p || typeof p !== "object") continue;
+      const id = typeof p.id === "string" && p.id.trim() ? p.id.trim() : "";
+      const title = typeof p.title === "string" ? p.title.trim().slice(0, 80) : "";
+      const text = typeof p.text === "string" ? p.text.slice(0, PROMPT_TEXT_CAP) : "";
+      if (!id || !title || !text.trim() || seen.has(id)) continue;
+      seen.add(id);
+      out.push({ id, title, text });
+      if (out.length >= PROMPT_CAP) break;
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+function persistPrompts(list) {
+  if (list.length) store.set(LS.prompts, JSON.stringify(list));
+  else store.remove(LS.prompts);
+}
+export function savePromptEntry(title, text) {
+  const body = String(text || "").trim();
+  if (!body) return null;
+  const list = loadSavedPrompts();
+  if (list.some((p) => p.text === body)) return null;
+  const cleanTitle = String(title || "").replace(/\s+/g, " ").trim().slice(0, 80) || body.replace(/\s+/g, " ").slice(0, 40);
+  const entry = { id: "sp" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), title: cleanTitle, text: body.slice(0, PROMPT_TEXT_CAP) };
+  list.unshift(entry);
+  persistPrompts(list.slice(0, PROMPT_CAP));
+  return entry;
+}
+export function deleteSavedPrompt(id) {
+  const list = loadSavedPrompts();
+  const next = list.filter((p) => p.id !== id);
+  if (next.length === list.length) return false;
+  persistPrompts(next);
+  return true;
+}
+export function renderPromptList() {
+  const list = $("#prompt-list");
+  if (!list) return;
+  const saved = loadSavedPrompts();
+  const row = (p, savedRow) => `<div class="prompt-item">
+    <button type="button" class="prompt-use" data-prompt-use="${escapeAttr(p.id)}">
+      <strong>${escapeHtml(p.title)}</strong>
+      <span>${escapeHtml(p.text.replace(/\s+/g, " ").slice(0, 120))}</span>
+    </button>
+    ${savedRow ? `<button type="button" class="prompt-del" data-prompt-del="${escapeAttr(p.id)}" aria-label="Delete prompt ${escapeAttr(p.title)}" title="Delete prompt">×</button>` : ""}
+  </div>`;
+  const yours = saved.length
+    ? `<div class="prompt-group-label">Your prompts</div>${saved.map((p) => row(p, true)).join("")}`
+    : `<div class="prompt-group-label">Your prompts</div><div class="prompt-empty">No saved prompts yet. Type a prompt in the composer and press “Save composer text”.</div>`;
+  list.innerHTML = `${yours}<div class="prompt-group-label">Starter prompts</div>${BUILTIN_PROMPTS.map((p) => row(p, false)).join("")}`;
+  const insertById = (id) => {
+    const p = BUILTIN_PROMPTS.find((x) => x.id === id) || loadSavedPrompts().find((x) => x.id === id);
+    if (!p) return;
+    closePromptSheet();
+    insertPromptIntoComposer(p.text);
+  };
+  $$("[data-prompt-use]", list).forEach((b) => b.addEventListener("click", () => insertById(b.dataset.promptUse)));
+  $$("[data-prompt-del]", list).forEach((b) =>
+    b.addEventListener("click", (e) => {
+      e.stopPropagation();
+      deleteSavedPrompt(b.dataset.promptDel);
+      renderPromptList();
+      toast("Prompt deleted.", "info", 1800);
+    })
+  );
+}
+export function insertPromptIntoComposer(text) {
+  const inp = $("#input");
+  if (!inp || !text) return;
+  inp.value = text;
+  autoGrow();
+  if (current) setDraft(current.id, text);
+  try { inp.focus(); } catch { /* detached */ }
+  const end = text.length;
+  try { if (typeof inp.setSelectionRange === "function") inp.setSelectionRange(end, end); } catch { /* stub */ }
+  toast("Prompt ready — edit it and send.", "info", 1800);
+}
+export function openPromptSheet(opener) {
+  const sheet = $("#prompt-sheet");
+  if (!sheet) return;
+  openSheet(sheet, opener || document.activeElement);
+  renderPromptList();
+  const name = $("#prompt-name");
+  if (name) name.value = "";
+  setTimeout(() => $("#prompt-name")?.focus(), 40);
+}
+export function closePromptSheet() {
+  closeSheet($("#prompt-sheet"));
+}
+export function savePromptFromComposer() {
+  const inp = $("#input");
+  const body = (inp?.value || "").trim();
+  if (!body) {
+    toast("Nothing to save — type a prompt in the composer first.", "info", 3000);
+    return false;
+  }
+  const name = $("#prompt-name")?.value || "";
+  const entry = savePromptEntry(name, body);
+  if (!entry) {
+    toast("That prompt is already in your library.", "info", 2500);
+    return false;
+  }
+  const nameEl = $("#prompt-name");
+  if (nameEl) nameEl.value = "";
+  renderPromptList();
+  toast(`Saved prompt: ${entry.title}`, "ok", 2200);
+  return true;
+}
+
+// ---------- Mini Apps (sandboxed single-file HTML apps) ----------
+// An app is the HTML from an ```html fence. It runs in an iframe with
+// sandbox="allow-scripts ..." WITHOUT allow-same-origin (opaque origin, so it
+// cannot read this page's DOM, localStorage or keys) and a strict CSP meta
+// injected into its document (inline CSS/JS, Google Fonts, cdnjs/jsDelivr
+// only; no connect/fetch, frames, forms or top navigation). The library is
+// stored on-device in `fc-miniapps`; same-title runs bump the version.
+const MINI_APP_CSP =
+  "default-src 'none'; script-src 'unsafe-inline' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; " +
+  "style-src 'unsafe-inline' https://fonts.googleapis.com https://fonts.gstatic.com https://cdn.jsdelivr.net; " +
+  "font-src https://fonts.gstatic.com data: https://cdn.jsdelivr.net; " +
+  "img-src data: blob: https:; media-src data: blob:; connect-src 'none'; frame-src 'none'; " +
+  "base-uri 'none'; form-action 'none'";
+const MINI_APP_CAP = 50;
+const MINI_APP_BASE_STYLE =
+  "<style>html,body{margin:0;padding:0}body{font-family:system-ui,-apple-system,'Segoe UI',sans-serif;padding:16px;line-height:1.45}</style>";
+
+function miniAppCspMeta() {
+  return `<meta http-equiv="Content-Security-Policy" content="${MINI_APP_CSP}">`;
+}
+export function normalizeMiniAppHtml(code) {
+  const src = String(code || "").trim();
+  const meta = miniAppCspMeta();
+  if (/<html[\s>]/i.test(src) || /<!doctype/i.test(src)) {
+    if (/<head[^>]*>/i.test(src)) return src.replace(/<head[^>]*>/i, (m) => m + meta + MINI_APP_BASE_STYLE);
+    if (/<html[^>]*>/i.test(src)) return src.replace(/<html[^>]*>/i, (m) => m + `<head>${meta}${MINI_APP_BASE_STYLE}</head>`);
+    return `<!doctype html><html><head>${meta}${MINI_APP_BASE_STYLE}</head><body>${src}</body></html>`;
+  }
+  return `<!doctype html><html><head><meta charset="utf-8">${meta}${MINI_APP_BASE_STYLE}</head><body>${src}</body></html>`;
+}
+export function miniAppTitle(code) {
+  const src = String(code || "");
+  const title = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(src);
+  const h1 = /<h1[^>]*>([\s\S]*?)<\/h1>/i.exec(src);
+  const raw = (title && title[1]) || (h1 && h1[1]) || "";
+  const clean = raw.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+  return clean ? clean.slice(0, 60) : "Mini App";
+}
+export function loadMiniApps() {
+  try {
+    const raw = JSON.parse(store.get(LS.miniapps) || "[]");
+    if (!Array.isArray(raw)) return [];
+    const out = [];
+    const seen = new Set();
+    for (const a of raw) {
+      if (!a || typeof a !== "object") continue;
+      const id = typeof a.id === "string" && a.id.trim() ? a.id.trim() : "";
+      const title = typeof a.title === "string" ? a.title.trim().slice(0, 80) : "";
+      const code = typeof a.code === "string" ? a.code.slice(0, 500000) : "";
+      const version = Number.isFinite(Number(a.version)) && Number(a.version) > 0 ? Math.floor(Number(a.version)) : 1;
+      if (!id || !title || !code.trim() || seen.has(id)) continue;
+      seen.add(id);
+      out.push({ id, title: title || "Mini App", code, version, ts: Number(a.ts) || 0 });
+      if (out.length >= MINI_APP_CAP) break;
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+function persistMiniApps(list) {
+  if (list.length) store.set(LS.miniapps, JSON.stringify(list));
+  else store.remove(LS.miniapps);
+}
+export function saveMiniApp(code) {
+  const src = String(code || "").trim();
+  if (!src) return null;
+  const title = miniAppTitle(src);
+  const list = loadMiniApps();
+  const existing = list.find((a) => a.title.toLowerCase() === title.toLowerCase());
+  if (existing && existing.code === src) return existing;
+  let entry;
+  if (existing) {
+    entry = { ...existing, code: src, version: (existing.version || 1) + 1, ts: Date.now() };
+    list.splice(list.indexOf(existing), 1);
+  } else {
+    entry = { id: "ma" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), title, code: src, version: 1, ts: Date.now() };
+  }
+  list.unshift(entry);
+  persistMiniApps(list.slice(0, MINI_APP_CAP));
+  return entry;
+}
+export function deleteMiniApp(id) {
+  const list = loadMiniApps();
+  const next = list.filter((a) => a.id !== id);
+  if (next.length === list.length) return false;
+  persistMiniApps(next);
+  if (activeMiniApp && activeMiniApp.id === id) closeMiniApp();
+  renderMiniAppsList();
+  return true;
+}
+let activeMiniApp = null;
+let miniAppCodeVisible = false;
+function renderMiniAppSheet() {
+  if (!activeMiniApp) return;
+  const titleEl = $("#miniapp-title");
+  if (titleEl) titleEl.textContent = activeMiniApp.title;
+  const meta = $("#miniapp-meta");
+  if (meta) meta.textContent = `v${activeMiniApp.version} · sandboxed`;
+  const frame = $("#miniapp-frame");
+  if (frame) frame.srcdoc = normalizeMiniAppHtml(activeMiniApp.code);
+  const codeEl = $("#miniapp-code-body");
+  if (codeEl) codeEl.textContent = activeMiniApp.code;
+  const pre = $("#miniapp-code");
+  if (pre) pre.hidden = !miniAppCodeVisible;
+  if (frame) frame.hidden = miniAppCodeVisible;
+  const btn = $("#miniapp-code-btn");
+  if (btn) btn.textContent = miniAppCodeVisible ? "Preview" : "Code";
+}
+export function openMiniApp(code, opts = {}) {
+  const entry = saveMiniApp(code);
+  if (!entry) return false;
+  activeMiniApp = entry;
+  miniAppCodeVisible = false;
+  const sheet = $("#miniapp-sheet");
+  if (!sheet) return false;
+  openSheet(sheet, opts.opener || document.activeElement);
+  renderMiniAppSheet();
+  return true;
+}
+export function closeMiniApp() {
+  activeMiniApp = null;
+  closeSheet($("#miniapp-sheet"));
+}
+export function toggleMiniAppCode() {
+  if (!activeMiniApp) return;
+  miniAppCodeVisible = !miniAppCodeVisible;
+  renderMiniAppSheet();
+}
+export function reloadMiniApp() {
+  if (!activeMiniApp) return;
+  const frame = $("#miniapp-frame");
+  if (frame) frame.srcdoc = normalizeMiniAppHtml(activeMiniApp.code);
+  toast("Mini App reloaded.", "info", 1400);
+}
+export async function copyMiniAppCode() {
+  if (!activeMiniApp) return;
+  try {
+    await navigator.clipboard.writeText(activeMiniApp.code);
+    toast("App code copied.", "ok", 1600);
+  } catch {
+    toast("Clipboard blocked by the browser.", "error");
+  }
+}
+export function downloadMiniApp() {
+  if (!activeMiniApp) return;
+  const slug = activeMiniApp.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "mini-app";
+  downloadText(slug + ".html", activeMiniApp.code, "text/html");
+}
+export function renderMiniAppsList() {
+  const list = $("#apps-list");
+  if (!list) return;
+  const apps = loadMiniApps();
+  if (!apps.length) {
+    list.innerHTML = `<div class="prompt-empty">No Mini Apps yet. Ask the model for an interactive app (calculator, timer, game, chart…) or try the “Build a Mini App” starter prompt, then press <b>Run app</b> on any HTML reply.</div>`;
+    return;
+  }
+  list.innerHTML = apps.map((a) => `<div class="prompt-item">
+    <button type="button" class="prompt-use" data-app-open="${escapeAttr(a.id)}">
+      <strong>${escapeHtml(a.title)} <span class="app-ver">v${a.version}</span></strong>
+      <span>${escapeHtml(a.code.replace(/\s+/g, " ").slice(0, 120))}</span>
+    </button>
+    <button type="button" class="prompt-del" data-app-del="${escapeAttr(a.id)}" aria-label="Delete app ${escapeAttr(a.title)}" title="Delete app">×</button>
+  </div>`).join("");
+  $$("[data-app-open]", list).forEach((b) =>
+    b.addEventListener("click", () => {
+      const app = loadMiniApps().find((a) => a.id === b.dataset.appOpen);
+      if (!app) return;
+      closeMiniAppsSheet();
+      openMiniApp(app.code, { opener: null });
+    })
+  );
+  $$("[data-app-del]", list).forEach((b) =>
+    b.addEventListener("click", (e) => {
+      e.stopPropagation();
+      deleteMiniApp(b.dataset.appDel);
+      toast("Mini App deleted.", "info", 1800);
+    })
+  );
+}
+export function openMiniAppsSheet() {
+  const sheet = $("#apps-sheet");
+  if (!sheet) return;
+  openSheet(sheet, document.activeElement);
+  renderMiniAppsList();
+}
+export function closeMiniAppsSheet() {
+  closeSheet($("#apps-sheet"));
+}
+
 // ---------- PWA install (Chromium beforeinstallprompt; iOS manual steps) ----------
 // beforeinstallprompt is Chromium-only (Firefox/Safari never fire it, so the
 // button simply stays hidden there); prompt() is once per event instance, so
@@ -4733,6 +5070,9 @@ function cmdkActions() {
   const actions = [
     { label: "New chat", hint: "Ctrl+Shift+O", run: () => $("#new-chat")?.click() },
     { label: "Temporary chat", hint: "secret", run: () => $("#temp-toggle")?.click() },
+    { label: "Prompt library", hint: "saved prompts · //", run: () => openPromptSheet() },
+    { label: "Mini Apps", hint: "saved sandboxed apps", run: () => openMiniAppsSheet() },
+    { label: "Build a Mini App", hint: "prompt starter", run: () => insertPromptIntoComposer(BUILTIN_PROMPTS[0].text) },
     { label: "Free models", hint: "Ctrl+K", run: () => openModelSheet() },
     { label: "Settings", hint: "API keys, appearance", run: () => openSettingsSheet() },
     { label: "Toggle sidebar", hint: "desktop", run: () => toggleSidebar() },
@@ -4826,6 +5166,15 @@ function closeFindBar() {
 // ---------- boot ----------
 function wire() {
   wireCopyButtons($("#messages"));
+  // Run app: any fenced HTML block (rendered by markdown.js) can open in the
+  // sandboxed Mini App sheet. Delegated so streamed/updated messages work.
+  document.addEventListener("click", (e) => {
+    const btn = e.target && typeof e.target.closest === "function" ? e.target.closest(".app-run-btn") : null;
+    if (!btn) return;
+    const block = btn.closest(".code-block");
+    const code = block && block.querySelector("code") ? block.querySelector("code").textContent || "" : "";
+    if (code.trim()) openMiniApp(code, { opener: btn });
+  });
   $("#sidebar-toggle").addEventListener("click", toggleSidebar);
   $("#scrim").addEventListener("click", () => setSidebar(false));
   $("#sidebar-close").addEventListener("click", () => setSidebar(false));
@@ -5021,6 +5370,15 @@ function wire() {
   });
   $("#input").addEventListener("input", (e) => {
     promptHistoryIdx = -1;
+    // `//` on an otherwise empty composer opens the prompt library instead
+    // of typing a slash command — the composer has no slash commands of its own.
+    if (e.target.value === "//" && !state.streaming) {
+      e.target.value = "";
+      autoGrow();
+      if (current) setDraft(current.id, "");
+      openPromptSheet($("#input"));
+      return;
+    }
     autoGrow();
     if (current) setDraft(current.id, e.target.value);
   });
@@ -5048,6 +5406,31 @@ function wire() {
       e.preventDefault();
       addFiles(files);
     }
+  });
+  $("#prompts-btn")?.addEventListener("click", () => openPromptSheet($("#prompts-btn")));
+  $("#prompt-close")?.addEventListener("click", closePromptSheet);
+  $("#prompt-save-btn")?.addEventListener("click", savePromptFromComposer);
+  $("#prompt-name")?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      savePromptFromComposer();
+    }
+  });
+  $("#prompt-sheet")?.addEventListener("click", (e) => {
+    if (e.target === e.currentTarget) closePromptSheet();
+  });
+  $("#apps-open")?.addEventListener("click", openMiniAppsSheet);
+  $("#apps-close")?.addEventListener("click", closeMiniAppsSheet);
+  $("#apps-sheet")?.addEventListener("click", (e) => {
+    if (e.target === e.currentTarget) closeMiniAppsSheet();
+  });
+  $("#miniapp-close")?.addEventListener("click", closeMiniApp);
+  $("#miniapp-code-btn")?.addEventListener("click", toggleMiniAppCode);
+  $("#miniapp-reload")?.addEventListener("click", reloadMiniApp);
+  $("#miniapp-copy")?.addEventListener("click", copyMiniAppCode);
+  $("#miniapp-download")?.addEventListener("click", downloadMiniApp);
+  $("#miniapp-sheet")?.addEventListener("click", (e) => {
+    if (e.target === e.currentTarget) closeMiniApp();
   });
   $("#attach").addEventListener("click", () => $("#file-input").click());
   $("#file-input").addEventListener("change", (e) => {
@@ -5181,6 +5564,9 @@ function wire() {
       closeChatMenus();
       closeModelSheet();
       closeSettingsSheet();
+      closePromptSheet();
+      closeMiniApp();
+      closeMiniAppsSheet();
       closePalette();
       closeFindBar();
       if (anyOpen) return;
