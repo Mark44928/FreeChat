@@ -1312,8 +1312,18 @@ function persistCustom() {
   }, 250);
 }
 
+function syncChatTitle() {
+  const title = (current && current.title) || "New chat";
+  const el = $("#chat-title");
+  if (el) el.textContent = title;
+  try {
+    document.title = title === "New chat" ? "FreeChat — free AI chat, no login" : `${title} — FreeChat`;
+  } catch { /* test stubs */ }
+}
+
 function renderChat() {
   const box = $("#messages");
+  syncChatTitle();
   if (!current || !current.messages.length) {
     $("#welcome").hidden = false;
     rollSuggestions(current);
@@ -2630,6 +2640,21 @@ export function switchToChat(id) {
   closeSidebarMobile();
 }
 
+// Sidebar history buckets, ChatGPT/Claude style: pinned first, then recency.
+function chatBucket(chat, now = Date.now()) {
+  if (chat.pinned) return "Pinned";
+  const ts = Number(chat.updated) || 0;
+  const day = 86400000;
+  const start = new Date(now);
+  start.setHours(0, 0, 0, 0);
+  const today = start.getTime();
+  if (ts >= today) return "Today";
+  if (ts >= today - day) return "Yesterday";
+  if (ts >= today - 7 * day) return "Previous 7 days";
+  if (ts >= today - 30 * day) return "Previous 30 days";
+  return "Older";
+}
+
 function renderChatList() {
   const list = $("#chat-list");
   // Secret chats are session-only and never listed (like ChatGPT temporary
@@ -2644,12 +2669,16 @@ function renderChatList() {
   if (!visible.length) {
     list.innerHTML = q
       ? `<div class="empty">No chats match “${escapeHtml(q)}”</div>`
-      : `<div class="empty">No chats yet</div>`;
+      : `<div class="empty">No chats yet — start a conversation.</div>`;
     return;
   }
+  let lastBucket = "";
   list.innerHTML = visible
-    .map(
-      ({ c, hit }) => `<div class="chat-wrap ${c.secret ? "secret" : ""}">
+    .map(({ c, hit }) => {
+      const bucket = chatBucket(c);
+      const heading = bucket !== lastBucket ? `<div class="chat-group-label">${escapeHtml(bucket)}</div>` : "";
+      lastBucket = bucket;
+      return `${heading}<div class="chat-wrap ${c.secret ? "secret" : ""}">
       <button class="chat-row ${c.id === state.activeId ? "active" : ""}" data-id="${c.id}" ${c.secret ? 'data-secret="1"' : ""} aria-current="${c.id === state.activeId ? "page" : "false"}">
         <span class="c-main"><span class="c-title">${c.pinned ? '📌 ' : ""}${c.secret ? "🔒 " : ""}${escapeHtml(c.title || "Chat")}</span>${hit && hit.snippet ? `<span class="c-snippet">${escapeHtml(hit.snippet)}</span>` : ""}</span>${getDraft(c.id) ? '<span class="c-draft" title="Has an unsent draft">✎ Draft</span>' : ""}
       </button>
@@ -2661,8 +2690,8 @@ function renderChatList() {
         <button role="menuitem" data-act="share" data-id="${c.id}">Share link</button>
         <button role="menuitem" class="danger" data-act="delete" data-id="${c.id}">Delete</button>
       </div>
-    </div>`
-    )
+    </div>`;
+    })
     .join("");
   $$(".chat-row", list).forEach((b) => b.addEventListener("click", () => switchToChat(b.dataset.id)));
   $$(".chat-menu-btn", list).forEach((b) =>
@@ -5247,6 +5276,7 @@ async function boot() {
   renderChat();
   renderKeyFields();
   renderGithubStatus();
+  if (!isMobile && !sharedLoaded) $("#input")?.focus();
   if ((store.get(LS.ghToken) || "").trim()) {
     githubMcp.ghWarm().then(renderGithubStatus).catch(renderGithubStatus);
   }

@@ -22,7 +22,7 @@ Prompts go straight to the gateway you picked, except SandBase, which rides the 
 ## Features
 
 - **One dropdown, free models only.** Grouped by provider with context size and capability chips (vision, tools, reasoning). Listings derive from each gateway's free marker at runtime; Agnes uses provider-scoped models.dev zero-cost rows, Google/Groq use family patterns, since their catalogs expose list prices rather than free-tier prices. Dead tiers, no-free-tier providers and browser-inaccessible endpoints are left out.
-- **Reasoning effort.** A visible pill in the top bar. Levels come from the model's own catalog entry (`opencode.reasoning_options`: `effort` / `toggle`), with a safe fallback ladder for reasoning-capable models that don't publish levels. Models without reasoning show a disabled control instead of disappearing.
+- **Reasoning effort.** A visible control in the composer toolbar next to the model picker. Levels come from the model's own catalog entry (`opencode.reasoning_options`: `effort` / `toggle`), with a safe fallback ladder for reasoning-capable models that don't publish levels. Models without reasoning show a disabled control instead of disappearing.
 - **Streaming replies** with a stop button and regenerate.
 - **Drafts.** Unsent composer text is saved per chat as you type (Telegram-style): switch away and back, or reload, and it is still there. The sidebar marks those chats with a ✎ Draft pill (no reordering). Sending or emptying the input clears it; a secret chat's draft never leaves memory.
 - **Full-text sidebar search.** Search matches message bodies as well as titles (case-insensitive); matching chats show a one-line snippet around the first hit, and the count covers title and body matches.
