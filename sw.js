@@ -49,7 +49,9 @@ self.addEventListener("activate", (e) => {
       .then((keys) =>
         Promise.all(
           keys
-            .filter((k) => k !== VERSION && k !== MODELS_DEV_CACHE)
+            // Only prune OUR caches: sibling PWAs on the same origin share
+            // the Cache Storage namespace.
+            .filter((k) => k.startsWith("freechat-") && k !== VERSION && k !== MODELS_DEV_CACHE)
             .map((k) => caches.delete(k))
         )
       )

@@ -19,9 +19,16 @@ export function idbAvailable() {
 // Full-fidelity records safe to structured-clone: images keep the original
 // dataUrl AND the thumbnail, text keeps its full (already capped) body.
 export function fullChatsForIdb(chats) {
-  return (chats || [])
-    .filter((c) => c && !c.secret && !c.shared && Array.isArray(c.messages) && c.messages.length > 0)
-    .slice(0, MAX_SAVED)
+  let list = (chats || []).filter(
+    (c) => c && !c.secret && !c.shared && Array.isArray(c.messages) && c.messages.length > 0
+  );
+  if (list.length > MAX_SAVED) {
+    const recent = new Set(
+      list.slice().sort((a, b) => (b.updated || 0) - (a.updated || 0)).slice(0, MAX_SAVED)
+    );
+    list = list.filter((c) => recent.has(c));
+  }
+  return list
     .map((c) => ({
       ...c,
       messages: c.messages.map((m) => {

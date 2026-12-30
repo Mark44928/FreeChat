@@ -1176,16 +1176,16 @@ export async function webSearchTool(query, maxResults = 5) {
   const n = Math.max(1, Math.min(8, Math.floor(maxResults) || 5));
   // Whole-web first (Exa keyless MCP), then Tavily keyless, then the
   // encyclopedic stack. First non-empty wins; errors fall through.
-  for (const source of [
-    () => exaSearch(query, n),
-    () => tavilySearch(query, n),
+  for (const [label, search] of [
+    ["exa", exaSearch],
+    ["tavily", tavilySearch],
   ]) {
     try {
-      const hits = await source();
+      const hits = await search(query, n);
       if (hits && hits.length) {
         return {
           query,
-          source: source.name === "exaSearch" ? "exa" : "tavily",
+          source: label,
           results: hits.slice(0, n + 2).map((r, i) => ({ n: i + 1, ...r })),
         };
       }

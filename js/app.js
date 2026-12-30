@@ -480,10 +480,19 @@ function rollSuggestions(forChat) {
 function storableChats() {
   // Secret chats are never written to storage (session-only). Filtering here
   // means EVERY save path (quota fallback included) respects that.
-  return state.chats
-    .filter((c) => !c.secret && !c.shared && c.messages && c.messages.length > 0)
-    .slice(0, 60)
-    .map((c) => ({
+  const eligible = state.chats.filter(
+    (c) => !c.secret && !c.shared && c.messages && c.messages.length > 0
+  );
+  // Keep the 60 most RECENT chats, in list order: slicing by array order
+  // dropped active older chats from storage once 60+ chats existed.
+  let kept = eligible;
+  if (eligible.length > 60) {
+    const recent = new Set(
+      eligible.slice().sort((a, b) => (b.updated || 0) - (a.updated || 0)).slice(0, 60)
+    );
+    kept = eligible.filter((c) => recent.has(c));
+  }
+  return kept.map((c) => ({
     ...c,
     messages: c.messages.map((m) => {
       if (!Array.isArray(m.attachments)) return m;
@@ -956,8 +965,6 @@ async function loadModels({ force = false } = {}) {
           }
         } catch { /* catalog still works without the allowance endpoint */ }
       }
-      gateCache[gw.id] = { at: Date.now(), rows };
-      saveGateCache();
       // MegaNova: free-tagged $0 rows include Tier-2-only models (0/day on
       // Tier 1). When a key is set, the authenticated per-user limits say
       // which rows this account can actually call free; attach those facts
@@ -976,6 +983,9 @@ async function loadModels({ force = false } = {}) {
           );
         }
       }
+      // Cache AFTER enrichment so the saved rows keep the per-account limits.
+      gateCache[gw.id] = { at: Date.now(), rows };
+      saveGateCache();
       perGate[gw.id] = mapCatalogRows(gw, rows);
     } catch (err) {
       // Stale rows already mapped above stay; cold failure = empty group.
@@ -1332,6 +1342,8 @@ function renderChat() {
     const card = $("#onboard-card");
     if (card) card.hidden = state.onboarded;
     box.innerHTML = "";
+    syncTempUI();
+    syncCustomBox();
     renderContext();
     return;
   }
@@ -2171,6 +2183,9 @@ async function send(text, presetFiles) {
     toast("Still loading that attachment…", "info", 2500);
     return;
   }
+  // Two Enter presses while a slow attachment staged could both resume
+  // here; the first one owns the stream.
+  if (state.streaming) return;
   // `text` wins when it is a string (even ""): attachment-only retries pass
   // "" explicitly and must never pick up whatever sits in the composer.
   const content = (typeof text === "string" ? text : $("#input").value || "").trim();
@@ -3028,7 +3043,7 @@ function clearAllChats() {
   state.chats = kept;
   state.activeId = kept[0]?.id || null;
   localStorage.removeItem(LS.chats);
-  localStorage.setItem(LS.active, "");
+  store.set(LS.active, "");
   current = kept[0] || newChat(false);
   // Drafts of the deleted chats go with them; secret chats keep theirs.
   for (const id of Object.keys(draftMem)) {
@@ -3363,7 +3378,7 @@ const LIGHT_THEMES = new Set([
 ]);
 export function applyTheme(t) {
   document.documentElement.setAttribute("data-theme", t);
-  localStorage.setItem(LS.theme, t);
+  store.set(LS.theme, t);
   $("#theme").value = t;
   // Keep native controls (select dropdowns, scrollbars) in the theme's
   // polarity so option text never renders white-on-white in dark themes.

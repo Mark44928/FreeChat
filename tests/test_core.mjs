@@ -209,7 +209,7 @@ check("theme select text and options use strong theme ink + color-scheme", /\.se
 check("applyTheme contract: data-theme + fc-theme + select sync",
   appSrc.includes("function applyTheme(t) {")
   && appSrc.includes('document.documentElement.setAttribute("data-theme", t);')
-  && appSrc.includes("localStorage.setItem(LS.theme, t);")
+  && appSrc.includes("store.set(LS.theme, t);")
   && appSrc.includes('$("#theme").value = t;')
   && appSrc.includes('$("#theme").addEventListener("change", (e) => applyTheme(e.target.value));'));
 const readmeThemeCounts = [...readFileSync(join(ROOT, "README.md"), "utf8").matchAll(/(\d+) themes/g)].map((m) => Number(m[1]));
@@ -692,6 +692,9 @@ check("message time chip guards corrupt ts", appSrc.includes("function msgTimeHt
 const swSrc = readFileSync(join(ROOT, "sw.js"), "utf8");
 check("service worker: code network-first, static assets cache-first", swSrc.includes("if (isCode)") && (swSrc.match(/isCode/g) || []).length >= 2 && swSrc.includes("Network-first for code"));
 check("sw VERSION bumped past v15 (Settings data-move shell change)", !swSrc.includes("freechat-v15") && /freechat-v\d+/.test(swSrc));
+check("service worker only prunes its own caches (sibling PWAs share the origin)", swSrc.includes('k.startsWith("freechat-")'));
+check("web search reports the provider that answered", (() => { const coreSrc = readFileSync(join(ROOT, "js/core.js"), "utf8"); return coreSrc.includes('["exa", exaSearch]') && coreSrc.includes('["tavily", tavilySearch]'); })());
+check("chat save cap keeps the most recent chats", appSrc.includes("recent.has(c)") && readFileSync(join(ROOT, "js/idb.js"), "utf8").includes("recent.has(c)"));
 check("README documents export all chats", (() => { const readme = readFileSync(join(ROOT, "README.md"), "utf8"); return readme.includes("Export all chats") && readme.includes("secret chats are never included"); })());
 check("dead selectors removed (c-del/tool-head/chat-tab)", !cssText.includes(".c-del") && !cssText.includes(".tool-head") && !cssText.includes(".chat-tab"));
 
