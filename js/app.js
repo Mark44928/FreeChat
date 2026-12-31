@@ -30,6 +30,7 @@ const LS = {
   mascot: "fc-mascot",
   jump: "fc-jump",
   thinkPreview: "fc-think-preview",
+  breakReminder: "fc-break-reminder",
   enterSend: "fc-enter-send",
   lowGfx: "fc-lowgfx",
   autoRouteModel: "fc-auto-route-model",
@@ -135,6 +136,25 @@ const state = {
   customThemes: [], // filled by the custom-theme section below (const TDZ)
   savedFonts: [], // filled by the saved-font section below (const TDZ)
 };
+
+// One independent stream per chat: switching chats or starting another one
+// never cancels a reply that is still generating in the background.
+const liveStreams = new Map();
+function currentStream() {
+  return current ? liveStreams.get(current.id) || null : null;
+}
+function syncStreamState() {
+  const live = currentStream();
+  state.streaming = !!live;
+  state.abort = live ? live.abort : null;
+}
+function refreshStreamControls() {
+  const live = currentStream();
+  const sendBtn = $("#send");
+  if (sendBtn) sendBtn.disabled = !!live || navigator.onLine === false;
+  const stopBtn = $("#stop");
+  if (stopBtn) stopBtn.hidden = !live;
+}
 
 try {
   for (const gw of Object.values(core.GATEWAYS)) {
@@ -1145,6 +1165,45 @@ function applyThinkPreview(on) {
 // so a mid-session flip lands on the very next keypress. OFF keeps Enter a
 // native newline (IME-safe) and sends on Ctrl/Cmd+Enter; every send gate
 // still runs because the key path only ever calls the same send().
+// Break reminder: a gentle ChatGPT-style "Just checking in" sheet after a
+// long active session. The timer starts on the first sent message and repeats
+// after the user dismisses it; it is off in Settings → Appearance.
+const BREAK_REMINDER_MS = 60 * 60 * 1000;
+let breakReminderOn = true;
+let breakSessionStart = 0;
+let breakNextAt = 0;
+let breakSheetOpen = false;
+function applyBreakReminder(on) {
+  const v = on === false || on === "off" ? "off" : "on";
+  store.set(LS.breakReminder, v);
+  breakReminderOn = v === "on";
+  const sel = $("#break-reminder-toggle");
+  if (sel) sel.value = v;
+}
+function noteChatActivity(now = Date.now()) {
+  if (!breakSessionStart) {
+    breakSessionStart = now;
+    breakNextAt = now + BREAK_REMINDER_MS;
+  }
+}
+function maybeShowBreakReminder(now = Date.now()) {
+  if (!breakReminderOn || breakSheetOpen || !breakSessionStart) return false;
+  if (now < breakNextAt) return false;
+  if (document.querySelector(".sheet.open")) return false;
+  const sheet = $("#break-sheet");
+  if (!sheet) return false;
+  breakSheetOpen = true;
+  openSheet(sheet, document.activeElement);
+  $("#break-take")?.focus();
+  return true;
+}
+function closeBreakReminderSheet(now = Date.now()) {
+  if (!breakSheetOpen) return;
+  closeSheet($("#break-sheet"));
+  breakSheetOpen = false;
+  breakNextAt = now + BREAK_REMINDER_MS;
+}
+
 let enterSendOn = true;
 function applyEnterSend(on) {
   const v = on === false || on === "off" ? "off" : "on";
@@ -1334,6 +1393,8 @@ function syncChatTitle() {
 }
 
 function renderChat() {
+  syncStreamState();
+  refreshStreamControls();
   const box = $("#messages");
   syncChatTitle();
   if (!current || !current.messages.length) {
@@ -1959,7 +2020,7 @@ window.addEventListener("pagehide", () => stopTts(false));
 // (the platform releases the lock whenever a page gets hidden).
 let wakeLock = null;
 async function syncWakeLock() {
-  const need = !!(state.streaming || ttsState.index != null);
+  const need = !!(liveStreams.size || ttsState.index != null);
   if (!need) {
     if (wakeLock) {
       try { await wakeLock.release(); } catch { /* no-op */ }
@@ -2163,7 +2224,7 @@ function checkSendReady(files) {
 }
 
 async function send(text, presetFiles) {
-  if (state.streaming) return;
+  if (current && liveStreams.has(current.id)) return;
   // The draft owner is captured BEFORE the fork path below can re-point
   // `current`: sent text always clears the draft of the chat it came from.
   const draftOwner = current ? current.id : "";
@@ -2184,12 +2245,13 @@ async function send(text, presetFiles) {
     return;
   }
   // Two Enter presses while a slow attachment staged could both resume
-  // here; the first one owns the stream.
-  if (state.streaming) return;
+  // here; the first one owns the stream for this chat.
+  if (current && liveStreams.has(current.id)) return;
   // `text` wins when it is a string (even ""): attachment-only retries pass
   // "" explicitly and must never pick up whatever sits in the composer.
   const content = (typeof text === "string" ? text : $("#input").value || "").trim();
   if (!content && !state.files.length && !(presetFiles && presetFiles.length)) return;
+  noteChatActivity();
   if (!state.onboarded) {
     // First real send: the intro card has done its job.
     state.onboarded = true;
@@ -2220,6 +2282,8 @@ async function send(text, presetFiles) {
   const ownerChat = current;
   const refreshOwnerView = () => {
     renderChatList();
+    syncStreamState();
+    refreshStreamControls();
     if (current === ownerChat) renderChat();
   };
   if (ownerChat.title === "New chat") {
@@ -2255,6 +2319,9 @@ async function send(text, presetFiles) {
 
   const assistant = { role: "assistant", content: "", reasoning: "", reasoningMs: 0, ts: Date.now() };
   ownerChat.messages.push(assistant);
+  const abort = new AbortController();
+  liveStreams.set(ownerChat.id, { abort, start: Date.now() });
+  syncStreamState();
   scrollPinned = true;
   renderChat();
   // Screen-reader contract: busy while streaming, one completion
@@ -2287,12 +2354,10 @@ async function send(text, presetFiles) {
   assistant._thinkT0 = thinkT0;
   let bubble = $("#messages").lastElementChild?.querySelector(".bubble");
   bubble?.classList.add("is-streaming");
-  state.streaming = true;
+  syncStreamState();
   syncWakeLock();
   setMascot("thinking");
-  $("#send").disabled = true;
-  $("#stop").hidden = false;
-  state.abort = new AbortController();
+  refreshStreamControls();
 
   const gateway = core.GATEWAYS[state.gateway];
   let reqMessages = [
@@ -2376,7 +2441,7 @@ async function send(text, presetFiles) {
       messages: reqMessages,
       tools: [...core.TOOLS, ...ghTools, ...wfTools],
       effort: state.effort,
-      signal: state.abort.signal,
+      signal: abort.signal,
       onReasoning: (chunk) => {
         assistant.reasoning += chunk;
         if (!assistant.reasoningMs) assistant.reasoningMs = Date.now() - thinkT0;
@@ -2413,8 +2478,7 @@ async function send(text, presetFiles) {
         store.get(LS.autoRouteModel) !== "off" &&
         !(err && err.name === "AbortError") &&
         FAILOVER_KINDS.has(kind) &&
-        state.abort &&
-        !state.abort.signal.aborted &&
+        !abort.signal.aborted &&
         failoverTried < 2;
       if (!canFailover) throw err;
       const cands = failoverCandidates(files);
@@ -2501,10 +2565,9 @@ async function send(text, presetFiles) {
       showError(msg, err.kind);
     }
   } finally {
-    state.streaming = false;
-    state.abort = null;
-    $("#send").disabled = false;
-    $("#stop").hidden = true;
+    liveStreams.delete(ownerChat.id);
+    syncStreamState();
+    refreshStreamControls();
     syncWakeLock();
     renderContext();
   }
@@ -5627,6 +5690,15 @@ function wire() {
   $("#mascot-toggle")?.addEventListener("change", (e) => applyMascot(e.target.value));
   $("#jump-toggle")?.addEventListener("change", (e) => applyJump(e.target.value));
   $("#think-preview-toggle")?.addEventListener("change", (e) => applyThinkPreview(e.target.value));
+  $("#break-reminder-toggle")?.addEventListener("change", (e) => applyBreakReminder(e.target.value));
+  $("#break-sheet")?.addEventListener("click", (e) => { if (e.target.id === "break-sheet") closeBreakReminderSheet(); });
+  $("#break-keep")?.addEventListener("click", () => closeBreakReminderSheet());
+  $("#break-take")?.addEventListener("click", () => {
+    closeBreakReminderSheet();
+    toast("Take a break — I'll be here when you're back.", "info", 4000);
+  });
+  const breakTimer = setInterval(() => maybeShowBreakReminder(), 30000);
+  if (breakTimer && typeof breakTimer.unref === "function") breakTimer.unref();
   $("#enter-send-toggle")?.addEventListener("change", (e) => applyEnterSend(e.target.value));
   $("#lowgfx-toggle")?.addEventListener("change", (e) => applyLowGfx(e.target.value));
   $("#auto-route-toggle")?.addEventListener("change", (e) => applyAutoRouteModel(e.target.value));
@@ -5639,7 +5711,8 @@ function wire() {
     send();
   });
   $("#stop").addEventListener("click", () => {
-    if (state.abort) state.abort.abort();
+    const live = currentStream();
+    if (live) live.abort.abort();
   });
   // Detect touch-primary device (the cross-browser standard for "mobile").
   // On mobile: Enter = newline, Send button always visible.
@@ -5876,14 +5949,16 @@ function wire() {
       closeChatMenus();
       closeModelSheet();
       closeSettingsSheet();
+      closeBreakReminderSheet();
       closePromptSheet();
       closeMiniApp();
       closeMiniAppsSheet();
       closePalette();
       closeFindBar();
       if (anyOpen) return;
-      if (state.streaming && state.abort) {
-        state.abort.abort();
+      const live = currentStream();
+      if (live) {
+        live.abort.abort();
         return;
       }
       if (window.matchMedia("(max-width: 839px)").matches) setSidebar(false);
@@ -5940,6 +6015,7 @@ async function boot() {
   applyMascot(store.get(LS.mascot) || "on");
   applyJump(store.get(LS.jump) || "on");
   applyThinkPreview(store.get(LS.thinkPreview) || "on");
+  applyBreakReminder(store.get(LS.breakReminder) || "on");
   applyEnterSend(store.get(LS.enterSend) || "on");
   applyLowGfx(store.get(LS.lowGfx) || "off");
   applyAutoRouteModel(store.get(LS.autoRouteModel) || "off");

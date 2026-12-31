@@ -541,7 +541,7 @@ check("sticky scroll with jump-to-latest", appSrc.includes("scrollPinned") && ap
 check("jump pill entrance keeps centering transform", readFileSync(join(ROOT, "css/styles.css"), "utf8").includes("@keyframes merit-in") && readFileSync(join(ROOT, "css/styles.css"), "utf8").includes("translateX(-50%) translateY"));
 check("current model resolves gate+id exactly (no cross-gate fallback)", appSrc.includes("(m) => m.id === state.model && m.gate === state.gateway") && !appSrc.includes("state.models.find((m) => m.id === state.model) ||")); 
 check("copy button shows check feedback", appSrc.includes("Copied ✓") && appSrc.includes("is-copied"));
-check("keyboard: Esc stops, Shift+Esc focuses, Mod+O new chat", appSrc.includes('e.shiftKey') && appSrc.includes("state.abort.abort()") && appSrc.includes('"o"') && appSrc.includes("startChat(false)"));
+check("keyboard: Esc stops, Shift+Esc focuses, Mod+O new chat", appSrc.includes('e.shiftKey') && appSrc.includes("live.abort.abort()") && appSrc.includes('"o"') && appSrc.includes("startChat(false)"));
 check("blank composer on boot, empty chats pruned, no duplicates", appSrc.includes("blankChat() || newChat(false)") && appSrc.includes("c.messages && c.messages.length > 0") && appSrc.includes("const existing = blankChat()"));
 check("screen-reader completion announcement, no per-token chatter", appSrc.includes("sr-status") && appSrc.includes("aria-busy") && appSrc.includes("Reply complete."));
 check("tts chunked playback with stop state", appSrc.includes("speechChunks") && appSrc.includes("is-speaking") && appSrc.includes("voiceschanged") && appSrc.includes("speechText"));
@@ -1100,6 +1100,20 @@ const runChat = async (rounds) => {
   ]);
   check("failed tool round still returns to the model", result.text === "recovered after the error", result.text);
   check("failed tool result is pushed on the wire", messages.some((m) => m.role === "tool" && /error/i.test(m.content)));
+}
+
+{
+  const appSrc = readFileSync("js/app.js", "utf8");
+  const html = readFileSync("index.html", "utf8");
+  const css = readFileSync("css/styles.css", "utf8");
+  check("break reminder: ChatGPT-style sheet, setting and timer are wired",
+    html.includes('id="break-sheet"') && html.includes('id="break-reminder-toggle"') &&
+    appSrc.includes('breakReminder: "fc-break-reminder"') && appSrc.includes("maybeShowBreakReminder(now") &&
+    appSrc.includes("noteChatActivity()") && appSrc.includes("applyBreakReminder(store.get(LS.breakReminder) || \"on\");") &&
+    css.includes(".break-body"));
+  check("multi-chat streams: per-chat background streams, no global send lock",
+    appSrc.includes("const liveStreams = new Map()") && appSrc.includes("liveStreams.set(ownerChat.id") &&
+    appSrc.includes("liveStreams.delete(ownerChat.id)") && !appSrc.includes("if (state.streaming) return;"));
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

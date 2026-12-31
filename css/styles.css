@@ -2042,6 +2042,8 @@ body { font: 400 15px/1.6 var(--font-ui); }
   font-size: 10px; text-transform: uppercase; letter-spacing: .08em; padding: 7px 10px; cursor: pointer;
 }
 .code-more:hover { color: var(--ink); }
+.break-body { padding: 0 14px 12px; color: var(--ink); line-height: 1.5; }
+.break-actions { display: flex; gap: 8px; justify-content: flex-end; padding: 0 14px 14px; }
 
 
 
