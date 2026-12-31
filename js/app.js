@@ -156,9 +156,9 @@ function syncStreamState() {
 function refreshStreamControls() {
   const live = currentStream();
   const sendBtn = $("#send");
-  if (sendBtn) sendBtn.disabled = !!live || navigator.onLine === false;
+  if (sendBtn) sendBtn.disabled = !!live || imageBusy || navigator.onLine === false;
   const stopBtn = $("#stop");
-  if (stopBtn) stopBtn.hidden = !live;
+  if (stopBtn) stopBtn.hidden = !live && !imageBusy;
 }
 
 try {
@@ -688,8 +688,17 @@ function saveGateCache() {
 
 function fetchWithTimeout(url, opts = {}, ms = GATE_TIMEOUT_MS) {
   const ac = new AbortController();
+  const ext = opts.signal;
+  const onAbort = () => ac.abort();
+  if (ext) {
+    if (ext.aborted) ac.abort();
+    else ext.addEventListener("abort", onAbort, { once: true });
+  }
   const timer = setTimeout(() => ac.abort(), ms);
-  return fetch(url, { ...opts, signal: ac.signal }).finally(() => clearTimeout(timer));
+  return fetch(url, { ...opts, signal: ac.signal }).finally(() => {
+    clearTimeout(timer);
+    if (ext) ext.removeEventListener("abort", onAbort);
+  });
 }
 
 function loadCachedIndex() {
@@ -1277,6 +1286,10 @@ function closeBreakReminderSheet(now = Date.now()) {
 // Image generation mode: keyless Pollinations image URL, one prompt at a time.
 let imageMode = false;
 let imageBusy = false;
+let imageAbort = null;
+function abortImageGeneration() {
+  if (imageAbort) imageAbort.abort();
+}
 const IMAGE_RATIOS = {
   square: { w: 768, h: 768, cfW: 1024, cfH: 1024 },
   landscape: { w: 768, h: 432, cfW: 1024, cfH: 576 },
@@ -1412,10 +1425,10 @@ function syncImageModeUI() {
   rollSuggestions(current);
 }
 
-async function requestOvhImage(prompt) {
+async function requestOvhImage(prompt, signal) {
   const res = await fetchWithTimeout(
     "https://stable-diffusion-xl.endpoints.kepler.ai.cloud.ovh.net/api/text2image",
-    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt }) },
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt }), signal },
     120000
   );
   if (!res.ok) {
@@ -1432,8 +1445,17 @@ async function requestOvhImage(prompt) {
   return await readAsDataUrl(await res.blob());
 }
 
-async function requestHordeImage(prompt, seed, width, height, requestedModel = "") {
+async function requestHordeImage(prompt, seed, width, height, requestedModel = "", signal) {
   const round64 = (n) => Math.max(512, Math.round(n / 64) * 64);
+  const aborted = () => !!(signal && signal.aborted);
+  const abortErr = () => { const e = new Error("Aborted"); e.name = "AbortError"; return e; };
+  const sleep = (ms) => new Promise((resolve, reject) => {
+    if (aborted()) return reject(abortErr());
+    const cleanup = () => { clearTimeout(timer); if (signal) signal.removeEventListener("abort", onAbort); };
+    const onAbort = () => { cleanup(); reject(abortErr()); };
+    const timer = setTimeout(() => { cleanup(); resolve(); }, ms);
+    if (signal) signal.addEventListener("abort", onAbort, { once: true });
+  });
   const headers = {
     "Content-Type": "application/json",
     apikey: "0000000000",
@@ -1444,7 +1466,7 @@ async function requestHordeImage(prompt, seed, width, height, requestedModel = "
     try {
       const listRes = await fetchWithTimeout(
         "https://aihorde.net/api/v2/status/models?type=image",
-        { headers: { "Client-Agent": headers["Client-Agent"] } },
+        { headers: { "Client-Agent": headers["Client-Agent"] }, signal },
         15000
       );
       const names = listRes.ok ? await listRes.json() : [];
@@ -1452,7 +1474,8 @@ async function requestHordeImage(prompt, seed, width, height, requestedModel = "
         .filter((m) => m && m.name && (m.count || 0) > 0)
         .sort((a, b) => (b.count || 0) - (a.count || 0) || (b.performance || 0) - (a.performance || 0))[0];
       hordeModel = best ? best.name : "";
-    } catch {
+    } catch (err) {
+      if (aborted()) throw abortErr();
       hordeModel = "";
     }
   }
@@ -1479,26 +1502,30 @@ async function requestHordeImage(prompt, seed, width, height, requestedModel = "
         r2: true,
         shared: false,
       }),
+      signal,
     },
     30000
   );
   if (!submit.ok) throw new Error(`AI Horde submit failed (HTTP ${submit.status})`);
   const job = await submit.json();
+  if (aborted()) throw abortErr();
   if (!job || !job.id) throw new Error((job && job.message) || "AI Horde did not return a job id");
   for (let i = 0; i < 60; i++) {
-    await new Promise((resolve) => setTimeout(resolve, 2000));
+    await sleep(2000);
+    if (aborted()) throw abortErr();
     const chkRes = await fetchWithTimeout(
       `https://aihorde.net/api/v2/generate/check/${encodeURIComponent(job.id)}`,
-      { headers: { apikey: "0000000000" } },
+      { headers: { apikey: "0000000000" }, signal },
       15000
     );
+    if (aborted()) throw abortErr();
     if (!chkRes.ok) continue;
     const chk = await chkRes.json();
     if (chk.faulted) throw new Error("AI Horde request faulted — try again.");
     if (!chk.done) continue;
     const statusRes = await fetchWithTimeout(
       `https://aihorde.net/api/v2/generate/status/${encodeURIComponent(job.id)}`,
-      { headers: { apikey: "0000000000" } },
+      { headers: { apikey: "0000000000" }, signal },
       20000
     );
     if (!statusRes.ok) throw new Error(`AI Horde status failed (HTTP ${statusRes.status})`);
@@ -1506,9 +1533,10 @@ async function requestHordeImage(prompt, seed, width, height, requestedModel = "
     const img = data && Array.isArray(data.generations) && data.generations[0] && data.generations[0].img;
     if (!img) throw new Error("AI Horde returned no image");
     try {
-      const imgRes = await fetchWithTimeout(img, {}, 60000);
+      const imgRes = await fetchWithTimeout(img, { signal }, 60000);
       if (imgRes.ok) return await readAsDataUrl(await imgRes.blob());
-    } catch {
+    } catch (err) {
+      if (aborted()) throw abortErr();
       /* fall back to the hotlink URL */
     }
     return img;
@@ -1516,7 +1544,7 @@ async function requestHordeImage(prompt, seed, width, height, requestedModel = "
   throw new Error("AI Horde is busy — no worker took the image in time. Try again.");
 }
 
-async function requestCloudflareImage(model, prompt, key, seed, width = 1024, height = 1024) {
+async function requestCloudflareImage(model, prompt, key, seed, width = 1024, height = 1024, signal) {
   const target = core.cloudflareImageUrl(model, key);
   if (!target) throw new Error("Cloudflare key must be account_id:token");
   const headers = { Authorization: "Bearer " + core.cfCreds(key).token };
@@ -1537,7 +1565,7 @@ async function requestCloudflareImage(model, prompt, key, seed, width = 1024, he
   let lastErr = null;
   for (const px of proxies) {
     try {
-      const res = await fetchWithTimeout(core.proxyUrl(px, target), { method: "POST", headers, body }, 120000);
+      const res = await fetchWithTimeout(core.proxyUrl(px, target), { method: "POST", headers, body, signal }, 120000);
       if (!res.ok) { lastErr = new Error(`HTTP ${res.status}`); continue; }
       const ctype = String(res.headers.get("content-type") || "").toLowerCase();
       if (ctype.includes("application/json")) {
@@ -1548,6 +1576,7 @@ async function requestCloudflareImage(model, prompt, key, seed, width = 1024, he
       }
       return await readAsDataUrl(await res.blob());
     } catch (err) {
+      if (signal && signal.aborted) throw err;
       lastErr = err;
     }
   }
@@ -1588,9 +1617,10 @@ async function generateImage(raw, opts = {}) {
   recordPromptHistory(prompt);
   promptHistoryIdx = -1;
   imageBusy = true;
+  const ac = new AbortController();
+  imageAbort = ac;
   syncWakeLock();
-  const sendBtn = $("#send");
-  if (sendBtn) sendBtn.disabled = true;
+  refreshStreamControls();
   setMascot("thinking");
   const ts = Date.now();
   const ratioSel = $("#image-ratio");
@@ -1636,7 +1666,13 @@ async function generateImage(raw, opts = {}) {
   renderChatList();
   if (current === ownerChat) renderChat();
   const seed = Math.floor(Math.random() * 1000000);
+  const cleanup = () => {
+    if (imageAbort === ac) imageAbort = null;
+    ac.signal.removeEventListener("abort", onAbort);
+  };
   const finish = (dataUrl) => {
+    if (imageAbort !== ac) return;
+    cleanup();
     imageBusy = false;
     assistant.content = "";
     assistant.imageUrl = dataUrl;
@@ -1650,6 +1686,8 @@ async function generateImage(raw, opts = {}) {
     setMascot("happy");
   };
   const fail = (msg, kind = "server") => {
+    if (imageAbort !== ac) return;
+    cleanup();
     imageBusy = false;
     assistant.content = "";
     assistant.failed = true;
@@ -1661,9 +1699,26 @@ async function generateImage(raw, opts = {}) {
     refreshStreamControls();
     syncWakeLock();
   };
+  const onAbort = () => {
+    if (imageAbort !== ac) return;
+    cleanup();
+    imageBusy = false;
+    assistant.content = "";
+    assistant.failed = true;
+    assistant.failMsg = "Image generation stopped.";
+    assistant.failKind = "stop";
+    saveChats();
+    if (current === ownerChat) renderChat();
+    renderChatList();
+    refreshStreamControls();
+    syncWakeLock();
+    setMascot("idle");
+    toast("Image generation stopped.", "info", 1600);
+  };
+  ac.signal.addEventListener("abort", onAbort, { once: true });
   if (cfModel) {
     try {
-      const dataUrl = await requestCloudflareImage(cfModel, prompt, cfKey, seed, dims.cfW, dims.cfH);
+      const dataUrl = await requestCloudflareImage(cfModel, prompt, cfKey, seed, dims.cfW, dims.cfH, ac.signal);
       finish(dataUrl);
     } catch (err) {
       fail(String((err && err.message) || err), "server");
@@ -1672,7 +1727,7 @@ async function generateImage(raw, opts = {}) {
   }
   if (imageModel === "horde") {
     try {
-      const img = await requestHordeImage(prompt, seed, dims.w, dims.h, hordeModelPick);
+      const img = await requestHordeImage(prompt, seed, dims.w, dims.h, hordeModelPick, ac.signal);
       finish(img);
     } catch (err) {
       fail(String((err && err.message) || err), "server");
@@ -1681,7 +1736,7 @@ async function generateImage(raw, opts = {}) {
   }
   if (imageModel === "ovh:sdxl") {
     try {
-      const dataUrl = await requestOvhImage(prompt);
+      const dataUrl = await requestOvhImage(prompt, ac.signal);
       finish(dataUrl);
     } catch (err) {
       fail(String((err && err.message) || err), "server");
@@ -1692,11 +1747,17 @@ async function generateImage(raw, opts = {}) {
   const img = new Image();
   let settled = false;
   let timer = 0;
+  let cancelLoad = () => {};
   const settle = (fn) => {
     if (settled) return;
     settled = true;
     clearTimeout(timer);
+    ac.signal.removeEventListener("abort", cancelLoad);
     fn();
+  };
+  cancelLoad = () => {
+    img.src = "";
+    settle(() => {});
   };
   img.onload = () => settle(() => finish(url));
   img.onerror = () =>
@@ -1707,7 +1768,9 @@ async function generateImage(raw, opts = {}) {
     img.src = "";
     settle(() => fail("Image generation timed out — try again.", "timeout"));
   }, 120000);
-  img.src = url;
+  ac.signal.addEventListener("abort", cancelLoad, { once: true });
+  if (ac.signal.aborted) cancelLoad();
+  else img.src = url;
 }
 
 function submitComposer() {
@@ -2064,6 +2127,7 @@ const FAIL_HINTS = {
   parse: "The gateway sent an unexpected reply. Retry, or pick another model.",
   tools: "The tool loop ran out of rounds. Ask a more specific question, or retry.",
   empty: "The model replied with nothing. Retry, or pick another model.",
+  stop: "Generation was stopped. Retry when ready.",
   default: "Retry, or pick another model.",
 };
 
@@ -6315,6 +6379,7 @@ function wire() {
   $("#stop").addEventListener("click", () => {
     const live = currentStream();
     if (live) live.abort.abort();
+    if (imageBusy) abortImageGeneration();
   });
   // Detect touch-primary device (the cross-browser standard for "mobile").
   // On mobile: Enter = newline, Send button always visible.
@@ -6560,10 +6625,9 @@ function wire() {
       closeFindBar();
       if (anyOpen) return;
       const live = currentStream();
-      if (live) {
-        live.abort.abort();
-        return;
-      }
+      if (live) live.abort.abort();
+      if (imageBusy) abortImageGeneration();
+      if (live || imageBusy) return;
       if (window.matchMedia("(max-width: 839px)").matches) setSidebar(false);
       return;
     }
@@ -6662,8 +6726,7 @@ async function boot() {
     const off = !navigator.onLine;
     const banner = $("#offline-banner");
     if (banner) banner.hidden = !off;
-    const sendBtn = $("#send");
-    if (sendBtn && !state.streaming) sendBtn.disabled = off;
+    refreshStreamControls();
   };
   paintOnline();
   window.addEventListener("online", paintOnline);

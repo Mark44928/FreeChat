@@ -1159,6 +1159,15 @@ const runChat = async (rounds) => {
     core.cloudflareImageUrl("@cf/black-forest-labs/flux-1-schnell", "tokonly") === "" &&
     html.includes('id="image-model"') && appSrc.includes("requestCloudflareImage") &&
     appSrc.includes("core.CF_IMAGE_MODELS.map(") && appSrc.includes("gw.proxyPosts"));
+  check("image generation is abortable via Stop/Esc and shares one AbortController across providers",
+    appSrc.includes("let imageAbort = null") && appSrc.includes("function abortImageGeneration") &&
+    appSrc.includes("if (imageBusy) abortImageGeneration()") &&
+    appSrc.includes("stopBtn.hidden = !live && !imageBusy") &&
+    appSrc.includes("requestOvhImage(prompt, ac.signal)") &&
+    appSrc.includes("requestHordeImage(prompt, seed, dims.w, dims.h, hordeModelPick, ac.signal)") &&
+    appSrc.includes("requestCloudflareImage(cfModel, prompt, cfKey, seed, dims.cfW, dims.cfH, ac.signal)") &&
+    appSrc.includes("ac.signal.addEventListener(\"abort\", cancelLoad") &&
+    appSrc.includes("assistant.failMsg = \"Image generation stopped.\""));
   check("multi-chat streams: per-chat background streams, no global send lock",
     appSrc.includes("const liveStreams = new Map()") && appSrc.includes("liveStreams.set(ownerChat.id") &&
     appSrc.includes("liveStreams.delete(ownerChat.id)") && !appSrc.includes("if (state.streaming) return;"));

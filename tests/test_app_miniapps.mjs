@@ -189,5 +189,29 @@ check("stream splitter handles tilde fences too",
 check("stream tail has a rendered-markdown mode",
   appSrc.includes("stream-tail-md") && appSrc.includes("tailNode.innerHTML = renderMarkdown(tail)"));
 
+// Image generation abort: Stop must cancel the in-flight image and clear busy.
+globalThis.Image = class {
+  constructor() { this.onload = null; this.onerror = null; this._src = ""; }
+  set src(v) { this._src = String(v); globalThis.__lastImage = this; }
+  get src() { return this._src; }
+};
+const imageInput = getEl("#input");
+const imageModel = getEl("#image-model");
+const stopBtn = getEl("#stop");
+const sendBtn = getEl("#send");
+imageModel.value = "pollinations";
+getEl("#image-mode").fire("click");
+imageInput.value = "a cat";
+getEl("#composer").fire("submit", { preventDefault() {} });
+check("image generation shows Stop and disables Send while running", stopBtn.hidden === false && sendBtn.disabled === true);
+const runningImg = globalThis.__lastImage;
+check("image generation starts loading the Pollinations image", !!runningImg && runningImg.src.includes("image.pollinations.ai"));
+stopBtn.fire("click");
+check("Stop aborts image generation and clears the busy controls", stopBtn.hidden === true && sendBtn.disabled === false && runningImg.src === "");
+const stoppedMsgs = JSON.parse(store["fc-chats"] || "[]").flatMap((c) => c.messages || []);
+const stoppedImageMsg = stoppedMsgs[stoppedMsgs.length - 1];
+check("aborted image message is marked stopped and retryable",
+  stoppedImageMsg && stoppedImageMsg.failed === true && stoppedImageMsg.failMsg === "Image generation stopped." && stoppedImageMsg.failKind === "stop");
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
