@@ -1118,7 +1118,15 @@ const runChat = async (rounds) => {
   check("image generation: composer mode, prompt handling and result rendering wired",
     html.includes('id="image-mode"') && appSrc.includes("async function generateImage") &&
     appSrc.includes("core.imageUrl(prompt") && appSrc.includes("submitComposer()") &&
-    appSrc.includes("assistant.content = `![${alt}](${url})`"));
+    appSrc.includes("finish(`![${alt}](${url})`)"));
+  check("Cloudflare Workers AI free image models: list, URL and relay call wired",
+    core.CF_IMAGE_MODELS.some((m) => m.id === "@cf/black-forest-labs/flux-1-schnell") &&
+    core.CF_IMAGE_MODELS.some((m) => m.id === "@cf/leonardo/phoenix-1.0") &&
+    core.cloudflareImageUrl("@cf/black-forest-labs/flux-1-schnell", "acct:tok") ===
+      "https://api.cloudflare.com/client/v4/accounts/acct/ai/run/@cf/black-forest-labs/flux-1-schnell" &&
+    core.cloudflareImageUrl("@cf/black-forest-labs/flux-1-schnell", "tokonly") === "" &&
+    html.includes('id="image-model"') && appSrc.includes("requestCloudflareImage") &&
+    appSrc.includes("core.CF_IMAGE_MODELS.map(") && appSrc.includes("gw.proxyPosts"));
   check("multi-chat streams: per-chat background streams, no global send lock",
     appSrc.includes("const liveStreams = new Map()") && appSrc.includes("liveStreams.set(ownerChat.id") &&
     appSrc.includes("liveStreams.delete(ownerChat.id)") && !appSrc.includes("if (state.streaming) return;"));

@@ -1243,6 +1243,54 @@ function paintComposerHints() {
   }
 }
 
+function populateImageModels() {
+  const sel = $("#image-model");
+  if (!sel) return;
+  sel.innerHTML =
+    `<option value="pollinations">Pollinations — keyless</option>` +
+    core.CF_IMAGE_MODELS.map(
+      (m) => `<option value="${escapeAttr(m.id)}">${escapeHtml(m.label)} — Cloudflare</option>`
+    ).join("");
+}
+
+async function requestCloudflareImage(model, prompt, key, seed) {
+  const target = core.cloudflareImageUrl(model, key);
+  if (!target) throw new Error("Cloudflare key must be account_id:token");
+  const headers = { Authorization: "Bearer " + core.cfCreds(key).token };
+  let body;
+  if (/^@cf\/black-forest-labs\/flux-2-/.test(model)) {
+    const form = new FormData();
+    form.set("prompt", prompt);
+    form.set("width", "1024");
+    form.set("height", "1024");
+    form.set("seed", String(seed));
+    body = form;
+  } else {
+    headers["Content-Type"] = "application/json";
+    body = JSON.stringify({ prompt, seed, width: 1024, height: 1024 });
+  }
+  const gw = core.GATEWAYS.cloudflare;
+  const proxies = gw.proxyPosts && gw.proxyPosts.length ? gw.proxyPosts : [""];
+  let lastErr = null;
+  for (const px of proxies) {
+    try {
+      const res = await fetchWithTimeout(core.proxyUrl(px, target), { method: "POST", headers, body }, 120000);
+      if (!res.ok) { lastErr = new Error(`HTTP ${res.status}`); continue; }
+      const ctype = String(res.headers.get("content-type") || "").toLowerCase();
+      if (ctype.includes("application/json")) {
+        const data = await res.json();
+        const b64 = data?.result?.image || data?.image || data?.result?.images?.[0];
+        if (!b64) throw new Error((data && data.errors && data.errors[0] && data.errors[0].message) || "No image returned");
+        return String(b64).startsWith("data:") ? String(b64) : `data:image/png;base64,${b64}`;
+      }
+      return await readAsDataUrl(await res.blob());
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  throw lastErr || new Error("Cloudflare image request failed");
+}
+
 async function generateImage(raw) {
   const prompt = String(raw || "").trim();
   if (!prompt) {
@@ -1253,6 +1301,14 @@ async function generateImage(raw) {
     toast("An image is still generating — give it a moment.", "info", 2500);
     return;
   }
+  const modelSel = $("#image-model");
+  const imageModel = modelSel ? modelSel.value : "pollinations";
+  const cfModel = String(imageModel).startsWith("@cf/") ? imageModel : "";
+  const cfKey = cfModel ? String(state.keys.cloudflare || "").trim() : "";
+  if (cfModel && !core.cloudflareImageUrl(cfModel, cfKey)) {
+    toast("Cloudflare image models need your account_id:token key in Settings → API keys.", "error", 5000);
+    return;
+  }
   if (!current) current = newChat();
   const ownerChat = current;
   imageBusy = true;
@@ -1261,7 +1317,6 @@ async function generateImage(raw) {
   const assistant = { role: "assistant", content: "_Generating image…_", ts: ts + 1, image: true };
   ownerChat.messages.push(assistant);
   ownerChat.updated = ts;
-  const url = core.imageUrl(prompt, { width: 768, height: 768, seed: Math.floor(Math.random() * 1000000) });
   $("#input").value = "";
   setDraft(ownerChat.id, "");
   flushDrafts();
@@ -1269,27 +1324,41 @@ async function generateImage(raw) {
   saveChats();
   renderChatList();
   if (current === ownerChat) renderChat();
-  const img = new Image();
-  img.onload = () => {
+  const seed = Math.floor(Math.random() * 1000000);
+  const finish = (content) => {
     imageBusy = false;
-    const alt = prompt.replace(/[\[\]\n]/g, " ").trim() || "Generated image";
-    assistant.content = `![${alt}](${url})`;
+    assistant.content = content;
     ownerChat.updated = Date.now();
     saveChats();
     if (current === ownerChat) renderChat();
     renderChatList();
     setMascot("happy");
   };
-  img.onerror = () => {
+  const fail = (msg, kind = "server") => {
     imageBusy = false;
     assistant.content = "";
     assistant.failed = true;
-    assistant.failMsg = "Image generation failed or was rate-limited. Pollinations' free tier allows one image every ~45 seconds.";
-    assistant.failKind = "rate";
+    assistant.failMsg = msg;
+    assistant.failKind = kind;
     saveChats();
     if (current === ownerChat) renderChat();
     renderChatList();
   };
+  const alt = prompt.replace(/[\[\]\n]/g, " ").trim() || "Generated image";
+  if (cfModel) {
+    try {
+      const dataUrl = await requestCloudflareImage(cfModel, prompt, cfKey, seed);
+      finish(`![${alt}](${dataUrl})`);
+    } catch (err) {
+      fail(String((err && err.message) || err), "server");
+    }
+    return;
+  }
+  const url = core.imageUrl(prompt, { width: 768, height: 768, seed });
+  const img = new Image();
+  img.onload = () => finish(`![${alt}](${url})`);
+  img.onerror = () =>
+    fail("Image generation failed or was rate-limited. Pollinations' free tier allows one image every ~45 seconds.", "rate");
   img.src = url;
 }
 
@@ -5773,6 +5842,7 @@ function wire() {
     e.preventDefault();
     submitComposer();
   });
+  populateImageModels();
   $("#image-mode")?.addEventListener("click", () => {
     imageMode = !imageMode;
     const btn = $("#image-mode");
@@ -5780,9 +5850,11 @@ function wire() {
       btn.classList.toggle("on", imageMode);
       btn.setAttribute("aria-pressed", String(imageMode));
     }
+    const sel = $("#image-model");
+    if (sel) sel.hidden = !imageMode;
     paintComposerHints();
     $("#input")?.focus();
-    if (imageMode) toast("Image mode — describe a picture and send.", "info", 2600);
+    if (imageMode) toast("Image mode — pick Pollinations or a Cloudflare model and send.", "info", 2600);
   });
   $("#stop").addEventListener("click", () => {
     const live = currentStream();

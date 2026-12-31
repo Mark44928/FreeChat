@@ -1379,6 +1379,23 @@ export function humanModePrompt() {
   return HUMAN_MODE_PROMPT;
 }
 
+// Free Cloudflare Workers AI text-to-image models (10k free Neurons/day).
+export const CF_IMAGE_MODELS = [
+  { id: "@cf/black-forest-labs/flux-1-schnell", label: "FLUX.1 schnell — fast" },
+  { id: "@cf/black-forest-labs/flux-2-klein-4b", label: "FLUX.2 klein 4B" },
+  { id: "@cf/black-forest-labs/flux-2-klein-9b", label: "FLUX.2 klein 9B" },
+  { id: "@cf/black-forest-labs/flux-2-dev", label: "FLUX.2 dev" },
+  { id: "@cf/leonardo/phoenix-1.0", label: "Leonardo Phoenix 1.0" },
+  { id: "@cf/leonardo/lucid-origin", label: "Leonardo Lucid Origin" },
+];
+
+export function cloudflareImageUrl(model, key) {
+  const creds = cfCreds(key);
+  const id = String(model || "").trim();
+  if (!creds.account || !creds.token || !id.startsWith("@cf/")) return "";
+  return `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(creds.account)}/ai/run/${id}`;
+}
+
 // Keyless Pollinations image endpoint (verified CORS-clean 2026).
 export function imageUrl(prompt, { width = 768, height = 768, seed } = {}) {
   const text = String(prompt || "").trim();
