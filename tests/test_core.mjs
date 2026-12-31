@@ -1111,6 +1111,14 @@ const runChat = async (rounds) => {
     appSrc.includes('breakReminder: "fc-break-reminder"') && appSrc.includes("maybeShowBreakReminder(now") &&
     appSrc.includes("noteChatActivity()") && appSrc.includes("applyBreakReminder(store.get(LS.breakReminder) || \"on\");") &&
     css.includes(".break-body"));
+  check("image generation: keyless Pollinations URL builder clamps and encodes",
+    core.imageUrl("a red apple", { width: 9999, height: 10, seed: 7 }) ===
+      "https://image.pollinations.ai/prompt/a%20red%20apple?width=768&height=64&seed=7" &&
+    core.imageUrl("   ") === "");
+  check("image generation: composer mode, prompt handling and result rendering wired",
+    html.includes('id="image-mode"') && appSrc.includes("async function generateImage") &&
+    appSrc.includes("core.imageUrl(prompt") && appSrc.includes("submitComposer()") &&
+    appSrc.includes("assistant.content = `![${alt}](${url})`"));
   check("multi-chat streams: per-chat background streams, no global send lock",
     appSrc.includes("const liveStreams = new Map()") && appSrc.includes("liveStreams.set(ownerChat.id") &&
     appSrc.includes("liveStreams.delete(ownerChat.id)") && !appSrc.includes("if (state.streaming) return;"));

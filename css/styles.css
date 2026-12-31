@@ -2043,6 +2043,8 @@ body { font: 400 15px/1.6 var(--font-ui); }
 }
 .code-more:hover { color: var(--ink); }
 .break-body { padding: 0 14px 12px; color: var(--ink); line-height: 1.5; }
+.bubble img { max-width: 100%; height: auto; display: block; border-radius: 12px; margin: 6px 0; }
+.composer-icon.on { background: var(--accent); color: var(--accent-ink, #fff); }
 .break-actions { display: flex; gap: 8px; justify-content: flex-end; padding: 0 14px 14px; }
 
 

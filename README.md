@@ -24,6 +24,7 @@ Prompts go straight to the gateway you picked, except SandBase, which rides the 
 - **One dropdown, free models only.** Grouped by provider with context size and capability chips (vision, tools, reasoning). Listings derive from each gateway's free marker at runtime; Agnes uses provider-scoped models.dev zero-cost rows, Google/Groq use family patterns, since their catalogs expose list prices rather than free-tier prices. Dead tiers, no-free-tier providers and browser-inaccessible endpoints are left out.
 - **Reasoning effort.** A visible control in the composer toolbar next to the model picker. Levels come from the model's own catalog entry (`opencode.reasoning_options`: `effort` / `toggle`), with a safe fallback ladder for reasoning-capable models that don't publish levels. Models without reasoning show a disabled control instead of disappearing.
 - **Streaming replies** with a stop button and regenerate.
+- **Image generation.** Toggle the picture button in the composer, describe a picture and send — FreeChat generates a 768×768 image through Pollinations' keyless image endpoint and drops it straight into the chat. The prompt and image URL stay in the chat; regenerate a new take by sending again.
 - **Prompt library.** Save the composer text as a reusable prompt (the book button in the composer toolbar, the command palette, or `//` typed on an empty message) — or use **Save prompt** on any message you sent — and insert it later with one click. Built-in starter prompts (including **Build a Mini App**) ship with the app; yours stay on-device in `fc-prompts`, never in chats, exports or share links, and can be deleted at any time.
 - **Mini Apps.** Ask the model for an interactive app, game, calculator or widget and it answers with one self-contained HTML document; any `html` code block gets a **Run app** button. Apps open from chat in a sandboxed preview (iframe without same-origin access plus a strict CSP: no fetches, frames or forms; inline CSS/JS, Google Fonts and cdnjs/jsDelivr only), with Code view, Reload, Copy and Download. Same-title updates bump a version, the library lives on-device in `fc-miniapps`, and the sidebar **Mini Apps** button lists every saved app for one-click reopening or deletion. It also ships a starter library of ready-to-run apps (Tip Splitter, Pomodoro Timer, Dice Roller, Quick Todo, Unit Converter) you can open and remix.
 - **Drafts.** Unsent composer text is saved per chat as you type (Telegram-style): switch away and back, or reload, and it is still there. The sidebar marks those chats with a ✎ Draft pill (no reordering). Sending or emptying the input clears it; a secret chat's draft never leaves memory.
@@ -77,7 +78,7 @@ js/github-mcp.js      GitHub MCP client (remote server, runtime tool discovery, 
 js/mcp.js             shared MCP helpers (JSON-RPC/SSE parsing, tool-text extraction)
 js/wolfram-mcp.js     Wolfram Cloud MCP client (keyless remote server, runtime discovery, wf_ tools)
 js/markdown.js        markdown-it + highlight.js wrapper (html:false)
-js/app.js             UI: sidebar, composer, model sheet, themes, files, meter, keys
+js/app.js             UI: sidebar, composer, model sheet, themes, files, image mode, meter, keys
 tests/test_core.mjs   logic + HTML/JS/CSS contract tests
 sw.js, offline.html   offline shell
 ```

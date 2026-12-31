@@ -1379,6 +1379,17 @@ export function humanModePrompt() {
   return HUMAN_MODE_PROMPT;
 }
 
+// Keyless Pollinations image endpoint (verified CORS-clean 2026).
+export function imageUrl(prompt, { width = 768, height = 768, seed } = {}) {
+  const text = String(prompt || "").trim();
+  if (!text) return "";
+  const w = Math.max(64, Math.min(768, Math.floor(Number(width) || 768)));
+  const h = Math.max(64, Math.min(768, Math.floor(Number(height) || 768)));
+  const params = new URLSearchParams({ width: String(w), height: String(h) });
+  if (seed !== undefined && seed !== null) params.set("seed", String(seed));
+  return `https://image.pollinations.ai/prompt/${encodeURIComponent(text)}?${params.toString()}`;
+}
+
 export function composeSystem(custom) {
   // Baked date context leads (temporal anchoring), then stable rules, then
   // user preferences (additive only — they cannot drop the rules). Accepts a

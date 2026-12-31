@@ -1204,6 +1204,10 @@ function closeBreakReminderSheet(now = Date.now()) {
   breakNextAt = now + BREAK_REMINDER_MS;
 }
 
+// Image generation mode: keyless Pollinations image URL, one prompt at a time.
+let imageMode = false;
+let imageBusy = false;
+
 let enterSendOn = true;
 function applyEnterSend(on) {
   const v = on === false || on === "off" ? "off" : "on";
@@ -1219,20 +1223,79 @@ function paintComposerHints() {
   const coarse = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
   const ta = $("#input");
   if (ta) {
-    ta.placeholder = coarse
-      ? "Message FreeChat… (Enter for newline)"
-      : enterSendOn
-        ? "Message FreeChat… (Enter to send, Shift+Enter for newline)"
-        : "Message FreeChat… (Ctrl+Enter to send)";
+    ta.placeholder = imageMode
+      ? "Describe an image…"
+      : coarse
+        ? "Message FreeChat… (Enter for newline)"
+        : enterSendOn
+          ? "Message FreeChat… (Enter to send, Shift+Enter for newline)"
+          : "Message FreeChat… (Ctrl+Enter to send)";
   }
   const hint = $("#composer-hint");
   if (hint) {
-    hint.innerHTML = coarse
-      ? `<kbd>Ctrl</kbd>+<kbd>K</kbd> models · <kbd>Esc</kbd> close`
-      : enterSendOn
-        ? `<kbd>Enter</kbd> send · <kbd>Ctrl</kbd>+<kbd>K</kbd> models · <kbd>Esc</kbd> close`
-        : `<kbd>Ctrl</kbd>+<kbd>Enter</kbd> send · <kbd>Ctrl</kbd>+<kbd>K</kbd> models · <kbd>Esc</kbd> close`;
+    hint.innerHTML = imageMode
+      ? `<kbd>Enter</kbd> generate image · click the picture button to return to chat`
+      : coarse
+        ? `<kbd>Ctrl</kbd>+<kbd>K</kbd> models · <kbd>Esc</kbd> close`
+        : enterSendOn
+          ? `<kbd>Enter</kbd> send · <kbd>Ctrl</kbd>+<kbd>K</kbd> models · <kbd>Esc</kbd> close`
+          : `<kbd>Ctrl</kbd>+<kbd>Enter</kbd> send · <kbd>Ctrl</kbd>+<kbd>K</kbd> models · <kbd>Esc</kbd> close`;
   }
+}
+
+async function generateImage(raw) {
+  const prompt = String(raw || "").trim();
+  if (!prompt) {
+    toast("Describe the image you want first.", "info", 2500);
+    return;
+  }
+  if (imageBusy) {
+    toast("An image is still generating — give it a moment.", "info", 2500);
+    return;
+  }
+  if (!current) current = newChat();
+  const ownerChat = current;
+  imageBusy = true;
+  const ts = Date.now();
+  ownerChat.messages.push({ role: "user", content: prompt, ts });
+  const assistant = { role: "assistant", content: "_Generating image…_", ts: ts + 1, image: true };
+  ownerChat.messages.push(assistant);
+  ownerChat.updated = ts;
+  const url = core.imageUrl(prompt, { width: 768, height: 768, seed: Math.floor(Math.random() * 1000000) });
+  $("#input").value = "";
+  setDraft(ownerChat.id, "");
+  flushDrafts();
+  autoGrow();
+  saveChats();
+  renderChatList();
+  if (current === ownerChat) renderChat();
+  const img = new Image();
+  img.onload = () => {
+    imageBusy = false;
+    const alt = prompt.replace(/[\[\]\n]/g, " ").trim() || "Generated image";
+    assistant.content = `![${alt}](${url})`;
+    ownerChat.updated = Date.now();
+    saveChats();
+    if (current === ownerChat) renderChat();
+    renderChatList();
+    setMascot("happy");
+  };
+  img.onerror = () => {
+    imageBusy = false;
+    assistant.content = "";
+    assistant.failed = true;
+    assistant.failMsg = "Image generation failed or was rate-limited. Pollinations' free tier allows one image every ~45 seconds.";
+    assistant.failKind = "rate";
+    saveChats();
+    if (current === ownerChat) renderChat();
+    renderChatList();
+  };
+  img.src = url;
+}
+
+function submitComposer() {
+  if (imageMode) return generateImage($("#input").value || "");
+  return send();
 }
 
 function currentModelMeta() {
@@ -1587,7 +1650,7 @@ function messageHtml(m, idx) {
       m.failKind === "auth" && gw && gw.keyed
         ? `<button class="mini" data-open-keys>Add key</button>`
         : "";
-    return `<div class="msg msg-assistant" style="--i:${i}"><div class="bubble msg-error"><span class="err-head"><span class="err-ico" aria-hidden="true">⚠</span><span class="err-msg">${escapeHtml(m.failMsg || "Request failed.")}</span></span><span class="err-hint">${escapeHtml(hint)}</span><span class="err-actions"><button class="mini" data-regen="${idx}">Retry</button>${keyBtn}</span></div>${whenA}<div class="msg-tools"><button class="mini is-danger" data-del-msg="${idx}">Delete</button></div></div>`;
+    return `<div class="msg msg-assistant" style="--i:${i}"><div class="bubble msg-error"><span class="err-head"><span class="err-ico" aria-hidden="true">⚠</span><span class="err-msg">${escapeHtml(m.failMsg || "Request failed.")}</span></span><span class="err-hint">${escapeHtml(hint)}</span><span class="err-actions">${m.image ? "" : `<button class="mini" data-regen="${idx}">Retry</button>`}${keyBtn}</span></div>${whenA}<div class="msg-tools"><button class="mini is-danger" data-del-msg="${idx}">Delete</button></div></div>`;
   }
   const flag = m.stopped
     ? `<span class="turn-flag">Stopped</span>`
@@ -1605,7 +1668,7 @@ function messageHtml(m, idx) {
       ${flag}
       <button class="mini" data-copy-msg="${idx}">Copy</button>
       <button class="mini" data-fork-msg="${idx}">Fork</button>
-      <button class="mini" data-regen="${idx}">${m.stopped || m.interrupted ? "Retry" : "Regenerate"}</button>
+      ${m.image ? "" : `<button class="mini" data-regen="${idx}">${m.stopped || m.interrupted ? "Retry" : "Regenerate"}</button>`}
       ${listen}
       <button class="mini is-danger" data-del-msg="${idx}">Delete</button>
     </div>${whenA}${countHtml(m)}</div>`;
@@ -5708,7 +5771,18 @@ function wire() {
   $("#handsfree-toggle")?.addEventListener("change", (e) => applyHandsFree(e.target.value));
   $("#composer").addEventListener("submit", (e) => {
     e.preventDefault();
-    send();
+    submitComposer();
+  });
+  $("#image-mode")?.addEventListener("click", () => {
+    imageMode = !imageMode;
+    const btn = $("#image-mode");
+    if (btn) {
+      btn.classList.toggle("on", imageMode);
+      btn.setAttribute("aria-pressed", String(imageMode));
+    }
+    paintComposerHints();
+    $("#input")?.focus();
+    if (imageMode) toast("Image mode — describe a picture and send.", "info", 2600);
   });
   $("#stop").addEventListener("click", () => {
     const live = currentStream();
@@ -5739,7 +5813,7 @@ function wire() {
       // Ctrl/Cmd+Enter sends through the exact same gated send().
       if (isModEnter) {
         e.preventDefault();
-        send();
+        submitComposer();
       }
       return;
     }
@@ -5750,7 +5824,7 @@ function wire() {
       }
     } else if (isPlainEnter) {
       e.preventDefault();
-      send();
+      submitComposer();
     }
   });
   $("#input").addEventListener("input", (e) => {
