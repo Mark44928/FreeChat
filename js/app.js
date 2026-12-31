@@ -1062,42 +1062,87 @@ function maybeRefocusComposer() {
 }
 
 // Block-aware streaming paint (Exa pattern): closed blocks render once
-// and are cached; only the still-open tail re-renders per frame, as a
-// text node. Final full render happens in renderChat() at completion.
-function splitStreamBlocks(text) {
+// and are cached; only the still-open tail updates per frame. Fences split
+// as whole blocks so a closed code block renders even without a following
+// blank line, and an open fence renders as a code block instead of raw
+// backticks. Final full render happens in renderChat() at completion.
+export function splitStreamBlocks(text) {
   const src = String(text || "");
   const lines = src.split("\n");
-  let inFence = false;
+  let fence = null; // { ch, n } while inside a fenced code block
+  let fenceStart = -1;
+  let fenceEnd = -1;
   let lastBreak = -1;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
-    if (line.trimStart().startsWith("```")) inFence = !inFence;
-    else if (!inFence && line.trim() === "") lastBreak = i;
+    if (!fence) {
+      const open = line.match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
+      if (open) {
+        fence = { ch: open[1][0], n: open[1].length };
+        fenceStart = i;
+        continue;
+      }
+      if (line.trim() === "") lastBreak = i;
+    } else {
+      const close = line.match(/^ {0,3}(`{3,}|~{3,})[ \t]*$/);
+      if (close && close[1][0] === fence.ch && close[1].length >= fence.n) {
+        fence = null;
+        fenceEnd = i;
+      }
+    }
   }
-  if (lastBreak === -1) return { stable: "", tail: src };
+  if (fence) {
+    if (fenceStart > 0) {
+      return { stable: lines.slice(0, fenceStart).join("\n"), tail: lines.slice(fenceStart).join("\n"), fence: true };
+    }
+    return { stable: "", tail: src, fence: true };
+  }
+  if (fenceEnd >= 0) {
+    const stable = lines.slice(0, fenceEnd + 1).join("\n");
+    const rest = lines.slice(fenceEnd + 1).join("\n");
+    return { stable, tail: rest.trim() ? rest : "", fence: false };
+  }
+  if (lastBreak === -1) return { stable: "", tail: src, fence: false };
   return {
     stable: lines.slice(0, lastBreak).join("\n"),
     tail: lines.slice(lastBreak + 1).join("\n"),
+    fence: false,
   };
 }
 
 function paintStreamBubble(el, text, state) {
   if (!el) return;
-  const { stable, tail } = splitStreamBlocks(text);
+  const { stable, tail, fence } = splitStreamBlocks(text);
   if (stable !== state.stable) {
     state.stable = stable;
     state.html = stable ? renderMarkdown(stable) : "";
   }
   if (el._smStable !== state.stable) {
     el._smStable = state.stable;
-    let tailNode = el.querySelector(".stream-tail");
     el.innerHTML = state.html;
-    tailNode = document.createElement("span");
+    const tailNode = document.createElement("span");
     tailNode.className = "stream-tail";
     el.appendChild(tailNode);
   }
   const tailNode = el.querySelector(".stream-tail");
-  if (tailNode) tailNode.textContent = tail ? (state.html ? "\n" + tail : tail) : "";
+  if (!tailNode) return;
+  if (fence && tail) {
+    if (tailNode._smTail !== tail) {
+      tailNode._smTail = tail;
+      tailNode.innerHTML = renderMarkdown(tail);
+    }
+    if (tailNode._smFence !== true) {
+      tailNode._smFence = true;
+      tailNode.classList.add("stream-tail-md");
+    }
+  } else {
+    if (tailNode._smFence === true) {
+      tailNode._smFence = false;
+      tailNode._smTail = null;
+      tailNode.classList.remove("stream-tail-md");
+    }
+    tailNode.textContent = tail ? (state.html ? "\n" + tail : tail) : "";
+  }
 }
 
 // Mascot moods (decorative; meaning lives in text/labels, Exa pattern):

@@ -176,5 +176,18 @@ store["fc-miniapps"] = JSON.stringify([first]);
 check("deleteMiniApp removes the saved app", app.deleteMiniApp(first.id) === true && app.loadMiniApps().length === 0);
 check("deleteMiniApp missing id is a no-op", app.deleteMiniApp("nope") === false);
 
+// Streaming splitter: fences must render as blocks, not stay raw in the tail.
+const streamClosed = app.splitStreamBlocks("Here:\n```js\nlet x = 1;\n```\nafter");
+check("stream splitter keeps a closed code fence in the rendered stable block even without a blank line",
+  streamClosed.stable.includes("```js") && streamClosed.stable.includes("let x = 1;") && streamClosed.tail === "after" && streamClosed.fence === false);
+const streamOpen = app.splitStreamBlocks("Intro\n\n```js\nlet x = 1;");
+check("stream splitter flags an open fence so the tail paints as a code block",
+  streamOpen.stable.trim() === "Intro" && streamOpen.fence === true && streamOpen.tail.startsWith("```js"));
+const streamTilde = app.splitStreamBlocks("~~~py\nprint(1)\n~~~\nno blank");
+check("stream splitter handles tilde fences too",
+  streamTilde.stable.includes("print(1)") && streamTilde.tail === "no blank" && streamTilde.fence === false);
+check("stream tail has a rendered-markdown mode",
+  appSrc.includes("stream-tail-md") && appSrc.includes("tailNode.innerHTML = renderMarkdown(tail)"));
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
