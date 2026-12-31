@@ -32,6 +32,7 @@ const LS = {
   thinkPreview: "fc-think-preview",
   breakReminder: "fc-break-reminder",
   imageModel: "fc-image-model",
+  hordeModel: "fc-horde-model",
   imageRatio: "fc-image-ratio",
 
 
@@ -1244,6 +1245,7 @@ function currentImageRatio() {
 function imageModelLabel(id) {
   if (!id || id === "pollinations") return "Pollinations";
   if (id === "horde") return "AI Horde";
+  if (String(id || "").startsWith("horde:")) return `AI Horde · ${String(id).slice(6)}`;
   if (id === "ovh:sdxl") return "OVHcloud SDXL";
 
   const found = core.CF_IMAGE_MODELS.find((m) => m.id === id);
@@ -1287,6 +1289,34 @@ function paintComposerHints() {
   }
 }
 
+let hordeModelsLoaded = false;
+async function loadHordeModels(force = false) {
+  const sel = $("#horde-model");
+  if (!sel || (hordeModelsLoaded && !force)) return;
+  try {
+    const res = await fetchWithTimeout(
+      "https://aihorde.net/api/v2/status/models?type=image",
+      { headers: { "Client-Agent": "FreeChat:1.0:github.com/Mark44928/FreeChat" } },
+      15000
+    );
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const list = await res.json();
+    const names = (Array.isArray(list) ? list : [])
+      .filter((m) => m && m.name && (m.count || 0) > 0)
+      .sort((a, b) => (b.count || 0) - (a.count || 0) || (b.performance || 0) - (a.performance || 0))
+      .slice(0, 30)
+      .map((m) => m.name);
+    sel.innerHTML =
+      `<option value="">Auto — best live AI Horde model</option>` +
+      names.map((n) => `<option value="${escapeAttr(n)}">${escapeHtml(n)}</option>`).join("");
+    const saved = store.get(LS.hordeModel) || "";
+    if (saved && names.includes(saved)) sel.value = saved;
+    hordeModelsLoaded = true;
+  } catch {
+    sel.innerHTML = `<option value="">Auto — fetch AI Horde models failed</option>`;
+  }
+}
+
 function populateImageModels() {
   const sel = $("#image-model");
   if (!sel) return;
@@ -1317,6 +1347,8 @@ function syncImageModeUI() {
     const savedRatio = store.get(LS.imageRatio) || "square";
     ratioSel.value = IMAGE_RATIOS[savedRatio] ? savedRatio : "square";
   }
+  const hordeSel = $("#horde-model");
+  if (hordeSel) hordeSel.hidden = !imageMode || !$("#image-model") || $("#image-model").value !== "horde";
   const sendBtn = $("#send");
   if (sendBtn) {
     sendBtn.setAttribute("aria-label", imageMode ? "Generate image" : "Send");
@@ -1355,13 +1387,31 @@ async function requestOvhImage(prompt) {
   return await readAsDataUrl(await res.blob());
 }
 
-async function requestHordeImage(prompt, seed, width, height) {
+async function requestHordeImage(prompt, seed, width, height, requestedModel = "") {
   const round64 = (n) => Math.max(512, Math.round(n / 64) * 64);
   const headers = {
     "Content-Type": "application/json",
     apikey: "0000000000",
     "Client-Agent": "FreeChat:1.0:github.com/Mark44928/FreeChat",
   };
+  let hordeModel = String(requestedModel || "").trim();
+  if (!hordeModel) {
+    try {
+      const listRes = await fetchWithTimeout(
+        "https://aihorde.net/api/v2/status/models?type=image",
+        { headers: { "Client-Agent": headers["Client-Agent"] } },
+        15000
+      );
+      const names = listRes.ok ? await listRes.json() : [];
+      const best = (Array.isArray(names) ? names : [])
+        .filter((m) => m && m.name && (m.count || 0) > 0)
+        .sort((a, b) => (b.count || 0) - (a.count || 0) || (b.performance || 0) - (a.performance || 0))[0];
+      hordeModel = best ? best.name : "";
+    } catch {
+      hordeModel = "";
+    }
+  }
+  if (!hordeModel) throw new Error("AI Horde has no image workers online right now — try another image model.");
   const submit = await fetchWithTimeout(
     "https://aihorde.net/api/v2/generate/async",
     {
@@ -1380,7 +1430,7 @@ async function requestHordeImage(prompt, seed, width, height) {
         },
         nsfw: false,
         censor_nsfw: true,
-        models: ["stable_diffusion"],
+        models: [hordeModel],
         r2: true,
         shared: false,
       }),
@@ -1474,7 +1524,10 @@ async function generateImage(raw, opts = {}) {
     return;
   }
   const modelSel = $("#image-model");
-  const imageModel = opts.model || (modelSel ? modelSel.value : "pollinations");
+  const pickedModel = opts.model || (modelSel ? modelSel.value : "pollinations");
+  const hordeFromOpts = String(pickedModel || "").startsWith("horde:") ? String(pickedModel).slice(6) : "";
+  const imageModel = hordeFromOpts ? "horde" : pickedModel;
+  const hordeModelPick = imageModel === "horde" ? hordeFromOpts || String(($("#horde-model") && $("#horde-model").value) || "") : "";
   const cfModel = String(imageModel).startsWith("@cf/") ? imageModel : "";
   const cfKey = cfModel ? String(state.keys.cloudflare || "").trim() : "";
   if (cfModel && !core.cloudflareImageUrl(cfModel, cfKey)) {
@@ -1506,7 +1559,7 @@ async function generateImage(raw, opts = {}) {
     assistant.content = "";
     assistant.ts = ts;
     assistant.imagePrompt = prompt;
-    assistant.imageModel = imageModel;
+    assistant.imageModel = hordeModelPick ? `horde:${hordeModelPick}` : imageModel;
     assistant.imageRatio = ratioKey;
     assistant.imageWidth = dims.w;
     assistant.imageHeight = dims.h;
@@ -1520,7 +1573,7 @@ async function generateImage(raw, opts = {}) {
       ts: ts + 1,
       image: true,
       imagePrompt: prompt,
-      imageModel,
+      imageModel: hordeModelPick ? `horde:${hordeModelPick}` : imageModel,
       imageRatio: ratioKey,
       imageWidth: dims.w,
       imageHeight: dims.h,
@@ -1574,7 +1627,7 @@ async function generateImage(raw, opts = {}) {
   }
   if (imageModel === "horde") {
     try {
-      const img = await requestHordeImage(prompt, seed, dims.w, dims.h);
+      const img = await requestHordeImage(prompt, seed, dims.w, dims.h, hordeModelPick);
       finish(img);
     } catch (err) {
       fail(String((err && err.message) || err), "server");
@@ -6189,7 +6242,14 @@ function wire() {
   });
   populateImageModels();
   syncImageModeUI();
-  $("#image-model")?.addEventListener("change", (e) => store.set(LS.imageModel, e.target.value));
+  $("#image-model")?.addEventListener("change", (e) => {
+    store.set(LS.imageModel, e.target.value);
+    syncImageModeUI();
+    if (e.target.value === "horde") loadHordeModels();
+  });
+  $("#horde-model")?.addEventListener("change", (e) => store.set(LS.hordeModel, e.target.value));
+  loadHordeModels();
+  if (($("#image-model") && $("#image-model").value) === "horde") loadHordeModels();
   $("#image-ratio")?.addEventListener("change", (e) => store.set(LS.imageRatio, e.target.value));
   $("#img-viewer-close")?.addEventListener("click", closeImageViewer);
   $("#img-viewer")?.addEventListener("click", (e) => {

@@ -1136,6 +1136,13 @@ const runChat = async (rounds) => {
     appSrc.includes("ownerChat.title = prompt.slice(0, 48) || \"Image\"") &&
     appSrc.includes("noteChatActivity()") && appSrc.includes("recordPromptHistory(prompt)") &&
     appSrc.includes("imageBusy) {") && appSrc.includes("imageDataUrlFromBase64(b64)"));
+  check("image models stay live: deprecated Cloudflare models gone, AI Horde picks a live worker model",
+    !core.CF_IMAGE_MODELS.some((m) => m.id.includes("stable-diffusion-xl") || m.id.includes("dreamshaper")) &&
+    !appSrc.includes("@cf/stabilityai/stable-diffusion-xl") &&
+    appSrc.includes("api/v2/status/models?type=image") &&
+    !appSrc.includes("models: [\"stable_diffusion\"]") &&
+    appSrc.includes("models: [hordeModel]") && html.includes('id="horde-model"') &&
+    appSrc.includes("loadHordeModels") && appSrc.includes("AI Horde · "));
   check("more image providers: AI Horde keyless and OVHcloud SDXL free flows wired",
     appSrc.includes("async function requestHordeImage") && appSrc.includes("async function requestOvhImage") &&
     appSrc.includes("api/v2/generate/async") &&

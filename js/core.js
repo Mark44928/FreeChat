@@ -1387,9 +1387,6 @@ export const CF_IMAGE_MODELS = [
   { id: "@cf/black-forest-labs/flux-2-dev", label: "FLUX.2 dev" },
   { id: "@cf/leonardo/phoenix-1.0", label: "Leonardo Phoenix 1.0" },
   { id: "@cf/leonardo/lucid-origin", label: "Leonardo Lucid Origin" },
-  { id: "@cf/stabilityai/stable-diffusion-xl-base-1.0", label: "Stable Diffusion XL Base 1.0" },
-  { id: "@cf/bytedance/stable-diffusion-xl-lightning", label: "SDXL Lightning" },
-  { id: "@cf/lykon/dreamshaper-8-lcm", label: "DreamShaper 8 LCM" },
 ];
 
 export function imageDataUrlFromBase64(b64) {
