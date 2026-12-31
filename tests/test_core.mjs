@@ -1136,11 +1136,14 @@ const runChat = async (rounds) => {
     appSrc.includes("ownerChat.title = prompt.slice(0, 48) || \"Image\"") &&
     appSrc.includes("noteChatActivity()") && appSrc.includes("recordPromptHistory(prompt)") &&
     appSrc.includes("imageBusy) {") && appSrc.includes("imageDataUrlFromBase64(b64)"));
-  check("more image providers: AI Horde keyless and Stability keyed flows wired",
-    appSrc.includes("async function requestHordeImage") && appSrc.includes("async function requestStabilityImage") &&
-    appSrc.includes("api/v2/generate/async") && appSrc.includes("api.stability.ai/v2beta/stable-image/generate/core") &&
-    appSrc.includes("stabilityKey: \"fc-key-stability\"") && html.includes('id="key-stability"') &&
-    appSrc.includes('<option value="horde">') && appSrc.includes('<option value="stability:core">'));
+  check("more image providers: AI Horde keyless and OVHcloud SDXL free flows wired",
+    appSrc.includes("async function requestHordeImage") && appSrc.includes("async function requestOvhImage") &&
+    appSrc.includes("api/v2/generate/async") &&
+    appSrc.includes("stable-diffusion-xl.endpoints.kepler.ai.cloud.ovh.net/api/text2image") &&
+    appSrc.includes('<option value="horde">') && appSrc.includes('<option value="ovh:sdxl">') &&
+    !html.includes('id="key-stability"') && !html.includes('id="key-modelscope"') &&
+    !html.includes('id="key-zhipu"') && !appSrc.includes("requestStabilityImage") &&
+    !appSrc.includes("requestModelScopeImage") && !appSrc.includes("requestZhipuImage"));
   check("Cloudflare Workers AI free image models: list, URL and relay call wired",
     core.CF_IMAGE_MODELS.some((m) => m.id === "@cf/black-forest-labs/flux-1-schnell") &&
     core.CF_IMAGE_MODELS.some((m) => m.id === "@cf/leonardo/phoenix-1.0") &&

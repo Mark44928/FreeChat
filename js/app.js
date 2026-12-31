@@ -33,7 +33,8 @@ const LS = {
   breakReminder: "fc-break-reminder",
   imageModel: "fc-image-model",
   imageRatio: "fc-image-ratio",
-  stabilityKey: "fc-key-stability",
+
+
   enterSend: "fc-enter-send",
   lowGfx: "fc-lowgfx",
   autoRouteModel: "fc-auto-route-model",
@@ -1243,7 +1244,8 @@ function currentImageRatio() {
 function imageModelLabel(id) {
   if (!id || id === "pollinations") return "Pollinations";
   if (id === "horde") return "AI Horde";
-  if (id === "stability:core") return "Stability Core";
+  if (id === "ovh:sdxl") return "OVHcloud SDXL";
+
   const found = core.CF_IMAGE_MODELS.find((m) => m.id === id);
   return found ? found.label : id;
 }
@@ -1291,7 +1293,8 @@ function populateImageModels() {
   sel.innerHTML =
     `<option value="pollinations">Pollinations — keyless</option>` +
     `<option value="horde">AI Horde — keyless, queue</option>` +
-    `<option value="stability:core">Stable Image Core — 25 free credits</option>` +
+    `<option value="ovh:sdxl">Stable Diffusion XL — free (OVHcloud)</option>` +
+
     core.CF_IMAGE_MODELS.map(
       (m) => `<option value="${escapeAttr(m.id)}">${escapeHtml(m.label)} — Cloudflare</option>`
     ).join("");
@@ -1332,25 +1335,21 @@ function syncImageModeUI() {
   rollSuggestions(current);
 }
 
-async function requestStabilityImage(prompt, key, ratioKey, seed) {
-  const form = new FormData();
-  form.set("prompt", prompt);
-  form.set("output_format", "png");
-  form.set("aspect_ratio", ratioKey === "landscape" ? "16:9" : ratioKey === "portrait" ? "9:16" : "1:1");
-  form.set("seed", String(seed % 4294967295));
+async function requestOvhImage(prompt) {
   const res = await fetchWithTimeout(
-    "https://api.stability.ai/v2beta/stable-image/generate/core",
-    { method: "POST", headers: { Authorization: "Bearer " + key, Accept: "image/*" }, body: form },
+    "https://stable-diffusion-xl.endpoints.kepler.ai.cloud.ovh.net/api/text2image",
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt }) },
     120000
   );
   if (!res.ok) {
     let msg = `HTTP ${res.status}`;
     try {
       const data = await res.json();
-      msg = (data && (data.errors && data.errors[0] || data.message)) || msg;
+      msg = (data && (data.message || data.error)) || msg;
     } catch {
       /* keep HTTP status */
     }
+    if (res.status === 429) msg = "OVHcloud free SDXL is busy (anonymous rate limit) — try again in a minute.";
     throw new Error(msg);
   }
   return await readAsDataUrl(await res.blob());
@@ -1478,13 +1477,8 @@ async function generateImage(raw, opts = {}) {
   const imageModel = opts.model || (modelSel ? modelSel.value : "pollinations");
   const cfModel = String(imageModel).startsWith("@cf/") ? imageModel : "";
   const cfKey = cfModel ? String(state.keys.cloudflare || "").trim() : "";
-  const stabilityKey = imageModel === "stability:core" ? String(store.get(LS.stabilityKey) || "").trim() : "";
   if (cfModel && !core.cloudflareImageUrl(cfModel, cfKey)) {
     toast("Cloudflare image models need your account_id:token key in Settings → API keys.", "error", 5000);
-    return;
-  }
-  if (imageModel === "stability:core" && !stabilityKey) {
-    toast("Stability image models need an API key (25 free credits for new accounts) in Settings → API keys.", "error", 5000);
     return;
   }
   if (!current) current = newChat();
@@ -1503,7 +1497,7 @@ async function generateImage(raw, opts = {}) {
   const ts = Date.now();
   const ratioSel = $("#image-ratio");
   const ratioKey = IMAGE_RATIOS[opts.ratio] ? opts.ratio : IMAGE_RATIOS[ratioSel ? ratioSel.value : ""] ? (ratioSel ? ratioSel.value : "square") : currentImageRatio();
-  const dims = IMAGE_RATIOS[ratioKey] || IMAGE_RATIOS.square;
+  const dims = imageModel === "ovh:sdxl" ? IMAGE_RATIOS.square : IMAGE_RATIOS[ratioKey] || IMAGE_RATIOS.square;
   const replaceIdx = Number.isInteger(opts.replaceIndex) ? opts.replaceIndex : -1;
   const reused = replaceIdx >= 0 && ownerChat.messages[replaceIdx] && ownerChat.messages[replaceIdx].image ? ownerChat.messages[replaceIdx] : null;
   let assistant;
@@ -1578,19 +1572,19 @@ async function generateImage(raw, opts = {}) {
     }
     return;
   }
-  if (imageModel === "stability:core") {
+  if (imageModel === "horde") {
     try {
-      const dataUrl = await requestStabilityImage(prompt, stabilityKey, ratioKey, seed);
-      finish(dataUrl);
+      const img = await requestHordeImage(prompt, seed, dims.w, dims.h);
+      finish(img);
     } catch (err) {
       fail(String((err && err.message) || err), "server");
     }
     return;
   }
-  if (imageModel === "horde") {
+  if (imageModel === "ovh:sdxl") {
     try {
-      const img = await requestHordeImage(prompt, seed, dims.w, dims.h);
-      finish(img);
+      const dataUrl = await requestOvhImage(prompt);
+      finish(dataUrl);
     } catch (err) {
       fail(String((err && err.message) || err), "server");
     }
@@ -6196,11 +6190,6 @@ function wire() {
   populateImageModels();
   syncImageModeUI();
   $("#image-model")?.addEventListener("change", (e) => store.set(LS.imageModel, e.target.value));
-  const stabilityField = $("#key-stability");
-  if (stabilityField) {
-    stabilityField.value = store.get(LS.stabilityKey) || "";
-    stabilityField.addEventListener("input", () => store.set(LS.stabilityKey, stabilityField.value.trim()));
-  }
   $("#image-ratio")?.addEventListener("change", (e) => store.set(LS.imageRatio, e.target.value));
   $("#img-viewer-close")?.addEventListener("click", closeImageViewer);
   $("#img-viewer")?.addEventListener("click", (e) => {
