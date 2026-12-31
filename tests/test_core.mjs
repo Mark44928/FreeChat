@@ -1115,10 +1115,32 @@ const runChat = async (rounds) => {
     core.imageUrl("a red apple", { width: 9999, height: 10, seed: 7 }) ===
       "https://image.pollinations.ai/prompt/a%20red%20apple?width=768&height=64&seed=7" &&
     core.imageUrl("   ") === "");
+  check("image studio overhaul: aspect ratios, loading state, viewer, download, reuse and regenerate",
+    html.includes('id="image-ratio"') && html.includes('id="img-viewer"') &&
+    appSrc.includes("IMAGE_RATIOS") && appSrc.includes("imageRatio: \"fc-image-ratio\"") &&
+    appSrc.includes("class=\"img-loading\"") && appSrc.includes("openImageViewer") &&
+    appSrc.includes("downloadImage(") && appSrc.includes("reuseImagePrompt") &&
+    appSrc.includes("regenerateImage(") && appSrc.includes("data-regen-image"));
+  check("image mode: welcome copy, image suggestions and toggle sync wired",
+    html.includes('id="welcome-title"') && html.includes('id="welcome-lede"') &&
+    appSrc.includes("IMAGE_SUGGESTION_POOL") && appSrc.includes("const mode = imageMode ? \"image\" : \"chat\"") &&
+    appSrc.includes("syncImageModeUI()") && appSrc.includes("What should we imagine?"));
   check("image generation: composer mode, prompt handling and result rendering wired",
     html.includes('id="image-mode"') && appSrc.includes("async function generateImage") &&
     appSrc.includes("core.imageUrl(prompt") && appSrc.includes("submitComposer()") &&
-    appSrc.includes("finish(`![${alt}](${url})`)"));
+    appSrc.includes("assistant.imageUrl = dataUrl") && appSrc.includes("gen-image") &&
+    appSrc.includes("imageModel: \"fc-image-model\""));
+  check("image mode deep fixes: title, prompt history, wake lock, MIME sniff and delete guard",
+    core.imageDataUrlFromBase64("iVBORw0KGgoAAAANSUhEUg").startsWith("data:image/png;base64,") &&
+    core.imageDataUrlFromBase64("/9j/4AAQSkZJRg").startsWith("data:image/jpeg;base64,") &&
+    appSrc.includes("ownerChat.title = prompt.slice(0, 48) || \"Image\"") &&
+    appSrc.includes("noteChatActivity()") && appSrc.includes("recordPromptHistory(prompt)") &&
+    appSrc.includes("imageBusy) {") && appSrc.includes("imageDataUrlFromBase64(b64)"));
+  check("more image providers: AI Horde keyless and Stability keyed flows wired",
+    appSrc.includes("async function requestHordeImage") && appSrc.includes("async function requestStabilityImage") &&
+    appSrc.includes("api/v2/generate/async") && appSrc.includes("api.stability.ai/v2beta/stable-image/generate/core") &&
+    appSrc.includes("stabilityKey: \"fc-key-stability\"") && html.includes('id="key-stability"') &&
+    appSrc.includes('<option value="horde">') && appSrc.includes('<option value="stability:core">'));
   check("Cloudflare Workers AI free image models: list, URL and relay call wired",
     core.CF_IMAGE_MODELS.some((m) => m.id === "@cf/black-forest-labs/flux-1-schnell") &&
     core.CF_IMAGE_MODELS.some((m) => m.id === "@cf/leonardo/phoenix-1.0") &&

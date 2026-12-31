@@ -1389,6 +1389,22 @@ export const CF_IMAGE_MODELS = [
   { id: "@cf/leonardo/lucid-origin", label: "Leonardo Lucid Origin" },
 ];
 
+export function imageDataUrlFromBase64(b64) {
+  const s = String(b64 || "").replace(/\s+/g, "");
+  if (!s) return "";
+  let head = "";
+  try {
+    head = atob(s.slice(0, 24));
+  } catch {
+    head = "";
+  }
+  let mime = "image/png";
+  if (head.startsWith("\x89PNG")) mime = "image/png";
+  else if (head.startsWith("\xff\xd8\xff")) mime = "image/jpeg";
+  else if (head.startsWith("RIFF") && head.slice(8, 12) === "WEBP") mime = "image/webp";
+  return `data:${mime};base64,${s}`;
+}
+
 export function cloudflareImageUrl(model, key) {
   const creds = cfCreds(key);
   const id = String(model || "").trim();
