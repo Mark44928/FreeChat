@@ -2217,8 +2217,13 @@ async function send(text, presetFiles) {
     current = forked;
     renderChatList();
   }
-  if (current.title === "New chat") {
-    current.title = content.slice(0, 48) || "Attachment";
+  const ownerChat = current;
+  const refreshOwnerView = () => {
+    renderChatList();
+    if (current === ownerChat) renderChat();
+  };
+  if (ownerChat.title === "New chat") {
+    ownerChat.title = content.slice(0, 48) || "Attachment";
     renderChatList();
   }
   const files = presetFiles ? presetFiles.slice() : state.files.slice();
@@ -2228,7 +2233,7 @@ async function send(text, presetFiles) {
   const wireFiles = [];
   // Attachments live on the message so they render in the conversation and
   // survive reloads. Text bodies ride along for the wire format only.
-  current.messages.push({
+  ownerChat.messages.push({
     role: "user",
     content,
     attachments: files.map((f) => ({
@@ -2239,8 +2244,8 @@ async function send(text, presetFiles) {
       text: f.text,
     })),
   });
-  current.model = state.model;
-  current.updated = Date.now();
+  ownerChat.model = state.model;
+  ownerChat.updated = Date.now();
   saveChats();
   clearFiles();
   $("#input").value = "";
@@ -2249,7 +2254,7 @@ async function send(text, presetFiles) {
   autoGrow();
 
   const assistant = { role: "assistant", content: "", reasoning: "", reasoningMs: 0, ts: Date.now() };
-  current.messages.push(assistant);
+  ownerChat.messages.push(assistant);
   scrollPinned = true;
   renderChat();
   // Screen-reader contract: busy while streaming, one completion
@@ -2280,7 +2285,7 @@ async function send(text, presetFiles) {
   msgWrap?.prepend(thinkEl);
   const thinkT0 = Date.now();
   assistant._thinkT0 = thinkT0;
-  const bubble = $("#messages").lastElementChild?.querySelector(".bubble");
+  let bubble = $("#messages").lastElementChild?.querySelector(".bubble");
   bubble?.classList.add("is-streaming");
   state.streaming = true;
   syncWakeLock();
@@ -2291,9 +2296,9 @@ async function send(text, presetFiles) {
 
   const gateway = core.GATEWAYS[state.gateway];
   let reqMessages = [
-    { role: "system", content: core.composeSystem([state.humanMode ? core.humanModePrompt() : "", core.personaPrompt(state.persona), state.custom, current.custom || ""]) },
+    { role: "system", content: core.composeSystem([state.humanMode ? core.humanModePrompt() : "", core.personaPrompt(state.persona), state.custom, ownerChat.custom || ""]) },
     ...buildMessages(
-      current.messages.filter((m) => m !== assistant && !m.failed),
+      ownerChat.messages.filter((m) => m !== assistant && !m.failed),
       wireFiles
     ),
   ];
@@ -2326,19 +2331,25 @@ async function send(text, presetFiles) {
       paintQueued = true;
       requestAnimationFrame(() => {
         paintQueued = false;
+        if (current !== ownerChat) return;
+        const lastWrap = $("#messages").lastElementChild;
+        const visibleBubble = lastWrap && typeof lastWrap.querySelector === "function" ? lastWrap.querySelector(".bubble") : null;
+        if (visibleBubble) bubble = visibleBubble;
         if (bubble) paintStreamBubble(bubble, assistant.content, streamPaintState);
         // Preview OFF: skip the live think-body paint entirely (the block
         // stays open with its static "Thinking…" label; the reasoning still
         // accumulates and the final collapsed block is identical).
         if (thinkPreviewOn && assistant.reasoning) {
-          const stick =
-            thinkBody.scrollHeight - thinkBody.scrollTop - thinkBody.clientHeight < 40;
-          paintStreamBubble(thinkBody, assistant.reasoning, thinkPaintState);
-          if (stick) thinkBody.scrollTop = thinkBody.scrollHeight;
+          if (thinkEl.isConnected !== false) {
+            const stick =
+              thinkBody.scrollHeight - thinkBody.scrollTop - thinkBody.clientHeight < 40;
+            paintStreamBubble(thinkBody, assistant.reasoning, thinkPaintState);
+            if (stick) thinkBody.scrollTop = thinkBody.scrollHeight;
+          }
         }
         // Once answer tokens exist onToken has collapsed the block; a
         // pending frame must not re-open it or rewind the label.
-        if (!assistant.content) {
+        if (!assistant.content && thinkEl.isConnected !== false) {
           thinkEl.open = true;
           if (thinkPreviewOn) {
             thinkLabel.textContent = assistant.reasoning
@@ -2350,9 +2361,9 @@ async function send(text, presetFiles) {
       });
     };
     reqMessages = [
-      { role: "system", content: core.composeSystem([state.humanMode ? core.humanModePrompt() : "", core.personaPrompt(state.persona), state.custom, current.custom || ""]) },
+      { role: "system", content: core.composeSystem([state.humanMode ? core.humanModePrompt() : "", core.personaPrompt(state.persona), state.custom, ownerChat.custom || ""]) },
       ...buildMessages(
-        current.messages.filter((m) => m !== assistant && !m.failed),
+        ownerChat.messages.filter((m) => m !== assistant && !m.failed),
         wireFiles
       ),
     ];
@@ -2431,22 +2442,22 @@ async function send(text, presetFiles) {
       // role and content only. Regenerate/edit-resend re-run send(), so
       // they capture sources the same way.
       if (Array.isArray(out.sources) && out.sources.length) assistant.sources = out.sources;
-      if (out.model && attemptGw.id === state.gateway && out.model !== modelId) current.servedBy = out.model;
-      else if (attemptGw.id !== state.gateway) current.servedBy = attemptGw.id + "/" + modelId;
+      if (out.model && attemptGw.id === state.gateway && out.model !== modelId) ownerChat.servedBy = out.model;
+      else if (attemptGw.id !== state.gateway) ownerChat.servedBy = attemptGw.id + "/" + modelId;
     }
     delete assistant._thinkT0;
     bubble?.classList.remove("is-streaming");
     thinkEl.remove();
     saveChats();
-    renderChat();
+    refreshOwnerView();
     announceDone("Reply complete.");
     setMascot("happy");
-    if (handsFreeOn && (assistant.content || "").trim()) {
-      const doneIdx = current.messages.indexOf(assistant);
+    if (handsFreeOn && current === ownerChat && (assistant.content || "").trim()) {
+      const doneIdx = ownerChat.messages.indexOf(assistant);
       if (doneIdx >= 0) handsFreeAfterReply(doneIdx);
     }
     setTimeout(() => setMascot("idle"), 1300);
-    maybeRefocusComposer();
+    if (current === ownerChat) maybeRefocusComposer();
   } catch (err) {
     bubble?.classList.remove("is-streaming");
     thinkEl?.remove();
@@ -2455,15 +2466,15 @@ async function send(text, presetFiles) {
       if (assistant.content || assistant.reasoning) {
         assistant.stopped = true;
         saveChats();
-        renderChat();
+        refreshOwnerView();
       } else {
-        current.messages.pop();
-        renderChat();
+        ownerChat.messages.pop();
+        refreshOwnerView();
       }
       setMascot("error");
       setTimeout(() => setMascot("idle"), 1600);
       announceDone("Reply stopped.");
-      maybeRefocusComposer();
+      if (current === ownerChat) maybeRefocusComposer();
       toast("Stopped.", "info", 1600);
     } else {
       const msg =
@@ -2472,7 +2483,7 @@ async function send(text, presetFiles) {
       if (assistant.content || assistant.reasoning) {
         assistant.interrupted = true;
         saveChats();
-        renderChat();
+        refreshOwnerView();
       } else {
         // A total failure stays as a visible error bubble with Retry and a
         // kind-specific hint (auth/rate/network/…) — an actionable dead end
@@ -2482,7 +2493,7 @@ async function send(text, presetFiles) {
         assistant.failMsg = msg;
         assistant.failKind = (err && err.kind) || "http";
         saveChats();
-        renderChat();
+        refreshOwnerView();
       }
       setMascot("error");
       setTimeout(() => setMascot("idle"), 1800);
@@ -2988,6 +2999,10 @@ function requestDeleteChat(id) {
 }
 
 function deleteChat(id) {
+  if (state.streaming && id === state.activeId) {
+    toast("Still streaming — stop the reply before deleting this chat.", "info", 3000);
+    return;
+  }
   const idx = state.chats.findIndex((c) => c.id === id);
   if (idx < 0) return;
   const [removed] = state.chats.splice(idx, 1);

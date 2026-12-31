@@ -260,5 +260,27 @@ check("D/secret: the secret chat is not listed, so it carries no pill",
   !getEl("#chat-list").innerHTML.includes("✎ Draft"),
   getEl("#chat-list").innerHTML.slice(0, 200));
 
+// ---------- scenario E: switching chats during a live stream keeps it running ----------
+reset();
+seedGate();
+seedChats();
+const modE = await import(new URL("js/app.js?drE=1", root).href);
+await new Promise((r) => setTimeout(r, 50));
+modE.switchToChat("ca");
+typeIn("stream stays here");
+getEl("#composer").fire("submit", { preventDefault() {} });
+await settle(50);
+modE.switchToChat("cb");
+check("E/switch: chats can be switched while a reply streams",
+  store["fc-active"] === "cb", store["fc-active"]);
+ssePush(tChunk("Finished."));
+sseClose();
+check("E/stream: the reply finishes in its original chat while another is open",
+  await waitFor(() => lastAssistant()?.content === "Finished."), JSON.stringify(lastAssistant()));
+modE.switchToChat("ca");
+check("E/return: the streaming chat shows the completed reply",
+  store["fc-active"] === "ca" && getEl("#messages").innerHTML.includes("Finished."),
+  getEl("#messages").innerHTML.slice(-200));
+
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed) process.exit(1);
