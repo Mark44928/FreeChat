@@ -188,6 +188,14 @@ check("stream splitter handles tilde fences too",
   streamTilde.stable.includes("print(1)") && streamTilde.tail === "no blank" && streamTilde.fence === false);
 check("stream tail has a rendered-markdown mode",
   appSrc.includes("stream-tail-md") && appSrc.includes("tailNode.innerHTML = renderMarkdown(tail)"));
+check("wire history turns generated image turns into text placeholders (no empty assistant turns)",
+  (() => {
+    const rows = app.wireHistory({ messages: [
+      { role: "assistant", content: "", image: true, imagePrompt: "a cat", imageModel: "pollinations" },
+      { role: "assistant", content: "", failed: true, image: true },
+    ] });
+    return rows.length === 1 && rows[0].role === "assistant" && rows[0].content === "Generated image: a cat (pollinations)";
+  })());
 
 // Image generation abort: Stop must cancel the in-flight image and clear busy.
 globalThis.Image = class {
@@ -212,6 +220,24 @@ const stoppedMsgs = JSON.parse(store["fc-chats"] || "[]").flatMap((c) => c.messa
 const stoppedImageMsg = stoppedMsgs[stoppedMsgs.length - 1];
 check("aborted image message is marked stopped and retryable",
   stoppedImageMsg && stoppedImageMsg.failed === true && stoppedImageMsg.failMsg === "Image generation stopped." && stoppedImageMsg.failKind === "stop");
+
+// Finish a Pollinations image, then abort a regeneration; the old image must survive.
+imageInput.value = "a dog";
+getEl("#composer").fire("submit", { preventDefault() {} });
+const dogImg = globalThis.__lastImage;
+dogImg.onload();
+const dogChat = JSON.parse(store["fc-chats"] || "[]").find((c) => (c.messages || []).some((m) => m.imagePrompt === "a dog" && m.imageUrl));
+const dogIdx = dogChat ? dogChat.messages.findIndex((m) => m.imagePrompt === "a dog" && m.imageUrl) : -1;
+const oldUrl = dogIdx >= 0 ? dogChat.messages[dogIdx].imageUrl : "";
+check("Pollinations load stores the generated image", !!oldUrl && oldUrl.includes("image.pollinations.ai/prompt/a%20dog"));
+app.switchToChat(dogChat.id);
+app.regenerateImage(dogIdx);
+const regenImg = globalThis.__lastImage;
+const liveRegen = JSON.parse(store["fc-chats"] || "[]").find((c) => c.id === dogChat.id).messages[dogIdx];
+check("regenerate shows Stop and clears the old image while loading", regenImg !== dogImg && stopBtn.hidden === false && !liveRegen.imageUrl);
+stopBtn.fire("click");
+const restoredMsg = JSON.parse(store["fc-chats"] || "[]").find((c) => c.id === dogChat.id).messages[dogIdx];
+check("aborted regeneration restores the previous image", restoredMsg.imageUrl === oldUrl && !restoredMsg.failed && stopBtn.hidden === true);
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

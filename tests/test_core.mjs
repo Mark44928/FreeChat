@@ -249,7 +249,7 @@ check("custom theme editor wiring is present",
   && appSrc.includes('$("#ct-base")?.addEventListener("change", applyCtBase);'));
 check("custom themes stay out of chat export (UI prefs, not chat data)", (() => {
   const fn = (appSrc.match(/function buildAllChatsExport\(\) \{[\s\S]*?\n\}/) || [""])[0];
-  return fn.includes("storableChats()") && !fn.includes("custom");
+  return fn.includes("storableChats(") && !fn.includes("custom");
 })());
 
 // ---------- font styles declared in all three places ----------
@@ -618,7 +618,7 @@ check("bulk data controls live in Settings exactly once, out of the sidebar", ((
 check("Clear saved stays in the sidebar", sidebarBlock.includes('id="clear-all"'));
 check("Clear saved burns the saved chats before deleting", appSrc.includes("function fireClearAllChats()") && appSrc.includes("fireClearAllChats()") && cssText.includes(".chat-wrap.burning") && cssText.includes("@keyframes burn-collapse") && cssText.includes("flame-rise"));
 check("settings action buttons wrap on narrow screens", /\.set-actions \{[^}]*flex-wrap: wrap/.test(cssText));
-check("export all serializes the saved set (storableChats), never raw state", appSrc.includes("const chats = storableChats();") && /function buildAllChatsExport\(\) \{[^}]*storableChats\(\)/.test(appSrc));
+check("export all serializes the saved set (storableChats), never raw state", appSrc.includes("const chats = storableChats(false);") && /function buildAllChatsExport\(\) \{[^}]*storableChats\(false\)/.test(appSrc));
 check("export all toast is honest about secret exclusion", appSrc.includes("(secret chats are never included)") && appSrc.includes("No saved chats to export"));
 // Single-chat Markdown export: deliberate secret-chat allowance (the user's
 // own explicit single-chat action) — the handler must carry no secret filter.
@@ -1165,12 +1165,61 @@ const runChat = async (rounds) => {
     appSrc.includes("stopBtn.hidden = !live && !imageBusy") &&
     appSrc.includes("requestOvhImage(prompt, ac.signal)") &&
     appSrc.includes("requestHordeImage(prompt, seed, dims.w, dims.h, hordeModelPick, ac.signal)") &&
-    appSrc.includes("requestCloudflareImage(cfModel, prompt, cfKey, seed, dims.cfW, dims.cfH, ac.signal)") &&
+    appSrc.includes("requestCloudflareImage(cfModel, prompt, cfKey, seed, dims.w, dims.h, ac.signal)") &&
     appSrc.includes("ac.signal.addEventListener(\"abort\", cancelLoad") &&
     appSrc.includes("assistant.failMsg = \"Image generation stopped.\""));
+  check("image deep quirks: shared fork, wire placeholder, ownership guards, exact dims and Horde cancel",
+    appSrc.includes("export function wireHistory(chat, exclude)") &&
+    appSrc.includes("core.generatedImageLine(m)") &&
+    appSrc.includes("if (current.shared) {") &&
+    appSrc.includes("imageOwner = ownerChat") &&
+    appSrc.includes("function imageBusyIn(chatId)") &&
+    appSrc.includes("restorePrev()") &&
+    appSrc.includes("imageThumbUrl") &&
+    appSrc.includes("hordeW: 512") && appSrc.includes("ratioDims.hordeW") &&
+    appSrc.includes("dims.w, dims.h, ac.signal") &&
+    appSrc.includes('chk.is_possible === false') &&
+    appSrc.includes('method: "DELETE"') &&
+    appSrc.includes("readAsImageDataUrl"));
   check("multi-chat streams: per-chat background streams, no global send lock",
     appSrc.includes("const liveStreams = new Map()") && appSrc.includes("liveStreams.set(ownerChat.id") &&
     appSrc.includes("liveStreams.delete(ownerChat.id)") && !appSrc.includes("if (state.streaming) return;"));
+}
+
+// ---------- generated image export/import/search/deep quirks ----------
+{
+  const genChat = {
+    title: "Art",
+    messages: [
+      { role: "user", content: "a cat" },
+      { role: "assistant", content: "", image: true, imageUrl: "https://image.pollinations.ai/prompt/a%20cat?width=768&height=768&seed=1", imagePrompt: "a cat", imageModel: "pollinations", imageRatio: "square", imageWidth: 768, imageHeight: 768 },
+    ],
+  };
+  const gMd = core.exportMarkdown(genChat);
+  const gTxt = core.exportText(genChat);
+  const gShare = core.sharePayload(genChat);
+  check("generated images: markdown/text/share exports include the image turn",
+    gMd.includes("![a cat](https://image.pollinations.ai/") &&
+    gTxt.includes("Generated image: a cat (pollinations, square)") &&
+    gShare.messages[1].content.includes("Generated image: a cat"));
+  const gImp = core.parseChatImport(JSON.stringify(genChat));
+  const gi = gImp.chats[0].messages[1];
+  check("generated images: JSON import preserves metadata + safe URL",
+    gImp.error === "" && gImp.chats[0].messages.length === 2 && gi.image === true &&
+    gi.imageUrl === genChat.messages[1].imageUrl && gi.imagePrompt === "a cat" &&
+    gi.imageModel === "pollinations" && gi.imageRatio === "square" && gi.imageWidth === 768 && gi.imageHeight === 768);
+  const badImp = core.parseChatImport(JSON.stringify({
+    messages: [{ role: "assistant", content: "", image: true, imagePrompt: "x", imageUrl: "javascript:alert(1)" }],
+  }));
+  const badMsg = badImp.chats[0].messages[0];
+  check("generated images: import rejects unsafe URLs and keeps a retryable turn",
+    badImp.error === "" && badMsg.image === true && badMsg.imageUrl === undefined && badMsg.failed === true);
+  check("generated images: search finds the prompt and token estimate counts image turns once",
+    core.chatSearch(genChat, "cat")?.hits >= 1 &&
+    core.estimateTokens([{ role: "assistant", content: "", image: true }]) === 900 &&
+    core.generatedImageLine({ imagePrompt: "p", imageModel: "m", imageRatio: "landscape" }) === "Generated image: p (m, landscape)" &&
+    core.imageDownloadName({ imagePrompt: "my.pic.png" }) === "my-pic");
+  check("generated images: GIF MIME sniff supported", core.imageDataUrlFromBase64("R0lGODlhAQAB").startsWith("data:image/gif;base64,"));
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

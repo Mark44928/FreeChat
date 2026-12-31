@@ -834,6 +834,23 @@ export async function fetchUrlTool(url) {
 }
 
 // --- Chat export / share formats (pure) ---
+export function generatedImageLine(m) {
+  const prompt = String((m && m.imagePrompt) || "").trim() || "Generated image";
+  const model = String((m && m.imageModel) || "").trim();
+  const ratio = String((m && m.imageRatio) || "").trim();
+  const meta = [model, ratio].filter(Boolean).join(", ");
+  return `Generated image: ${prompt}${meta ? ` (${meta})` : ""}`;
+}
+
+export function imageDownloadName(m) {
+  const base = String((m && m.imagePrompt) || "freechat-image")
+    .replace(/\.[a-z0-9]{1,5}$/i, "")
+    .replace(/[^\w-]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 60);
+  return base || "freechat-image";
+}
+
 export function exportMarkdown(chat) {
   const head = `# ${chat.title || "Chat"}\n\nExported from FreeChat.\n`;
   const body = (chat.messages || [])
@@ -843,7 +860,11 @@ export function exportMarkdown(chat) {
       const atts = (m.attachments || [])
         .map((a) => `[attachment: ${a.name}]`)
         .join(" ");
-      return `## ${who}${atts ? " " + atts : ""}\n\n${m.content || ""}`;
+      let text = String(m.content || "");
+      if (m.image) {
+        text = text.trim() || (m.imageUrl ? `![${m.imagePrompt || "Generated image"}](${m.imageUrl})` : generatedImageLine(m));
+      }
+      return `## ${who}${atts ? " " + atts : ""}\n\n${text}`;
     })
     .join("\n\n");
   return head + "\n" + body + "\n";
@@ -852,7 +873,10 @@ export function exportMarkdown(chat) {
 export function exportText(chat) {
   return (chat.messages || [])
     .filter((m) => m.role === "user" || m.role === "assistant")
-    .map((m) => `${m.role === "user" ? "You" : "FreeChat"}: ${m.content || ""}`)
+    .map((m) => {
+      const text = String(m.content || "").trim() || (m.image ? generatedImageLine(m) : "");
+      return `${m.role === "user" ? "You" : "FreeChat"}: ${text}`;
+    })
     .join("\n\n");
 }
 
@@ -862,7 +886,10 @@ export function sharePayload(chat) {
     title: chat.title || "Chat",
     messages: (chat.messages || [])
       .filter((m) => m.role === "user" || m.role === "assistant")
-      .map((m) => ({ role: m.role, content: String(m.content || "").slice(0, 4000) })),
+      .map((m) => ({
+        role: m.role,
+        content: (String(m.content || "").trim() || (m.image ? generatedImageLine(m) : "")).slice(0, 4000),
+      })),
   };
 }
 
@@ -903,8 +930,10 @@ export function parseChatImport(raw) {
       if (!m || typeof m !== "object") continue;
       if (m.role !== "user" && m.role !== "assistant") continue;
       const content = String(m.content ?? "").slice(0, 100000);
-      // An empty assistant bubble is noise unless it is a kept failed turn.
-      if (!content && m.role === "assistant" && m.failed !== true) continue;
+      const isGenImage = m.role === "assistant" && m.image === true;
+      // An empty assistant bubble is noise unless it is a kept failed turn
+      // or a generated-image turn (which legitimately has empty prose).
+      if (!content && m.role === "assistant" && m.failed !== true && !isGenImage) continue;
       const msg = { role: m.role, content };
       if (typeof m.ts === "number" && Number.isFinite(m.ts)) msg.ts = m.ts;
       if (m.stopped === true) msg.stopped = true;
@@ -913,6 +942,25 @@ export function parseChatImport(raw) {
         msg.failed = true;
         msg.failMsg = String(m.failMsg ?? "Request failed.").slice(0, 500);
         msg.failKind = String(m.failKind ?? "http").slice(0, 20);
+      }
+      if (isGenImage) {
+        msg.image = true;
+        const prompt = String(m.imagePrompt ?? "").slice(0, 2000);
+        if (prompt) msg.imagePrompt = prompt;
+        const model = String(m.imageModel ?? "").slice(0, 120);
+        if (model) msg.imageModel = model;
+        if (["square", "landscape", "portrait"].includes(m.imageRatio)) msg.imageRatio = m.imageRatio;
+        if (Number.isFinite(m.imageWidth) && m.imageWidth > 0) msg.imageWidth = Math.round(Math.min(4096, m.imageWidth));
+        if (Number.isFinite(m.imageHeight) && m.imageHeight > 0) msg.imageHeight = Math.round(Math.min(4096, m.imageHeight));
+        const img = String(m.imageUrl ?? "");
+        if (img.length <= IMPORT_MAX_IMAGE_CHARS && (/^data:image\/(png|jpe?g|webp|gif);base64,/i.test(img) || /^https:\/\//i.test(img))) {
+          msg.imageUrl = img;
+        }
+        if (!msg.imageUrl && msg.failed !== true) {
+          msg.failed = true;
+          msg.failMsg = "Image unavailable in this import.";
+          msg.failKind = "default";
+        }
       }
       // Citation sources (Perplexity pattern) ride on assistant messages.
       // Whitelisted like every other field: an http(s) url is required (the
@@ -1216,7 +1264,7 @@ export function chatSearch(chat, query) {
   let snippet = "";
   const msgs = Array.isArray(chat.messages) ? chat.messages : [];
   for (const m of msgs) {
-    const text = String((m && m.content) || "");
+    const text = m && m.image ? generatedImageLine(m) : String((m && m.content) || "");
     if (!text) continue;
     const low = text.toLowerCase();
     let from = 0;
@@ -1287,6 +1335,8 @@ export function estimateTokens(messages) {
     if (Array.isArray(m.attachments))
       for (const a of m.attachments)
         chars += a.kind === "image" ? 3600 : (a.text || "").length;
+    // generated image turns travel as a compact text placeholder to chat models
+    if (m && m.image && !m.failed) chars += 3600;
   }
   return Math.ceil(chars / 4);
 }
@@ -1381,6 +1431,7 @@ export function imageDataUrlFromBase64(b64) {
   if (head.startsWith("\x89PNG")) mime = "image/png";
   else if (head.startsWith("\xff\xd8\xff")) mime = "image/jpeg";
   else if (head.startsWith("RIFF") && head.slice(8, 12) === "WEBP") mime = "image/webp";
+  else if (head.startsWith("GIF87a") || head.startsWith("GIF89a")) mime = "image/gif";
   return `data:${mime};base64,${s}`;
 }
 

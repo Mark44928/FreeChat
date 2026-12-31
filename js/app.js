@@ -522,7 +522,7 @@ function rollSuggestions(forChat) {
 // the thumbnail is stored and it must round-trip under BOTH fields:
 // render reads thumbDataUrl first, and the next save must find it there
 // (writing it only into dataUrl wiped images on the second reload).
-function storableChats() {
+function storableChats(compactGenerated = true) {
   // Secret chats are never written to storage (session-only). Filtering here
   // means EVERY save path (quota fallback included) respects that.
   const eligible = state.chats.filter(
@@ -540,10 +540,23 @@ function storableChats() {
   return kept.map((c) => ({
     ...c,
     messages: c.messages.map((m) => {
-      if (!Array.isArray(m.attachments)) return m;
+      let out = m;
+      if (
+        compactGenerated &&
+        m && m.image &&
+        !m.failed &&
+        typeof m.imageUrl === "string" &&
+        /^data:image\//i.test(m.imageUrl) &&
+        m.imageThumbUrl
+      ) {
+        // The localStorage mirror keeps the JPEG thumb (IDB keeps the full
+        // data URL); this keeps several generated images inside quota.
+        out = { ...m, imageUrl: m.imageThumbUrl };
+      }
+      if (!Array.isArray(out.attachments)) return out;
       return {
-        ...m,
-        attachments: m.attachments.map((a) =>
+        ...out,
+        attachments: out.attachments.map((a) =>
           a.kind === "image"
             ? {
                 name: a.name,
@@ -689,16 +702,23 @@ function saveGateCache() {
 function fetchWithTimeout(url, opts = {}, ms = GATE_TIMEOUT_MS) {
   const ac = new AbortController();
   const ext = opts.signal;
-  const onAbort = () => ac.abort();
+  const onAbort = () => ac.abort(ext && ext.reason);
   if (ext) {
-    if (ext.aborted) ac.abort();
+    if (ext.aborted) ac.abort(ext.reason);
     else ext.addEventListener("abort", onAbort, { once: true });
   }
-  const timer = setTimeout(() => ac.abort(), ms);
-  return fetch(url, { ...opts, signal: ac.signal }).finally(() => {
-    clearTimeout(timer);
-    if (ext) ext.removeEventListener("abort", onAbort);
-  });
+  let timedOut = false;
+  const timer = setTimeout(() => { timedOut = true; ac.abort(new Error("timeout")); }, ms);
+  return fetch(url, { ...opts, signal: ac.signal })
+    .catch((err) => {
+      if (ext && ext.aborted) throw ext.reason || err;
+      if (timedOut) { const e = new Error("timeout"); e.name = "TimeoutError"; throw e; }
+      throw err;
+    })
+    .finally(() => {
+      clearTimeout(timer);
+      if (ext) ext.removeEventListener("abort", onAbort);
+    });
 }
 
 function loadCachedIndex() {
@@ -1287,14 +1307,34 @@ function closeBreakReminderSheet(now = Date.now()) {
 let imageMode = false;
 let imageBusy = false;
 let imageAbort = null;
+let imageOwner = null;
+function imageBusyIn(chatId) {
+  return imageBusy && !!imageOwner && imageOwner.id === chatId;
+}
 function abortImageGeneration() {
   if (imageAbort) imageAbort.abort();
 }
 const IMAGE_RATIOS = {
-  square: { w: 768, h: 768, cfW: 1024, cfH: 1024 },
-  landscape: { w: 768, h: 432, cfW: 1024, cfH: 576 },
-  portrait: { w: 432, h: 768, cfW: 576, cfH: 1024 },
+  square: { w: 768, h: 768, cfW: 1024, cfH: 1024, hordeW: 768, hordeH: 768 },
+  landscape: { w: 768, h: 432, cfW: 1024, cfH: 576, hordeW: 768, hordeH: 512 },
+  portrait: { w: 432, h: 768, cfW: 576, cfH: 1024, hordeW: 512, hordeH: 768 },
 };
+function normalizeImageModel(id) {
+  const raw = String(id || "").trim();
+  if (raw === "pollinations" || raw === "horde" || raw === "ovh:sdxl") return raw;
+  if (raw.startsWith("horde:")) return raw.slice(6).trim() ? raw : "horde";
+  if (core.CF_IMAGE_MODELS.some((m) => m.id === raw)) return raw;
+  return "";
+}
+function imageRatioOf(m) {
+  const r = String((m && m.imageRatio) || "");
+  if (IMAGE_RATIOS[r]) return r;
+  if (!m || !m.imageWidth || !m.imageHeight) return "";
+  const w = Number(m.imageWidth), h = Number(m.imageHeight);
+  if (!w || !h) return "";
+  if (w === h) return "square";
+  return w > h ? "landscape" : "portrait";
+}
 function currentImageRatio() {
   const sel = $("#image-ratio");
   const key = sel ? sel.value : store.get(LS.imageRatio) || "square";
@@ -1399,19 +1439,26 @@ function syncImageModeUI() {
   document.body.classList.toggle("image-mode", imageMode);
   const sel = $("#image-model");
   if (sel) sel.hidden = !imageMode;
+  const modelValue = sel ? sel.value : "pollinations";
   const ratioSel = $("#image-ratio");
   if (ratioSel) {
     ratioSel.hidden = !imageMode;
     const savedRatio = store.get(LS.imageRatio) || "square";
     ratioSel.value = IMAGE_RATIOS[savedRatio] ? savedRatio : "square";
+    const ovh = modelValue === "ovh:sdxl";
+    ratioSel.disabled = ovh;
+    if (ovh) ratioSel.value = "square";
+    ratioSel.title = ovh ? "OVHcloud SDXL only generates square images" : "Image aspect ratio";
   }
   const hordeSel = $("#horde-model");
-  if (hordeSel) hordeSel.hidden = !imageMode || !$("#image-model") || $("#image-model").value !== "horde";
+  if (hordeSel) hordeSel.hidden = !imageMode || !sel || modelValue !== "horde";
   const sendBtn = $("#send");
   if (sendBtn) {
     sendBtn.setAttribute("aria-label", imageMode ? "Generate image" : "Send");
     sendBtn.title = imageMode ? "Generate image" : "Send";
   }
+  const attachBtn = $("#attach");
+  if (attachBtn) attachBtn.hidden = imageMode;
   const title = $("#welcome-title");
   if (title) title.textContent = imageMode ? "What should we imagine?" : "What can I help with?";
   const lede = $("#welcome-lede");
@@ -1423,6 +1470,17 @@ function syncImageModeUI() {
   const card = $("#onboard-card");
   if (card) card.hidden = state.onboarded || imageMode;
   rollSuggestions(current);
+}
+
+async function readAsImageDataUrl(blob) {
+  const buf = await blob.arrayBuffer();
+  const bytes = new Uint8Array(buf);
+  let bin = "";
+  const CHUNK = 0x8000;
+  for (let i = 0; i < bytes.length; i += CHUNK) {
+    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + CHUNK));
+  }
+  return core.imageDataUrlFromBase64(btoa(bin));
 }
 
 async function requestOvhImage(prompt, signal) {
@@ -1442,11 +1500,15 @@ async function requestOvhImage(prompt, signal) {
     if (res.status === 429) msg = "OVHcloud free SDXL is busy (anonymous rate limit) — try again in a minute.";
     throw new Error(msg);
   }
-  return await readAsDataUrl(await res.blob());
+  return await readAsImageDataUrl(await res.blob());
 }
 
 async function requestHordeImage(prompt, seed, width, height, requestedModel = "", signal) {
-  const round64 = (n) => Math.max(512, Math.round(n / 64) * 64);
+  const headers = {
+    "Content-Type": "application/json",
+    apikey: "0000000000",
+    "Client-Agent": "FreeChat:1.0:github.com/Mark44928/FreeChat",
+  };
   const aborted = () => !!(signal && signal.aborted);
   const abortErr = () => { const e = new Error("Aborted"); e.name = "AbortError"; return e; };
   const sleep = (ms) => new Promise((resolve, reject) => {
@@ -1456,92 +1518,109 @@ async function requestHordeImage(prompt, seed, width, height, requestedModel = "
     const timer = setTimeout(() => { cleanup(); resolve(); }, ms);
     if (signal) signal.addEventListener("abort", onAbort, { once: true });
   });
-  const headers = {
-    "Content-Type": "application/json",
-    apikey: "0000000000",
-    "Client-Agent": "FreeChat:1.0:github.com/Mark44928/FreeChat",
-  };
-  let hordeModel = String(requestedModel || "").trim();
-  if (!hordeModel) {
+  let jobId = "";
+  const cancelRemote = () => {
+    if (!jobId) return;
+    // Best effort: deleting the job frees the volunteer GPU queue slot even
+    // after the local request was aborted. Never let this reject the caller.
     try {
-      const listRes = await fetchWithTimeout(
-        "https://aihorde.net/api/v2/status/models?type=image",
-        { headers: { "Client-Agent": headers["Client-Agent"] }, signal },
+      fetch(`https://aihorde.net/api/v2/generate/status/${encodeURIComponent(jobId)}`, {
+        method: "DELETE",
+        headers: { apikey: headers.apikey, "Client-Agent": headers["Client-Agent"] },
+        keepalive: true,
+      }).catch(() => {});
+    } catch { /* ignore */ }
+    jobId = "";
+  };
+  if (signal) signal.addEventListener("abort", cancelRemote, { once: true });
+  try {
+    let hordeModel = String(requestedModel || "").trim();
+    if (!hordeModel) {
+      try {
+        const listRes = await fetchWithTimeout(
+          "https://aihorde.net/api/v2/status/models?type=image",
+          { headers: { "Client-Agent": headers["Client-Agent"] }, signal },
+          15000
+        );
+        const names = listRes.ok ? await listRes.json() : [];
+        const best = (Array.isArray(names) ? names : [])
+          .filter((m) => m && m.name && (m.count || 0) > 0)
+          .sort((a, b) => (b.count || 0) - (a.count || 0) || (b.performance || 0) - (a.performance || 0))[0];
+        hordeModel = best ? best.name : "";
+      } catch (err) {
+        if (aborted()) throw abortErr();
+        hordeModel = "";
+      }
+    }
+    if (!hordeModel) throw new Error("AI Horde has no image workers online right now — try another image model.");
+    const submit = await fetchWithTimeout(
+      "https://aihorde.net/api/v2/generate/async",
+      {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          prompt,
+          params: {
+            width: Math.max(512, Math.round(width / 64) * 64),
+            height: Math.max(512, Math.round(height / 64) * 64),
+            steps: 20,
+            cfg_scale: 7,
+            sampler_name: "k_euler",
+            karras: true,
+            seed: String(seed),
+          },
+          nsfw: false,
+          censor_nsfw: true,
+          models: [hordeModel],
+          r2: true,
+          shared: false,
+        }),
+        signal,
+      },
+      30000
+    );
+    if (!submit.ok) throw new Error(`AI Horde submit failed (HTTP ${submit.status})`);
+    const job = await submit.json();
+    if (!job || !job.id) throw new Error((job && job.message) || "AI Horde did not return a job id");
+    jobId = String(job.id);
+    if (aborted()) { cancelRemote(); throw abortErr(); }
+    for (let i = 0; i < 60; i++) {
+      await sleep(2000);
+      if (aborted()) throw abortErr();
+      const chkRes = await fetchWithTimeout(
+        `https://aihorde.net/api/v2/generate/check/${encodeURIComponent(job.id)}`,
+        { headers: { apikey: headers.apikey, "Client-Agent": headers["Client-Agent"] }, signal },
         15000
       );
-      const names = listRes.ok ? await listRes.json() : [];
-      const best = (Array.isArray(names) ? names : [])
-        .filter((m) => m && m.name && (m.count || 0) > 0)
-        .sort((a, b) => (b.count || 0) - (a.count || 0) || (b.performance || 0) - (a.performance || 0))[0];
-      hordeModel = best ? best.name : "";
-    } catch (err) {
       if (aborted()) throw abortErr();
-      hordeModel = "";
+      if (!chkRes.ok) continue;
+      const chk = await chkRes.json();
+      if (chk.faulted) throw new Error("AI Horde request faulted — try again.");
+      if (chk.is_possible === false) throw new Error("No AI Horde image worker can satisfy this request right now — try another model.");
+      if (!chk.done) continue;
+      const statusRes = await fetchWithTimeout(
+        `https://aihorde.net/api/v2/generate/status/${encodeURIComponent(job.id)}`,
+        { headers: { apikey: headers.apikey, "Client-Agent": headers["Client-Agent"] }, signal },
+        20000
+      );
+      if (!statusRes.ok) throw new Error(`AI Horde status failed (HTTP ${statusRes.status})`);
+      const data = await statusRes.json();
+      const img = data && Array.isArray(data.generations) && data.generations[0] && data.generations[0].img;
+      if (!img) throw new Error("AI Horde returned no image");
+      jobId = "";
+      try {
+        const imgRes = await fetchWithTimeout(img, { signal }, 60000);
+        if (imgRes.ok) return await readAsImageDataUrl(await imgRes.blob());
+      } catch (err) {
+        if (aborted()) throw abortErr();
+        /* fall back to the hotlink URL */
+      }
+      return img;
     }
+    throw new Error("AI Horde is busy — no worker took the image in time. Try again.");
+  } finally {
+    if (signal) signal.removeEventListener("abort", cancelRemote);
   }
-  if (!hordeModel) throw new Error("AI Horde has no image workers online right now — try another image model.");
-  const submit = await fetchWithTimeout(
-    "https://aihorde.net/api/v2/generate/async",
-    {
-      method: "POST",
-      headers,
-      body: JSON.stringify({
-        prompt,
-        params: {
-          width: round64(width),
-          height: round64(height),
-          steps: 20,
-          cfg_scale: 7,
-          sampler_name: "k_euler",
-          karras: true,
-          seed: String(seed),
-        },
-        nsfw: false,
-        censor_nsfw: true,
-        models: [hordeModel],
-        r2: true,
-        shared: false,
-      }),
-      signal,
-    },
-    30000
-  );
-  if (!submit.ok) throw new Error(`AI Horde submit failed (HTTP ${submit.status})`);
-  const job = await submit.json();
-  if (aborted()) throw abortErr();
-  if (!job || !job.id) throw new Error((job && job.message) || "AI Horde did not return a job id");
-  for (let i = 0; i < 60; i++) {
-    await sleep(2000);
-    if (aborted()) throw abortErr();
-    const chkRes = await fetchWithTimeout(
-      `https://aihorde.net/api/v2/generate/check/${encodeURIComponent(job.id)}`,
-      { headers: { apikey: "0000000000" }, signal },
-      15000
-    );
-    if (aborted()) throw abortErr();
-    if (!chkRes.ok) continue;
-    const chk = await chkRes.json();
-    if (chk.faulted) throw new Error("AI Horde request faulted — try again.");
-    if (!chk.done) continue;
-    const statusRes = await fetchWithTimeout(
-      `https://aihorde.net/api/v2/generate/status/${encodeURIComponent(job.id)}`,
-      { headers: { apikey: "0000000000" }, signal },
-      20000
-    );
-    if (!statusRes.ok) throw new Error(`AI Horde status failed (HTTP ${statusRes.status})`);
-    const data = await statusRes.json();
-    const img = data && Array.isArray(data.generations) && data.generations[0] && data.generations[0].img;
-    if (!img) throw new Error("AI Horde returned no image");
-    try {
-      const imgRes = await fetchWithTimeout(img, { signal }, 60000);
-      if (imgRes.ok) return await readAsDataUrl(await imgRes.blob());
-    } catch (err) {
-      if (aborted()) throw abortErr();
-      /* fall back to the hotlink URL */
-    }
-    return img;
-  }
-  throw new Error("AI Horde is busy — no worker took the image in time. Try again.");
 }
 
 async function requestCloudflareImage(model, prompt, key, seed, width = 1024, height = 1024, signal) {
@@ -1565,7 +1644,7 @@ async function requestCloudflareImage(model, prompt, key, seed, width = 1024, he
   let lastErr = null;
   for (const px of proxies) {
     try {
-      const res = await fetchWithTimeout(core.proxyUrl(px, target), { method: "POST", headers, body, signal }, 120000);
+      const res = await fetchWithTimeout(core.proxyUrl(px, target), { method: "POST", headers, body, signal }, 60000);
       if (!res.ok) { lastErr = new Error(`HTTP ${res.status}`); continue; }
       const ctype = String(res.headers.get("content-type") || "").toLowerCase();
       if (ctype.includes("application/json")) {
@@ -1574,7 +1653,7 @@ async function requestCloudflareImage(model, prompt, key, seed, width = 1024, he
         if (!b64) throw new Error((data && data.errors && data.errors[0] && data.errors[0].message) || "No image returned");
         return String(b64).startsWith("data:") ? String(b64) : core.imageDataUrlFromBase64(b64);
       }
-      return await readAsDataUrl(await res.blob());
+      return await readAsImageDataUrl(await res.blob());
     } catch (err) {
       if (signal && signal.aborted) throw err;
       lastErr = err;
@@ -1598,17 +1677,36 @@ async function generateImage(raw, opts = {}) {
     return;
   }
   const modelSel = $("#image-model");
-  const pickedModel = opts.model || (modelSel ? modelSel.value : "pollinations");
-  const hordeFromOpts = String(pickedModel || "").startsWith("horde:") ? String(pickedModel).slice(6) : "";
-  const imageModel = hordeFromOpts ? "horde" : pickedModel;
-  const hordeModelPick = imageModel === "horde" ? hordeFromOpts || String(($("#horde-model") && $("#horde-model").value) || "") : "";
-  const cfModel = String(imageModel).startsWith("@cf/") ? imageModel : "";
+  const pickedRaw = opts.model || (modelSel ? modelSel.value : "pollinations");
+  const pickedModel = normalizeImageModel(pickedRaw) || "pollinations";
+  const hordeModelPick = pickedModel.startsWith("horde:")
+    ? pickedModel.slice(6)
+    : pickedModel === "horde"
+      ? String(($("#horde-model") && $("#horde-model").value) || "")
+      : "";
+  const imageModel = pickedModel.startsWith("horde") ? "horde" : pickedModel;
+  const cfModel = pickedModel.startsWith("@cf/") ? pickedModel : "";
   const cfKey = cfModel ? String(state.keys.cloudflare || "").trim() : "";
   if (cfModel && !core.cloudflareImageUrl(cfModel, cfKey)) {
     toast("Cloudflare image models need your account_id:token key in Settings → API keys.", "error", 5000);
     return;
   }
   if (!current) current = newChat();
+  if (current.shared) {
+    const forked = {
+      id: "c" + Date.now().toString(36),
+      title: (current.title || "Chat").replace(/^🔒\s*/, "") || "Chat",
+      messages: current.messages.slice(),
+      model: state.model,
+      custom: "",
+      secret: false,
+      updated: Date.now(),
+    };
+    state.chats.unshift(forked);
+    state.activeId = forked.id;
+    current = forked;
+    renderChatList();
+  }
   const ownerChat = current;
   if (ownerChat.title === "New chat" || ownerChat.title === "Secret chat") {
     ownerChat.title = prompt.slice(0, 48) || "Image";
@@ -1617,29 +1715,42 @@ async function generateImage(raw, opts = {}) {
   recordPromptHistory(prompt);
   promptHistoryIdx = -1;
   imageBusy = true;
+  imageOwner = ownerChat;
   const ac = new AbortController();
   imageAbort = ac;
   syncWakeLock();
   refreshStreamControls();
   setMascot("thinking");
   const ts = Date.now();
-  const ratioSel = $("#image-ratio");
-  const ratioKey = IMAGE_RATIOS[opts.ratio] ? opts.ratio : IMAGE_RATIOS[ratioSel ? ratioSel.value : ""] ? (ratioSel ? ratioSel.value : "square") : currentImageRatio();
-  const dims = imageModel === "ovh:sdxl" ? IMAGE_RATIOS.square : IMAGE_RATIOS[ratioKey] || IMAGE_RATIOS.square;
+  const pickedRatio = IMAGE_RATIOS[opts.ratio] ? opts.ratio : currentImageRatio();
+  const ratioKey = imageModel === "ovh:sdxl" ? "square" : pickedRatio;
+  const ratioDims = IMAGE_RATIOS[ratioKey] || IMAGE_RATIOS.square;
+  const dims = imageModel === "ovh:sdxl"
+    ? IMAGE_RATIOS.square
+    : imageModel === "horde"
+      ? { w: ratioDims.hordeW, h: ratioDims.hordeH }
+      : cfModel
+        ? { w: ratioDims.cfW, h: ratioDims.cfH }
+        : ratioDims;
   const replaceIdx = Number.isInteger(opts.replaceIndex) ? opts.replaceIndex : -1;
   const reused = replaceIdx >= 0 && ownerChat.messages[replaceIdx] && ownerChat.messages[replaceIdx].image ? ownerChat.messages[replaceIdx] : null;
   let assistant;
+  const prev = reused ? { ...reused } : null;
+  const imageLabel = hordeModelPick ? `horde:${hordeModelPick}` : imageModel;
   if (reused) {
     assistant = reused;
     assistant.content = "";
     assistant.ts = ts;
     assistant.imagePrompt = prompt;
-    assistant.imageModel = hordeModelPick ? `horde:${hordeModelPick}` : imageModel;
+    assistant.imageModel = imageLabel;
     assistant.imageRatio = ratioKey;
     assistant.imageWidth = dims.w;
     assistant.imageHeight = dims.h;
     delete assistant.imageUrl;
+    delete assistant.imageThumbUrl;
     delete assistant.failed;
+    delete assistant.failMsg;
+    delete assistant.failKind;
   } else {
     ownerChat.messages.push({ role: "user", content: prompt, ts });
     assistant = {
@@ -1648,7 +1759,7 @@ async function generateImage(raw, opts = {}) {
       ts: ts + 1,
       image: true,
       imagePrompt: prompt,
-      imageModel: hordeModelPick ? `horde:${hordeModelPick}` : imageModel,
+      imageModel: imageLabel,
       imageRatio: ratioKey,
       imageWidth: dims.w,
       imageHeight: dims.h,
@@ -1666,62 +1777,95 @@ async function generateImage(raw, opts = {}) {
   renderChatList();
   if (current === ownerChat) renderChat();
   const seed = Math.floor(Math.random() * 1000000);
+  const restorePrev = () => {
+    if (!prev) return false;
+    for (const k of ["imageUrl", "imageThumbUrl", "imageModel", "imagePrompt", "imageRatio", "imageWidth", "imageHeight", "failed", "failMsg", "failKind", "ts"]) {
+      if (prev[k] === undefined) delete assistant[k];
+      else assistant[k] = prev[k];
+    }
+    assistant.content = "";
+    ownerChat.updated = Date.now();
+    return true;
+  };
   const cleanup = () => {
     if (imageAbort === ac) imageAbort = null;
+    if (imageOwner === ownerChat) imageOwner = null;
     ac.signal.removeEventListener("abort", onAbort);
+  };
+  const settleJob = (ok) => {
+    imageBusy = false;
+    saveChats();
+    if (current === ownerChat) renderChat();
+    renderChatList();
+    refreshStreamControls();
+    syncWakeLock();
   };
   const finish = (dataUrl) => {
     if (imageAbort !== ac) return;
     cleanup();
-    imageBusy = false;
     assistant.content = "";
     assistant.imageUrl = dataUrl;
     delete assistant.failed;
+    delete assistant.failMsg;
+    delete assistant.failKind;
     ownerChat.updated = Date.now();
-    saveChats();
-    if (current === ownerChat) renderChat();
-    renderChatList();
-    refreshStreamControls();
-    syncWakeLock();
+    settleJob(true);
     setMascot("happy");
+    if (typeof dataUrl === "string" && /^data:image\//i.test(dataUrl) && dataUrl.length > 200000) {
+      dataUrlThumb(dataUrl).then((thumb) => {
+        if (!thumb || assistant.imageUrl !== dataUrl) return;
+        assistant.imageThumbUrl = thumb;
+        saveChats();
+      }).catch(() => {});
+    }
   };
   const fail = (msg, kind = "server") => {
     if (imageAbort !== ac) return;
     cleanup();
-    imageBusy = false;
+    if (restorePrev()) {
+      settleJob(false);
+      setMascot("idle");
+      toast(msg, "error", 4500);
+      return;
+    }
     assistant.content = "";
     assistant.failed = true;
     assistant.failMsg = msg;
     assistant.failKind = kind;
-    saveChats();
-    if (current === ownerChat) renderChat();
-    renderChatList();
-    refreshStreamControls();
-    syncWakeLock();
+    settleJob(false);
   };
   const onAbort = () => {
     if (imageAbort !== ac) return;
     cleanup();
-    imageBusy = false;
+    if (restorePrev()) {
+      settleJob(false);
+      setMascot("idle");
+      toast("Image generation stopped — kept the previous image.", "info", 1800);
+      return;
+    }
     assistant.content = "";
     assistant.failed = true;
     assistant.failMsg = "Image generation stopped.";
     assistant.failKind = "stop";
-    saveChats();
-    if (current === ownerChat) renderChat();
-    renderChatList();
-    refreshStreamControls();
-    syncWakeLock();
+    settleJob(false);
     setMascot("idle");
     toast("Image generation stopped.", "info", 1600);
   };
+  const errKind = (err) => (
+    err && err.name === "TimeoutError" ? "timeout" :
+    (err && err.name === "AbortError" ? "timeout" : "server")
+  );
+  const errText = (err) => (
+    err && err.name === "TimeoutError" ? "Image generation timed out — try again." :
+    String((err && err.message) || err)
+  );
   ac.signal.addEventListener("abort", onAbort, { once: true });
   if (cfModel) {
     try {
-      const dataUrl = await requestCloudflareImage(cfModel, prompt, cfKey, seed, dims.cfW, dims.cfH, ac.signal);
+      const dataUrl = await requestCloudflareImage(cfModel, prompt, cfKey, seed, dims.w, dims.h, ac.signal);
       finish(dataUrl);
     } catch (err) {
-      fail(String((err && err.message) || err), "server");
+      if (!ac.signal.aborted) fail(errText(err), errKind(err));
     }
     return;
   }
@@ -1730,7 +1874,7 @@ async function generateImage(raw, opts = {}) {
       const img = await requestHordeImage(prompt, seed, dims.w, dims.h, hordeModelPick, ac.signal);
       finish(img);
     } catch (err) {
-      fail(String((err && err.message) || err), "server");
+      if (!ac.signal.aborted) fail(errText(err), errKind(err));
     }
     return;
   }
@@ -1739,7 +1883,7 @@ async function generateImage(raw, opts = {}) {
       const dataUrl = await requestOvhImage(prompt, ac.signal);
       finish(dataUrl);
     } catch (err) {
-      fail(String((err && err.message) || err), "server");
+      if (!ac.signal.aborted) fail(errText(err), errKind(err));
     }
     return;
   }
@@ -1762,7 +1906,7 @@ async function generateImage(raw, opts = {}) {
   img.onload = () => settle(() => finish(url));
   img.onerror = () =>
     settle(() =>
-      fail("Image generation failed or was rate-limited. Pollinations' free tier allows one image every ~45 seconds.", "rate")
+      fail(navigator.onLine === false ? "You're offline — image generation failed." : "Image generation failed or was rate-limited. Pollinations' free tier allows one image every ~45 seconds.", navigator.onLine === false ? "network" : "rate")
     );
   timer = setTimeout(() => {
     img.src = "";
@@ -1778,7 +1922,7 @@ function submitComposer() {
   return send();
 }
 
-function regenerateImage(index) {
+export function regenerateImage(index) {
   if (!current || imageBusy) return;
   const m = current.messages[index];
   if (!m || !m.image) return;
@@ -1787,7 +1931,8 @@ function regenerateImage(index) {
     current.messages.slice(0, index).reverse().find((x) => x && x.role === "user")?.content ||
     "";
   if (!prompt) return;
-  return generateImage(prompt, { replaceIndex: index, model: m.imageModel, ratio: m.imageRatio });
+  closeImageViewer();
+  return generateImage(prompt, { replaceIndex: index, model: m.imageModel, ratio: imageRatioOf(m) });
 }
 
 function reuseImagePrompt(index) {
@@ -1815,6 +1960,7 @@ function openImageViewer(index) {
   if (!m || !m.imageUrl || !viewer) return;
   const img = $("#img-viewer-img");
   if (img) img.src = m.imageUrl;
+  if (img) img.alt = m.imagePrompt || "Generated image";
   const title = $("#img-viewer-title");
   if (title) title.textContent = m.imagePrompt ? m.imagePrompt.slice(0, 80) : "Generated image";
   const prompt = $("#img-viewer-prompt");
@@ -1822,18 +1968,23 @@ function openImageViewer(index) {
     prompt.textContent = `${m.imagePrompt || ""}${m.imageWidth && m.imageHeight ? ` · ${m.imageWidth}×${m.imageHeight} · ${imageModelLabel(m.imageModel)}` : ""}`;
   }
   viewer.dataset.msg = String(index);
+  viewer.dataset.chat = current?.id || "";
   viewer.hidden = false;
   document.body.classList.add("img-viewer-open");
+  $("#img-viewer-close")?.focus();
 }
 
 function closeImageViewer() {
   const viewer = $("#img-viewer");
   if (!viewer || viewer.hidden) return;
   viewer.hidden = true;
+  const reopen = viewer.dataset.msg != null ? document.querySelector(".gen-image-btn[data-view-image=\"" + viewer.dataset.msg + "\"]") : null;
   delete viewer.dataset.msg;
+  delete viewer.dataset.chat;
   document.body.classList.remove("img-viewer-open");
   const img = $("#img-viewer-img");
   if (img) img.removeAttribute("src");
+  reopen?.focus?.();
 }
 
 async function downloadImage(src, name = "freechat-image") {
@@ -1845,7 +1996,7 @@ async function downloadImage(src, name = "freechat-image") {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `${String(name || "freechat-image").replace(/[^\w-]+/g, "-").slice(0, 60) || "freechat-image"}.${blob.type.includes("png") ? "png" : blob.type.includes("webp") ? "webp" : "jpg"}`;
+    a.download = `${String(name || "freechat-image").replace(/[^\w-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "freechat-image"}.${blob.type.includes("png") ? "png" : blob.type.includes("webp") ? "webp" : "jpg"}`;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -1853,6 +2004,16 @@ async function downloadImage(src, name = "freechat-image") {
   } catch {
     window.open(src, "_blank", "noopener");
   }
+}
+
+export function wireHistory(chat, exclude) {
+  return ((chat && chat.messages) || [])
+    .filter((m) => m !== exclude && !m.failed)
+    .map((m) =>
+      m && m.role === "assistant" && m.image
+        ? { role: "assistant", content: core.generatedImageLine(m) }
+        : m
+    );
 }
 
 function currentModelMeta() {
@@ -2229,7 +2390,7 @@ function messageHtml(m, idx) {
       ? `<div class="img-loading" style="aspect-ratio:${m.imageWidth || 1} / ${m.imageHeight || 1}"><span>${escapeHtml(`Generating with ${imageModelLabel(m.imageModel)}…`)}</span></div>`
       : "";
   const toolsHtml = m.image
-    ? `${m.imageUrl ? `<button class="mini" data-view-image="${idx}">View</button><button class="mini" data-download-image="${idx}">Download</button><button class="mini" data-reuse-prompt="${idx}">Reuse prompt</button><button class="mini" data-regen-image="${idx}">Regenerate</button>` : ""}${listen}<button class="mini is-danger" data-del-msg="${idx}">Delete</button>`
+    ? `${m.imageUrl ? `<button class="mini" data-view-image="${idx}">View</button><button class="mini" data-download-image="${idx}">Download</button><button class="mini" data-reuse-prompt="${idx}">Reuse prompt</button><button class="mini" data-regen-image="${idx}">Regenerate</button>` : ""}${m.content ? listen : ""}<button class="mini is-danger" data-del-msg="${idx}">Delete</button>`
     : `<button class="mini" data-copy-msg="${idx}">Copy</button><button class="mini" data-fork-msg="${idx}">Fork</button><button class="mini" data-regen="${idx}">${m.stopped || m.interrupted ? "Retry" : "Regenerate"}</button>${listen}<button class="mini is-danger" data-del-msg="${idx}">Delete</button>`;
   return `<div class="msg msg-assistant" style="--i:${i}">${thinkBlockHtml(m.reasoning, m.reasoningMs, false)}<div class="bubble md" dir="auto" data-ratio="${escapeAttr(m.imageRatio || "")}">${genImage}${linkifyCitations(renderMarkdown(cleanBody), sources)}</div>${sourcesRowHtml(sources)}${followHtml}
     <div class="msg-tools">${flag}${toolsHtml}</div>${whenA}${countHtml(m)}</div>`;
@@ -2459,7 +2620,7 @@ function wireMessageExtras() {
   $$("[data-download-image]").forEach((b) =>
     b.addEventListener("click", () => {
       const m = current?.messages[Number(b.dataset.downloadImage)];
-      if (m?.imageUrl) downloadImage(m.imageUrl, m.imagePrompt || "freechat-image");
+      if (m?.imageUrl) downloadImage(m.imageUrl, core.imageDownloadName(m));
     })
   );
   $$("[data-reuse-prompt]").forEach((b) =>
@@ -2492,7 +2653,7 @@ function wireMessageExtras() {
 }
 
 function editMessage(index) {
-  if (!current || state.streaming) return;
+  if (!current || state.streaming || imageBusy) return;
   const wrap = document.querySelector(`.msg[data-msg="${index}"]`);
   const m = current.messages[index];
   if (!wrap || !m || m.role !== "user") return;
@@ -3001,10 +3162,7 @@ async function send(text, presetFiles) {
   const gateway = core.GATEWAYS[state.gateway];
   let reqMessages = [
     { role: "system", content: core.composeSystem([state.humanMode ? core.humanModePrompt() : "", core.personaPrompt(state.persona), state.custom, ownerChat.custom || ""]) },
-    ...buildMessages(
-      ownerChat.messages.filter((m) => m !== assistant && !m.failed),
-      wireFiles
-    ),
+    ...buildMessages(wireHistory(ownerChat, assistant), wireFiles),
   ];
 
   // GitHub MCP tools (runtime-discovered; empty without a token or on failure).
@@ -3066,10 +3224,7 @@ async function send(text, presetFiles) {
     };
     reqMessages = [
       { role: "system", content: core.composeSystem([state.humanMode ? core.humanModePrompt() : "", core.personaPrompt(state.persona), state.custom, ownerChat.custom || ""]) },
-      ...buildMessages(
-        ownerChat.messages.filter((m) => m !== assistant && !m.failed),
-        wireFiles
-      ),
+      ...buildMessages(wireHistory(ownerChat, assistant), wireFiles),
     ];
     try {
     out = await streamChat({
@@ -3224,7 +3379,7 @@ function showError(msg, kind) {
 // to and including `index`, switched to immediately. Secret chats fork secret
 // (never persisted); shared-link copies fork into a normal chat.
 function forkFromMessage(index) {
-  if (!current || state.streaming) return;
+  if (!current || state.streaming || imageBusy) return;
   const now = Date.now();
   const fork = core.forkChat(
     current,
@@ -3246,7 +3401,7 @@ function forkFromMessage(index) {
 }
 
 function regenerate(index) {
-  if (!current || state.streaming) return;
+  if (!current || state.streaming || imageBusy) return;
   const m = current.messages[index];
   if (!m || m.role !== "assistant") return;
   const lastUser = current.messages.slice(0, index).filter((x) => x.role === "user").pop();
@@ -3272,6 +3427,11 @@ function regenerate(index) {
 // are left behind. Undo restores the exact slice into the same chat.
 function deleteMessage(index) {
   if (!current || state.streaming) return;
+  if (imageBusy && imageOwner === current) {
+    toast("Wait for the image to finish or press Stop before deleting a message.", "info", 3000);
+    return;
+  }
+  closeImageViewer();
   const chat = current;
   const m = chat.messages[index];
   if (!m) return;
@@ -3370,6 +3530,7 @@ function paintDraftIndicator(chatId) {
 export function switchToChat(id) {
   const c = state.chats.find((x) => x.id === id);
   if (!c) return;
+  closeImageViewer();
   state.activeId = id;
   if (!c.secret) localStorage.setItem(LS.active, id);
   current = c;
@@ -3495,7 +3656,7 @@ function exportChatMenu(id) {
 // a second rule that could drift. Attachments carry the stored shapes
 // (thumbnails, capped text) — the same trim localStorage already applies.
 export function buildAllChatsExport() {
-  const chats = storableChats();
+  const chats = storableChats(false);
   const json = JSON.stringify(chats);
   return { count: chats.length, json, bytes: new TextEncoder().encode(json).length };
 }
@@ -3538,7 +3699,12 @@ export function chatToMarkdown(chat) {
     }
     const names = (m.attachments || []).map((a) => a && a.name).filter(Boolean);
     if (names.length) out.push(names.map((n) => `- Attachment: ${n}`).join("\n"), "");
-    out.push(String(m.content || ""), "");
+    if (m.image) {
+      out.push(m.imageUrl ? `![${m.imagePrompt || "Generated image"}](${m.imageUrl})` : core.generatedImageLine(m), "");
+      if (String(m.content || "").trim()) out.push(String(m.content), "");
+    } else {
+      out.push(String(m.content || ""), "");
+    }
     if (m.role === "assistant" && Array.isArray(m.sources) && m.sources.length) {
       out.push(
         "Sources:",
@@ -3570,7 +3736,7 @@ export function exportCurrentChatMarkdown() {
 // this only reads the file and merges. Nothing is uploaded anywhere.
 function importChatsFromFile(file) {
   if (!file) return;
-  if (state.streaming) {
+  if (state.streaming || imageBusy) {
     // Swapping `current` mid-stream would orphan the live turn's paint;
     // let it finish first.
     toast("Wait for the current reply to finish before importing.", "info", 3000);
@@ -3701,10 +3867,13 @@ function requestDeleteChat(id) {
 }
 
 function deleteChat(id) {
-  if ((state.streaming || imageBusy) && id === state.activeId) {
-    toast(imageBusy ? "Still generating an image — wait for it before deleting this chat." : "Still streaming — stop the reply before deleting this chat.", "info", 3000);
+  const streamingHere = liveStreams.has(id);
+  const imageHere = imageBusyIn(id);
+  if (streamingHere || imageHere) {
+    toast(imageHere ? "Still generating an image — press Stop before deleting this chat." : "Still streaming — stop the reply before deleting this chat.", "info", 3000);
     return;
   }
+  if (id === state.activeId) closeImageViewer();
   const idx = state.chats.findIndex((c) => c.id === id);
   if (idx < 0) return;
   const [removed] = state.chats.splice(idx, 1);
@@ -3756,6 +3925,10 @@ function toastWithUndo(message, onUndo, ms = 5000) {
 }
 
 function clearAllChats() {
+  if (imageBusy && imageOwner && !imageOwner.secret) {
+    toast("An image is still generating — press Stop before clearing chats.", "info", 3000);
+    return;
+  }
   const kept = state.chats.filter((c) => c.secret);
   state.chats = kept;
   state.activeId = kept[0]?.id || null;
@@ -3822,6 +3995,19 @@ const MAX_FILES = core.MAX_ATTACHMENTS; // per-message attachment cap (shared wi
 
 // Downscale to a small JPEG data URL for display + persistence. The original
 // bytes are only needed for the wire call, which re-reads the file there.
+function downscaleToThumb(img, maxSide = 512) {
+  const sw = img.naturalWidth || img.width || 1;
+  const sh = img.naturalHeight || img.height || 1;
+  const scale = Math.min(1, maxSide / Math.max(sw, sh));
+  const w = Math.max(1, Math.round(sw * scale));
+  const h = Math.max(1, Math.round(sh * scale));
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  canvas.getContext("2d").drawImage(img, 0, 0, w, h);
+  return canvas.toDataURL("image/jpeg", 0.72);
+}
+
 async function thumbDataUrl(file, maxSide = 512) {
   try {
     const url = URL.createObjectURL(file);
@@ -3831,15 +4017,22 @@ async function thumbDataUrl(file, maxSide = 512) {
       i.onerror = reject;
       i.src = url;
     });
-    const scale = Math.min(1, maxSide / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
-    const w = Math.max(1, Math.round((img.naturalWidth || 1) * scale));
-    const h = Math.max(1, Math.round((img.naturalHeight || 1) * scale));
-    const canvas = document.createElement("canvas");
-    canvas.width = w;
-    canvas.height = h;
-    canvas.getContext("2d").drawImage(img, 0, 0, w, h);
     URL.revokeObjectURL(url);
-    return canvas.toDataURL("image/jpeg", 0.72);
+    return downscaleToThumb(img, maxSide);
+  } catch {
+    return "";
+  }
+}
+
+async function dataUrlThumb(src, maxSide = 512) {
+  try {
+    const img = await new Promise((resolve, reject) => {
+      const i = new Image();
+      i.onload = () => resolve(i);
+      i.onerror = reject;
+      i.src = src;
+    });
+    return downscaleToThumb(img, maxSide);
   } catch {
     return "";
   }
@@ -6193,6 +6386,7 @@ function wire() {
   $("#scrim").addEventListener("click", () => setSidebar(false));
   $("#sidebar-close").addEventListener("click", () => setSidebar(false));
   const startChat = (secret) => {
+    closeImageViewer();
     const existing = blankChat();
     if (existing) {
       if (secret && !existing.secret) existing.secret = true;
@@ -6269,6 +6463,10 @@ function wire() {
   });
   $("#temp-exit").addEventListener("click", exitTemporary);
   $("#clear-all").addEventListener("click", () => {
+    if (imageBusy && imageOwner && !imageOwner.secret) {
+      toast("An image is still generating — press Stop before clearing chats.", "info", 3000);
+      return;
+    }
     if (confirm("Delete all saved chats? Secret chats in this tab stay.")) fireClearAllChats();
   });
   $("#model-pill").addEventListener("click", openModelSheet);
@@ -6357,7 +6555,6 @@ function wire() {
     if (e.target.value === "horde") loadHordeModels();
   });
   $("#horde-model")?.addEventListener("change", (e) => store.set(LS.hordeModel, e.target.value));
-  loadHordeModels();
   if (($("#image-model") && $("#image-model").value) === "horde") loadHordeModels();
   $("#image-ratio")?.addEventListener("change", (e) => store.set(LS.imageRatio, e.target.value));
   $("#img-viewer-close")?.addEventListener("click", closeImageViewer);
@@ -6366,15 +6563,19 @@ function wire() {
   });
   $("#img-viewer-download")?.addEventListener("click", () => {
     const viewer = $("#img-viewer");
-    const m = viewer && viewer.dataset.msg != null ? current?.messages[Number(viewer.dataset.msg)] : null;
-    if (m?.imageUrl) downloadImage(m.imageUrl, m.imagePrompt || "freechat-image");
+    const m = viewer && viewer.dataset.msg != null && viewer.dataset.chat === (current?.id || "") ? current?.messages[Number(viewer.dataset.msg)] : null;
+    if (m?.imageUrl) downloadImage(m.imageUrl, core.imageDownloadName(m));
+    else {
+      const src = $("#img-viewer-img")?.src || "";
+      if (src) downloadImage(src, "freechat-image");
+    }
   });
   $("#image-mode")?.addEventListener("click", () => {
     imageMode = !imageMode;
     syncImageModeUI();
     paintComposerHints();
     $("#input")?.focus();
-    if (imageMode) toast("Image mode — pick Pollinations or a Cloudflare model and send.", "info", 2600);
+    if (imageMode) toast("Image mode — pick a provider (Pollinations, AI Horde, OVHcloud or Cloudflare) and send.", "info", 3400);
   });
   $("#stop").addEventListener("click", () => {
     const live = currentStream();
@@ -6584,6 +6785,11 @@ function wire() {
   }
   const clearCurrent = () => {
     if (!current) return;
+    if (liveStreams.has(current.id) || imageBusyIn(current.id)) {
+      toast(imageBusyIn(current.id) ? "Still generating an image — press Stop before clearing this chat." : "Still streaming — press Stop before clearing this chat.", "info", 3000);
+      return;
+    }
+    closeImageViewer();
     current.messages = [];
     current.title = "New chat";
     saveChats();
