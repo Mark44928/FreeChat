@@ -35,8 +35,14 @@ check("openrouter GLM label keeps :free suffix", core.GATEWAYS.openrouter.label(
 check("nvidia gateway removed (replaced by SandBase + BlockRun Free)", core.GATEWAYS.nvidia === undefined && !core.GATEWAY_ORDER.includes("nvidia"));
 check("kilo gateway present", !!core.GATEWAYS.kilo);
 check("freeai gateway keyless with zero-pricing filter", core.GATEWAYS.freeai && core.GATEWAY_ORDER.includes("freeai") && !core.GATEWAYS.freeai.keyed && core.GATEWAYS.freeai.browserOk === true && core.GATEWAYS.freeai.base === "https://api.free.ai/v1" && core.GATEWAYS.freeai.isFree({ id: "auto", pricing: { prompt: "0", completion: "0" } }) && !core.GATEWAYS.freeai.isFree({ id: "paid", pricing: { prompt: "0.1", completion: "0" } }) && !core.GATEWAYS.freeai.isFree({ id: "auto" }));
-check("kenari gateway keyed public free-tier catalog", core.GATEWAYS.kenari && core.GATEWAY_ORDER.includes("kenari") && core.GATEWAYS.kenari.keyed === true && core.GATEWAYS.kenari.keylessCatalog === true && core.GATEWAYS.kenari.browserOk === true && core.GATEWAYS.kenari.base === "https://kenari.id/v1" && core.GATEWAYS.kenari.isFree({ id: "m", pricing: { free: true }, endpoints: ["chat"] }) && !core.GATEWAYS.kenari.isFree({ id: "m", pricing: { free: false }, endpoints: ["chat"] }) && !core.GATEWAYS.kenari.isFree({ id: "m", pricing: { free: true }, endpoints: ["image"] }));
+check("kenari gateway removed (not global-ready)", core.GATEWAYS.kenari === undefined && !core.GATEWAY_ORDER.includes("kenari"));
 check("cohere gateway keyed chat filter + public key URL", core.GATEWAYS.cohere && core.GATEWAY_ORDER.includes("cohere") && core.GATEWAYS.cohere.keyed === true && core.GATEWAYS.cohere.browserOk === true && core.GATEWAYS.cohere.reasoningParams === false && core.GATEWAYS.cohere.base === "https://api.cohere.ai/compatibility/v1" && core.GATEWAYS.cohere.isFree({ id: "command-a", endpoints: ["chat"], features: ["chat", "tools"] }) && !core.GATEWAYS.cohere.isFree({ id: "embed-english", endpoints: ["embed"] }) && !core.GATEWAYS.cohere.isFree({ id: "command-old", endpoints: ["chat"], is_deprecated: true }));
+check("cohere tool schema sanitizer flattens unions and keeps originals", (() => {
+  const raw = [{ type: "function", function: { name: "t", description: "d", parameters: { type: "object", additionalProperties: false, properties: { q: { type: ["string", "null"], description: "q" }, v: { anyOf: [{ type: "string" }, { type: "null" }] }, n: { type: "integer", minimum: 1 } }, required: ["q"] } } }];
+  const out = core.cohereTools(raw);
+  const p = out[0].function.parameters;
+  return p.additionalProperties === undefined && p.properties.q.type === "string" && p.properties.v.type === "string" && p.properties.n.type === "integer" && p.properties.n.minimum === undefined && raw[0].function.parameters.additionalProperties === false && raw[0].function.parameters.properties.q.type.length === 2;
+})());
 check("aether gateway keyed public free-tier catalog", core.GATEWAYS.aether && core.GATEWAY_ORDER.includes("aether") && core.GATEWAYS.aether.keyed === true && core.GATEWAYS.aether.keylessCatalog === true && core.GATEWAYS.aether.browserOk === true && core.GATEWAYS.aether.base === "https://api.aethercomputee.com/v1" && core.GATEWAYS.aether.isFree({ id: "m", tier: "Free / Unmetered Allowance" }) && core.GATEWAYS.aether.isFree({ id: "m", tier: "Free 1M/day · Paid" }) && !core.GATEWAYS.aether.isFree({ id: "m", tier: "Paid Plans Only" }) && !core.GATEWAYS.aether.isFree({ id: "m", tier: "NEW · $500/day Pool" }));
 check("synap gateway keyed with live free-tier metadata filter", core.GATEWAYS.synap && core.GATEWAY_ORDER.includes("synap") && core.GATEWAYS.synap.keyed === true && core.GATEWAYS.synap.keylessCatalog === true && core.GATEWAYS.synap.browserOk === true && core.GATEWAYS.synap.freeTierUrl.includes("free-tier") && core.GATEWAYS.synap.freeTierProxyGets.length >= 2 && core.GATEWAYS.synap.isFree({ id: "x", _freeTier: true }) && !core.GATEWAYS.synap.isFree({ id: "x", is_free: true }));
 check("freeTierModelIds parses model and models payloads", core.freeTierModelIds({ model: "free-model" }).join(",") === "free-model" && core.freeTierModelIds({ models: ["a", { id: "b" }, { name: "c" }] }).join(",") === "a,b,c" && core.freeTierModelIds(null).length === 0);
@@ -697,6 +703,24 @@ check("deleteMessage + importChatsFromFile defined", (() => { const defined = ne
     check("tool-less 400 retries once without tools", out.text === "plain answer" && bodies.length === 2 && !!bodies[0].tools && bodies[1].tools === undefined, JSON.stringify({ out: out && out.text, n: bodies.length, t0: !!bodies[0].tools, t1: !!bodies[1]?.tools }));
   } catch (err) {
     check("tool-less 400 retries once without tools", false, String((err && err.message) || err));
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+}
+{
+  const realFetch = globalThis.fetch;
+  let sent = null;
+  globalThis.fetch = async (url, opts) => {
+    sent = JSON.parse(opts.body || "{}");
+    return { ok: true, status: 200, headers: { get: () => null }, body: null, json: async () => ({ choices: [{ message: { content: "ok" }, finish_reason: "stop" }], model: "command-r-plus-08-2024" }) };
+  };
+  const tool = { type: "function", function: { name: "wf_x", description: "d", parameters: { type: "object", properties: { q: { type: ["string", "null"] }, v: { anyOf: [{ type: "string" }, { type: "null" }] }, arr: { type: "array", items: { type: "integer", minimum: 1 } } }, required: ["q"] } } };
+  try {
+    const out = await streamChat({ gateway: core.GATEWAYS.cohere, model: "command-r-plus-08-2024", messages: [{ role: "user", content: "hi" }], tools: [tool], onToken: () => {} });
+    const p = sent.tools[0].function.parameters;
+    check("cohere outbound tools use string schema types", out.text === "ok" && p.properties.q.type === "string" && p.properties.v.type === "string" && p.properties.arr.items.type === "integer" && p.properties.arr.items.minimum === undefined && tool.function.parameters.properties.q.type.length === 2, JSON.stringify(p));
+  } catch (err) {
+    check("cohere outbound tools use string schema types", false, String((err && err.message) || err));
   } finally {
     globalThis.fetch = realFetch;
   }
