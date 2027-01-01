@@ -772,7 +772,6 @@ function topUpCaps(gw, m) {
       if (hit[c] && !caps.includes(c)) caps.push(c);
     }
   }
-  if (!maxOut && gw.defaultMaxOut) maxOut = gw.defaultMaxOut;
   const efforts = core.effortOptions(m, gw);
   if (!efforts.length && hit?.reasoning) {
     // Runtime metadata, not a model list: expose the standard ladder only

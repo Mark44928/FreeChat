@@ -52,24 +52,6 @@ export const GATEWAYS = {
     label: (m) => String(m.id || ""),
   },
 
-  tensornet: {
-    id: "tensornet",
-    name: "TensorNet App",
-    base: "https://api.tensornet.app/v1",
-    modelsPath: "/models",
-    browserOk: true,
-    defaultMaxOut: 1024,
-    reasoningParams: false,
-    note: "Keyless · free community model",
-    // Dedicated keyless service whose whole catalog is free.
-    isFree: (m) => {
-      if (!m || !String(m.id || "").trim()) return false;
-      const p = m.pricing;
-      return !p || (Number(p.prompt) === 0 && Number(p.completion) === 0);
-    },
-    label: (m) => String(m.id || ""),
-  },
-
   google: {
     id: "google",
     name: "Google AI Studio",
@@ -230,6 +212,25 @@ export const GATEWAYS = {
     label: (m) => String(m.id || ""),
   },
 
+  kenari: {
+    id: "kenari",
+    name: "Kenari",
+    base: "https://kenari.id/v1",
+    modelsPath: "/models",
+    browserOk: true,
+    keyed: true,
+    keylessCatalog: true, // public /models lists free/paid rows anonymously
+    keyUrl: "https://kenari.id/keys",
+    note: "Free models list keyless · your key sends",
+    // Free rows carry pricing.free=true in the live catalog; keep chat rows only.
+    isFree: (m) => {
+      if (!m || !m.pricing || m.pricing.free !== true) return false;
+      const eps = m.endpoints;
+      return !(Array.isArray(eps) && eps.length && !eps.includes("chat"));
+    },
+    label: (m) => String(m.name || m.id || ""),
+  },
+
   aether: {
     id: "aether",
     name: "AetherComputee",
@@ -356,7 +357,7 @@ export const GATEWAYS = {
   },
 };
 
-export const GATEWAY_ORDER = ["kilo", "tokenharbor", "freeai", "tensornet", "google", "openrouter", "requesty", "hanzo", "agnes", "meganova", "cohere", "aether", "synap", "sandbase", "cloudflare", "blockrun", "zai"];
+export const GATEWAY_ORDER = ["kilo", "tokenharbor", "freeai", "google", "openrouter", "requesty", "hanzo", "agnes", "meganova", "cohere", "aether", "synap", "kenari", "sandbase", "cloudflare", "blockrun", "zai"];
 
 // For Google/Agnes, free listings come from provider-scoped models.dev
 // index facts attached by app.js. Missing facts fail closed.
