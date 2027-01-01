@@ -282,6 +282,7 @@ export async function streamChat(opts) {
     onToken,
     onReasoning = null,
     onTool,
+    onSources = null,
     modelMeta = null,
     apiKey = "",
     maxTokens = 0,
@@ -500,7 +501,7 @@ export async function streamChat(opts) {
             tc.extra_content = { ...(tc.extra_content || {}), google: { thought_signature: sig } };
           }
         }
-        const handled = await handleTools(msg.tool_calls, messages, onTool, reasoningSignatureOf(msg), toolSources);
+        const handled = await handleTools(msg.tool_calls, messages, onTool, reasoningSignatureOf(msg), toolSources, onSources);
         if (handled) {
           lastToolResult = handled;
           narrationNudges = 0;
@@ -517,7 +518,7 @@ export async function streamChat(opts) {
         const visible = stripTextToolMarkup(text);
         if (visible) onToken(visible);
         if (parsed.length) {
-          const handled = await handleTools(textCallsToStructured(parsed), messages, onTool, reasoningSignatureOf(msg), toolSources);
+          const handled = await handleTools(textCallsToStructured(parsed), messages, onTool, reasoningSignatureOf(msg), toolSources, onSources);
           if (handled) {
             lastToolResult = handled;
             continue;
@@ -648,7 +649,7 @@ export async function streamChat(opts) {
       const parsed = parseTextToolCalls(text, (tools || []).map((t) => t.function?.name));
       const visible = stripTextToolMarkup(text);
       if (parsed.length) {
-        const handled = await handleTools(textCallsToStructured(parsed), messages, onTool, reasoningSignature, toolSources);
+        const handled = await handleTools(textCallsToStructured(parsed), messages, onTool, reasoningSignature, toolSources, onSources);
         if (handled) {
           lastToolResult = handled;
           narrationNudges = 0;
@@ -674,7 +675,7 @@ export async function streamChat(opts) {
         return call;
       });
       if (silenceErr) throw silenceErr;
-      const handled = await handleTools(calls, messages, onTool, reasoningSignature, toolSources);
+      const handled = await handleTools(calls, messages, onTool, reasoningSignature, toolSources, onSources);
       if (handled) {
         lastToolResult = handled;
         narrationNudges = 0;
@@ -740,7 +741,7 @@ export async function streamChat(opts) {
   throw new ChatError("Tool loop exceeded its rounds. Try a more specific question, or tap Retry.", { kind: "tools" });
 }
 
-async function handleTools(calls, messages, onTool, reasoningSignature = "", sourcesOut = null) {
+async function handleTools(calls, messages, onTool, reasoningSignature = "", sourcesOut = null, onSources = null) {
   if (!calls.length) return "";
   const assistantMsg = {
     role: "assistant",
@@ -772,11 +773,20 @@ async function handleTools(calls, messages, onTool, reasoningSignature = "", sou
       result = { error: err && err.message === "tool timeout" ? "Tool timed out after 20s." : String((err && err.message) || err) };
     }
     // Citation sources (Perplexity pattern): web_search results carry the
-    // numbered sources answers cite as [n]. Collect them in chronological
-    // order (all searches concatenated oldest-first) so the UI can linkify
-    // after the turn ends; the wire array stays the only tool carrier.
-    if (sourcesOut && call.function.name === "web_search" && result && Array.isArray(result.results) && result.results.length) {
-      for (const r of result.results) sourcesOut.push(r);
+    // numbered sources answers cite as [n]. Renumber globally across every
+    // search in the turn (oldest-first) so tool content, live linkify and
+    // the Sources row all share one sequence. onSources lets the UI paint
+    // clickable markers while the answer is still streaming.
+    if (call.function.name === "web_search" && result && Array.isArray(result.results) && result.results.length) {
+      const base = sourcesOut ? sourcesOut.length : 0;
+      const numbered = result.results.map((r, i) => ({ ...r, n: base + i + 1 }));
+      result = { ...result, results: numbered };
+      if (sourcesOut) {
+        for (const r of numbered) sourcesOut.push(r);
+        if (onSources) {
+          try { onSources(sourcesOut.slice()); } catch { /* UI callback must not break the turn */ }
+        }
+      }
     }
     messages.push({
       role: "tool",

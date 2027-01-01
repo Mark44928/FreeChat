@@ -776,11 +776,28 @@ check("dead selectors removed (c-del/tool-head/chat-tab)", !cssText.includes(".c
     return { ok: false, status: 503, headers: { get: () => null }, json: async () => ({}), text: async () => "" };
   };
   try {
-    const out = await streamChat({ gateway: core.GATEWAYS.kilo, model: "test-model", messages: [{ role: "user", content: "two searches" }], effort: "", onToken: () => {} });
+    const wire = [{ role: "user", content: "two searches" }];
+    const sourceSnapshots = [];
+    const out = await streamChat({
+      gateway: core.GATEWAYS.kilo,
+      model: "test-model",
+      messages: wire,
+      effort: "",
+      onToken: () => {},
+      onSources: (s) => sourceSnapshots.push(s.map((x) => x.n + ":" + x.url)),
+    });
     const urls = (out.sources || []).map((s) => s.url);
+    const ns = (out.sources || []).map((s) => s.n);
+    const toolNs = wire.filter((m) => m.role === "tool").flatMap((m) => JSON.parse(m.content).results.map((r) => r.n));
     check("sources concatenate oldest-first across searches", urls.join(",") === "https://a1.example/,https://a2.example/,https://b1.example/", urls.join(","));
+    check("sources renumber globally across searches + onSources fires live",
+      ns.join(",") === "1,2,3" && toolNs.join(",") === "1,2,3" && sourceSnapshots.length === 2 &&
+      sourceSnapshots[0].join(",") === "1:https://a1.example/,2:https://a2.example/" &&
+      sourceSnapshots[1].join(",") === "1:https://a1.example/,2:https://a2.example/,3:https://b1.example/",
+      JSON.stringify({ ns, toolNs, sourceSnapshots }));
   } catch (err) {
     check("sources concatenate oldest-first across searches", false, String((err && err.message) || err));
+    check("sources renumber globally across searches + onSources fires live", false, String((err && err.message) || err));
   } finally {
     globalThis.fetch = realFetch;
   }
@@ -1168,6 +1185,14 @@ const runChat = async (rounds) => {
     appSrc.includes("requestCloudflareImage(cfModel, prompt, cfKey, seed, dims.w, dims.h, ac.signal)") &&
     appSrc.includes("ac.signal.addEventListener(\"abort\", cancelLoad") &&
     appSrc.includes("assistant.failMsg = \"Image generation stopped.\""));
+  check("citations: live streaming linkify, grouped/ranges and anchor-safe rendering wired",
+    appSrc.includes("function paintStreamBubble(el, text, state, sources = [])") &&
+    appSrc.includes("linkifyCitations(renderMarkdown(stable), sources)") &&
+    appSrc.includes("linkifyCitations(renderMarkdown(tail), sources)") &&
+    appSrc.includes("function citationKey(sources)") &&
+    appSrc.includes("onSources: (sources) => {") &&
+    readFileSync(join(ROOT, "js/chat.js"), "utf8").includes("onSources(sourcesOut.slice())") &&
+    appSrc.includes("const parts = String(html || \"\").split(/(<pre[\\s\\S]*?<\\/pre>|<code[\\s\\S]*?<\\/code>|<a\\b[\\s\\S]*?<\\/a>)/gi)"));
   check("image deep quirks: shared fork, wire placeholder, ownership guards, exact dims and Horde cancel",
     appSrc.includes("export function wireHistory(chat, exclude)") &&
     appSrc.includes("core.generatedImageLine(m)") &&

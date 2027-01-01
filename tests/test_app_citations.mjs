@@ -89,6 +89,14 @@ check("unresolvable index stripped while resolvable ones still linkify", (() => 
   return cites(h) === 2 && !h.includes("[3]") && h.includes('<a class="cite" href="https://termux.dev/"') && h.includes('<a class="cite" href="https://wiki.termux.dev/"');
 })());
 check("undefined sources treated as empty (no crash, markers stripped)", linkifyCitations("x [1]", undefined) === "x ");
+{
+  const grouped = linkifyCitations("Claims [1, 2] and range [1-2] and unicode [1–2].", SRC);
+  check("grouped/range citations expand into links", cites(grouped) === 6 && !/\[\d/.test(grouped.replace(/<a\b[\s\S]*?<\/a>/g, "")), grouped);
+  const partial = linkifyCitations("Mixed [9, 1] and [1, 9].", SRC);
+  check("grouped citations drop invalid members and keep valid ones", cites(partial) === 2 && !partial.includes("[9]") && partial.includes("https://termux.dev/"), partial);
+  const anchored = linkifyCitations('<a href="https://x.example/">[1]</a> then [1]', SRC);
+  check("existing anchor text is not nested or stripped", anchored.startsWith('<a href="https://x.example/">[1]</a> then ') && cites(anchored) === 1, anchored);
+}
 
 // ---------- sourcesRowHtml ----------
 {

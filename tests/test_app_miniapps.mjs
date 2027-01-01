@@ -110,6 +110,18 @@ const wrapped = app.normalizeMiniAppHtml(fullDoc);
 check("full document keeps its head and gains CSP", wrapped.includes("<head><meta http-equiv=\"Content-Security-Policy\"") && wrapped.includes("<title>T</title>"));
 const noHead = "<html><body><p>hi</p></body></html>";
 check("html without head gets one injected", app.normalizeMiniAppHtml(noHead).includes("<head><meta http-equiv=\"Content-Security-Policy\""));
+{
+  const scrolled = app.normalizeMiniAppHtml('<!doctype html><html><head><title>T</title><style>html,body{height:100%;overflow:hidden}</style></head><body><main>long</main></body></html>');
+  const scrollIdx = scrolled.indexOf('freechat-miniapp-scroll');
+  check("scroll-safety style is appended after app CSS (long apps can scroll)",
+    scrollIdx > scrolled.indexOf("overflow:hidden") && scrollIdx < scrolled.lastIndexOf("</head>") &&
+    scrolled.includes("overflow-y:auto!important") && scrolled.includes("height:auto!important"));
+  const cssSrc = readFileSync(new URL("../css/styles.css", import.meta.url), "utf8");
+  check("sheet body is constrained so code view/iframe scroll instead of truncating",
+    /\.miniapp-body \{[^}]*flex: 1 1 0[^}]*min-height: 0[^}]*overflow: hidden/.test(cssSrc) &&
+    /\.miniapp-code \{[^}]*min-height: 0[^}]*overflow: auto/.test(cssSrc) &&
+    /\.miniapp-frame \{[^}]*min-height: 0/.test(cssSrc));
+}
 
 // Title extraction.
 check("title prefers <title>, strips tags", app.miniAppTitle("<html><head><title>Tip Splitter</title></head><body></body></html>") === "Tip Splitter");
@@ -187,7 +199,7 @@ const streamTilde = app.splitStreamBlocks("~~~py\nprint(1)\n~~~\nno blank");
 check("stream splitter handles tilde fences too",
   streamTilde.stable.includes("print(1)") && streamTilde.tail === "no blank" && streamTilde.fence === false);
 check("stream tail has a rendered-markdown mode",
-  appSrc.includes("stream-tail-md") && appSrc.includes("tailNode.innerHTML = renderMarkdown(tail)"));
+  appSrc.includes("stream-tail-md") && appSrc.includes("tailNode.innerHTML = linkifyCitations(renderMarkdown(tail), sources)"));
 check("wire history turns generated image turns into text placeholders (no empty assistant turns)",
   (() => {
     const rows = app.wireHistory({ messages: [

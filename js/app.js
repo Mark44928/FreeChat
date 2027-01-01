@@ -1139,12 +1139,25 @@ export function splitStreamBlocks(text) {
   };
 }
 
-function paintStreamBubble(el, text, state) {
+function citationKey(sources) {
+  return (Array.isArray(sources) ? sources : [])
+    .map((s, i) => `${(s && s.n) || i + 1}:${(s && s.url) || ""}`)
+    .join("|");
+}
+
+function paintStreamBubble(el, text, state, sources = []) {
   if (!el) return;
+  const srcKey = citationKey(sources);
+  if (state.sourcesKey !== srcKey) {
+    state.sourcesKey = srcKey;
+    state.stable = null;
+    state.html = "";
+    el._smStable = null;
+  }
   const { stable, tail, fence } = splitStreamBlocks(text);
   if (stable !== state.stable) {
     state.stable = stable;
-    state.html = stable ? renderMarkdown(stable) : "";
+    state.html = stable ? linkifyCitations(renderMarkdown(stable), sources) : "";
   }
   if (el._smStable !== state.stable) {
     el._smStable = state.stable;
@@ -1155,19 +1168,22 @@ function paintStreamBubble(el, text, state) {
   }
   const tailNode = el.querySelector(".stream-tail");
   if (!tailNode) return;
-  if (fence && tail) {
-    if (tailNode._smTail !== tail) {
+  const tailHasCite = !!tail && /\[\d/.test(tail) && Array.isArray(sources) && sources.length > 0;
+  if ((fence || tailHasCite) && tail) {
+    if (tailNode._smTail !== tail || tailNode._smSrcKey !== srcKey) {
       tailNode._smTail = tail;
-      tailNode.innerHTML = renderMarkdown(tail);
+      tailNode._smSrcKey = srcKey;
+      tailNode.innerHTML = linkifyCitations(renderMarkdown(tail), sources);
     }
-    if (tailNode._smFence !== true) {
-      tailNode._smFence = true;
+    if (tailNode._smMd !== true) {
+      tailNode._smMd = true;
       tailNode.classList.add("stream-tail-md");
     }
   } else {
-    if (tailNode._smFence === true) {
-      tailNode._smFence = false;
+    if (tailNode._smMd === true) {
+      tailNode._smMd = false;
       tailNode._smTail = null;
+      tailNode._smSrcKey = null;
       tailNode.classList.remove("stream-tail-md");
     }
     tailNode.textContent = tail ? (state.html ? "\n" + tail : tail) : "";
@@ -2225,19 +2241,44 @@ function sourcesForMessage(idx) {
 export function linkifyCitations(html, sources) {
   const okUrl = (u) => /^https?:\/\//i.test(String(u || ""));
   const list = Array.isArray(sources) ? sources : [];
-  // Skip code/pre segments so [n] inside code is never linkified or stripped.
-  const parts = String(html || "").split(/(<pre[\s\S]*?<\/pre>|<code[\s\S]*?<\/code>)/gi);
+  // Skip code/pre and existing links so [n] inside code or link text is never
+  // nested/stripped.
+  const parts = String(html || "").split(/(<pre[\s\S]*?<\/pre>|<code[\s\S]*?<\/code>|<a\b[\s\S]*?<\/a>)/gi);
+  const linkFor = (num) => {
+    const src = list[num - 1];
+    // Orphan markers are stripped silently: a number without its source
+    // row is meaningless junk in prose (old chats whose tool results
+    // were never persisted), and a muted placeholder would be the same.
+    if (!src || !okUrl(src.url)) return "";
+    const label = escapeHtml(src.title || src.url);
+    return `<a class="cite" href="${escapeAttr(src.url)}" target="_blank" rel="noopener noreferrer" title="${escapeAttr(src.title || src.url)}" aria-label="Source ${escapeHtml(String(num))}: ${label}">[${num}]</a>`;
+  };
+  const renderGroup = (inner) => {
+    const nums = [];
+    for (const piece of inner.split(/\s*[,;]\s*/)) {
+      const range = piece.match(/^(\d+)\s*[-–—]\s*(\d+)$/);
+      if (range) {
+        let a = Number(range[1]);
+        let b = Number(range[2]);
+        if (a > b) [a, b] = [b, a];
+        if (b - a > 12) return "";
+        for (let i = a; i <= b; i++) nums.push(i);
+      } else if (/^\d+$/.test(piece.trim())) {
+        nums.push(Number(piece.trim()));
+      } else {
+        return null;
+      }
+    }
+    if (!nums.length || nums.length > 16) return null;
+    return nums.map(linkFor).filter(Boolean).join(" ");
+  };
   return parts
     .map((part) => {
-      if (/^<(pre|code)[\s>]/i.test(part)) return part;
-      return part.replace(/\[(\d+)\]/g, (match, nStr) => {
-        const src = list[Number(nStr) - 1];
-        // Orphan markers are stripped silently: a number without its source
-        // row is meaningless junk in prose (old chats whose tool results
-        // were never persisted), and a muted placeholder would be the same.
-        if (!src || !okUrl(src.url)) return "";
-        const label = escapeHtml(src.title || src.url);
-        return `<a class="cite" href="${escapeAttr(src.url)}" target="_blank" rel="noopener noreferrer" title="${escapeAttr(src.title || src.url)}" aria-label="Source ${escapeHtml(nStr)}: ${label}">[${escapeHtml(nStr)}]</a>`;
+      if (/^<(pre|code|a)\b/i.test(part)) return part;
+      return part.replace(/\[(\d+(?:\s*(?:[,;]|[-–—])\s*\d+)*)\]/g, (match, inner) => {
+        if (/^\d+$/.test(inner)) return linkFor(Number(inner));
+        const out = renderGroup(inner);
+        return out === null ? match : out;
       });
     })
     .join("");
@@ -2247,7 +2288,7 @@ export function sourcesRowHtml(sources) {
   if (!sources.length) return "";
   const domainOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
   const items = sources.slice(0, 8).map((src, i) => {
-    const n = src.n || i + 1;
+    const n = i + 1;
     const dom = domainOf(src.url || "");
     const fav = dom ? `https://www.google.com/s2/favicons?domain=${encodeURIComponent(dom)}&sz=16` : "";
     return `<a class="src-card" href="${escapeAttr(src.url || "#")}" target="_blank" rel="noopener noreferrer" title="${escapeAttr(src.title || src.url || "")}"><span class="src-n">${n}</span>${fav ? `<img class="src-fav" src="${escapeAttr(fav)}" alt="" loading="lazy">` : ""}<span class="src-t">${escapeHtml(src.title || dom || src.url || "Source")}</span><span class="src-d">${escapeHtml(dom)}</span></a>`;
@@ -3197,7 +3238,7 @@ async function send(text, presetFiles) {
         const lastWrap = $("#messages").lastElementChild;
         const visibleBubble = lastWrap && typeof lastWrap.querySelector === "function" ? lastWrap.querySelector(".bubble") : null;
         if (visibleBubble) bubble = visibleBubble;
-        if (bubble) paintStreamBubble(bubble, assistant.content, streamPaintState);
+        if (bubble) paintStreamBubble(bubble, assistant.content, streamPaintState, Array.isArray(assistant.sources) ? assistant.sources : []);
         // Preview OFF: skip the live think-body paint entirely (the block
         // stays open with its static "Thinking…" label; the reasoning still
         // accumulates and the final collapsed block is identical).
@@ -3205,7 +3246,7 @@ async function send(text, presetFiles) {
           if (thinkEl.isConnected !== false) {
             const stick =
               thinkBody.scrollHeight - thinkBody.scrollTop - thinkBody.clientHeight < 40;
-            paintStreamBubble(thinkBody, assistant.reasoning, thinkPaintState);
+            paintStreamBubble(thinkBody, assistant.reasoning, thinkPaintState, []);
             if (stick) thinkBody.scrollTop = thinkBody.scrollHeight;
           }
         }
@@ -3262,6 +3303,11 @@ async function send(text, presetFiles) {
         thinkLabel.textContent = `Using ${name}…`;
         setMascot("working");
       },
+      onSources: (sources) => {
+        assistant.sources = Array.isArray(sources) ? sources.slice() : [];
+        streamPaintState.sourcesKey = null;
+        queuePaint();
+      },
     });
 
     break; // success: exit attempt loop
@@ -3284,6 +3330,12 @@ async function send(text, presetFiles) {
       attemptMeta = next;
       assistant.content = "";
       assistant.reasoning = "";
+      delete assistant.sources;
+      streamPaintState.stable = null;
+      streamPaintState.html = "";
+      streamPaintState.sourcesKey = null;
+      thinkPaintState.stable = null;
+      thinkPaintState.html = "";
       toast(`⚠ ${gateway.name} failed (${kind || "error"}) — retrying on ${next.gate}/${next.id}`, "info", 3500);
       continue;
     }
@@ -5996,6 +6048,10 @@ fill();
 ];
 const MINI_APP_BASE_STYLE =
   "<style>html,body{margin:0;padding:0}body{font-family:system-ui,-apple-system,'Segoe UI',sans-serif;padding:16px;line-height:1.45}</style>";
+// Appended at the END of <head> so it wins over app CSS that pins height:100vh
+// or overflow:hidden; long Mini Apps must always be scrollable inside the frame.
+const MINI_APP_SCROLL_STYLE =
+  "<style id=\"freechat-miniapp-scroll\">html,body{height:auto!important;min-height:100%!important;max-width:100%!important;overflow-y:auto!important;overflow-x:auto!important;-webkit-overflow-scrolling:touch}body{overscroll-behavior:contain}</style>";
 
 function miniAppCspMeta() {
   return `<meta http-equiv="Content-Security-Policy" content="${MINI_APP_CSP}">`;
@@ -6003,12 +6059,20 @@ function miniAppCspMeta() {
 export function normalizeMiniAppHtml(code) {
   const src = String(code || "").trim();
   const meta = miniAppCspMeta();
+  const headBits = meta + MINI_APP_BASE_STYLE;
+  const withScroll = (html) => (/<\/head\s*>/i.test(html)
+    ? html.replace(/<\/head\s*>/i, (m) => MINI_APP_SCROLL_STYLE + m)
+    : html);
   if (/<html[\s>]/i.test(src) || /<!doctype/i.test(src)) {
-    if (/<head[^>]*>/i.test(src)) return src.replace(/<head[^>]*>/i, (m) => m + meta + MINI_APP_BASE_STYLE);
-    if (/<html[^>]*>/i.test(src)) return src.replace(/<html[^>]*>/i, (m) => m + `<head>${meta}${MINI_APP_BASE_STYLE}</head>`);
-    return `<!doctype html><html><head>${meta}${MINI_APP_BASE_STYLE}</head><body>${src}</body></html>`;
+    if (/<head[^>]*>/i.test(src)) {
+      const opened = src.replace(/<head[^>]*>/i, (m) => m + headBits);
+      if (/<\/head\s*>/i.test(opened)) return withScroll(opened);
+      return opened.replace(/<head[^>]*>/i, (m) => m + MINI_APP_SCROLL_STYLE);
+    }
+    if (/<html[^>]*>/i.test(src)) return src.replace(/<html[^>]*>/i, (m) => m + `<head>${headBits}${MINI_APP_SCROLL_STYLE}</head>`);
+    return `<!doctype html><html><head>${headBits}${MINI_APP_SCROLL_STYLE}</head><body>${src}</body></html>`;
   }
-  return `<!doctype html><html><head><meta charset="utf-8">${meta}${MINI_APP_BASE_STYLE}</head><body>${src}</body></html>`;
+  return `<!doctype html><html><head><meta charset="utf-8">${headBits}${MINI_APP_SCROLL_STYLE}</head><body>${src}</body></html>`;
 }
 export function miniAppTitle(code) {
   const src = String(code || "");
