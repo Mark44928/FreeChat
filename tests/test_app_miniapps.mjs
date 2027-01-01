@@ -118,6 +118,11 @@ check("html without head gets one injected", app.normalizeMiniAppHtml(noHead).in
     scrolled.includes("overflow-y:auto!important") && !scrolled.includes("height:auto!important"));
   check("storage shim is injected after CSP and before app scripts",
     scrolled.includes("freechat-miniapp-shim") && scrolled.indexOf("Content-Security-Policy") < scrolled.indexOf("freechat-miniapp-shim") && scrolled.includes("localStorage") && scrolled.includes("defineProperty"));
+  check("clipped inner containers are unlocked for scrolling",
+    scrolled.includes("freechat-miniapp-scrollfix") && scrolled.indexOf("freechat-miniapp-scrollfix") < scrolled.lastIndexOf("</body>") &&
+    scrolled.includes("scrollHeight") && scrolled.includes("overflow-y") && scrolled.includes("important"));
+  const noBodyClose = app.normalizeMiniAppHtml("<!doctype html><html><head><title>X</title></head><body><main>long</main>");
+  check("scroll fix is appended when body has no closing tag", noBodyClose.includes("freechat-miniapp-scrollfix") && noBodyClose.endsWith("</script>"));
   const cssSrc = readFileSync(new URL("../css/styles.css", import.meta.url), "utf8");
   check("sheet body is constrained so code view/iframe scroll instead of truncating",
     /\.miniapp-body \{[^}]*flex: 1 1 0[^}]*min-height: 0[^}]*overflow: hidden/.test(cssSrc) &&

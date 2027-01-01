@@ -6088,6 +6088,10 @@ const MINI_APP_SHIM =
 // Never override height: full-screen canvas games size height:100% from it.
 const MINI_APP_SCROLL_STYLE =
   "<style id=\"freechat-miniapp-scroll\">html,body{min-height:100%;max-width:100%;overflow-y:auto!important;overflow-x:auto!important;-webkit-overflow-scrolling:touch}body{overscroll-behavior:contain}</style>";
+// Some long apps clip inside a height:100vh wrapper with overflow:hidden. Unlock
+// only containers that actually overflow; full-screen canvas/game layouts stay
+// untouched (no height override, no scrollbars when content fits).
+const MINI_APP_SCROLL_SCRIPT = `<script id="freechat-miniapp-scrollfix">(function(){function scan(){try{var els=[document.documentElement,document.body].concat(Array.prototype.slice.call(document.querySelectorAll("body *")));for(var i=0;i<els.length;i++){var el=els[i];if(!el||el.nodeType!==1)continue;var cs=getComputedStyle(el);var oy=cs.overflowY;if((oy==="hidden"||oy==="clip")&&el.scrollHeight>el.clientHeight+4){el.style.setProperty("overflow-y","auto","important");el.style.setProperty("-webkit-overflow-scrolling","touch");}}}catch(e){}}var t=null;function later(){clearTimeout(t);t=setTimeout(scan,60)}if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",scan);window.addEventListener("load",scan);window.addEventListener("resize",later);try{if(window.MutationObserver){var o=new MutationObserver(later);if(document.body)o.observe(document.body,{childList:true,subtree:true});}}catch(e){}scan();setTimeout(scan,150);setTimeout(scan,600);setTimeout(scan,1500);})();</script>`;
 
 function miniAppCspMeta() {
   return `<meta http-equiv="Content-Security-Policy" content="${MINI_APP_CSP}">`;
@@ -6096,19 +6100,22 @@ export function normalizeMiniAppHtml(code) {
   const src = String(code || "").trim();
   const meta = miniAppCspMeta();
   const headBits = meta + MINI_APP_SHIM + MINI_APP_BASE_STYLE;
-  const withScroll = (html) => (/<\/head\s*>/i.test(html)
-    ? html.replace(/<\/head\s*>/i, (m) => MINI_APP_SCROLL_STYLE + m)
-    : html);
+  const finish = (html) => {
+    let out = html;
+    if (/<\/head\s*>/i.test(out)) out = out.replace(/<\/head\s*>/i, (m) => MINI_APP_SCROLL_STYLE + m);
+    else out = out.replace(/<head[^>]*>/i, (m) => m + MINI_APP_SCROLL_STYLE);
+    if (/<\/body\s*>/i.test(out)) out = out.replace(/<\/body\s*>/i, (m) => MINI_APP_SCROLL_SCRIPT + m);
+    else out += MINI_APP_SCROLL_SCRIPT;
+    return out;
+  };
   if (/<html[\s>]/i.test(src) || /<!doctype/i.test(src)) {
     if (/<head[^>]*>/i.test(src)) {
-      const opened = src.replace(/<head[^>]*>/i, (m) => m + headBits);
-      if (/<\/head\s*>/i.test(opened)) return withScroll(opened);
-      return opened.replace(/<head[^>]*>/i, (m) => m + MINI_APP_SCROLL_STYLE);
+      return finish(src.replace(/<head[^>]*>/i, (m) => m + headBits));
     }
-    if (/<html[^>]*>/i.test(src)) return src.replace(/<html[^>]*>/i, (m) => m + `<head>${headBits}${MINI_APP_SCROLL_STYLE}</head>`);
-    return `<!doctype html><html><head>${headBits}${MINI_APP_SCROLL_STYLE}</head><body>${src}</body></html>`;
+    if (/<html[^>]*>/i.test(src)) return finish(src.replace(/<html[^>]*>/i, (m) => m + `<head>${headBits}</head>`));
+    return finish(`<!doctype html><html><head>${headBits}</head><body>${src}</body></html>`);
   }
-  return `<!doctype html><html><head><meta charset="utf-8">${headBits}${MINI_APP_SCROLL_STYLE}</head><body>${src}</body></html>`;
+  return finish(`<!doctype html><html><head><meta charset="utf-8">${headBits}</head><body>${src}</body></html>`);
 }
 export function miniAppTitle(code) {
   const src = String(code || "");
