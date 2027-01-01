@@ -271,7 +271,7 @@ export function shouldRetryEmpty({ finish, text, calls, reasoning, stage }) {
 export const EMPTY_RETRY_CAPS = [16384, 32768, 65536];
 
 export async function streamChat(opts) {
-  const {
+  let {
     gateway,
     model,
     messages,
@@ -456,6 +456,13 @@ export async function streamChat(opts) {
           delete body.tool_config;
           delete body.include_server_side_tool_invocations;
         }
+        continue;
+      }
+      // Tool-less models reject the tools array with a 400; drop it once and retry.
+      if (useTools && /\btools?\b/i.test(text) && /(not supported|unsupported|does not support|not allowed)/i.test(text)) {
+        useTools = false;
+        delete body.tools;
+        delete body.tool_choice;
         continue;
       }
       const oCode = gateway.id === "zai" ? zaiOverloadCode(text) : null;

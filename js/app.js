@@ -772,6 +772,7 @@ function topUpCaps(gw, m) {
       if (hit[c] && !caps.includes(c)) caps.push(c);
     }
   }
+  if (!maxOut && gw.defaultMaxOut) maxOut = gw.defaultMaxOut;
   const efforts = core.effortOptions(m, gw);
   if (!efforts.length && hit?.reasoning) {
     // Runtime metadata, not a model list: expose the standard ladder only
@@ -937,6 +938,7 @@ async function loadModels({ force = false } = {}) {
   loadGateCache();
   const perGate = {};
   const tasks = Object.values(core.GATEWAYS).map(async (gw) => {
+    let freeTierOk = !gw.freeTierUrl;
     // Keyed catalogs need the user's key; without it the group stays empty
     // until they set one in Settings (the sheet says so). OpenRouter is the
     // exception (keylessCatalog): its public catalog lists :free rows
@@ -1022,7 +1024,13 @@ async function loadModels({ force = false } = {}) {
       if (!res) throw lastErr || new Error("catalog fetch failed");
       if (!res.ok) throw new Error("HTTP " + res.status);
       const data = await res.json();
-      let rows = Array.isArray(data.data) ? data.data : Array.isArray(data) ? data : [];
+      let rows = Array.isArray(data.data)
+        ? data.data
+        : Array.isArray(data.models)
+          ? data.models
+          : Array.isArray(data)
+            ? data
+            : [];
       rows = rows.map((m) => (m && !m.id && m.name ? { ...m, id: m.name } : m));
       if (gw.id === "tokenharbor") {
         try {
@@ -1038,6 +1046,26 @@ async function loadModels({ force = false } = {}) {
             }
           }
         } catch { /* catalog still works without the allowance endpoint */ }
+      }
+      // Synap: the public free-tier metadata names the free model; fetch it
+      // through the CORS relays because the endpoint itself sends no CORS
+      // headers (no key or prompt rides this request).
+      if (gw.freeTierUrl) {
+        try {
+          const proxies = gw.freeTierProxyGets && gw.freeTierProxyGets.length ? gw.freeTierProxyGets : [""];
+          let fd = null;
+          for (const px of proxies) {
+            try {
+              const fr = await fetchWithTimeout(core.proxyUrl(px, gw.freeTierUrl), {});
+              if (fr.ok) { fd = await fr.json(); break; }
+            } catch { /* try the next relay */ }
+          }
+          const ids = core.freeTierModelIds(fd);
+          if (ids.length) {
+            freeTierOk = true;
+            rows = rows.map((m) => (ids.includes(String((m && m.id) || "")) ? { ...m, _freeTier: true } : m));
+          }
+        } catch { /* fail closed: no free rows without metadata */ }
       }
       // MegaNova: free-tagged $0 rows include Tier-2-only models (0/day on
       // Tier 1). When a key is set, the authenticated per-user limits say
@@ -1058,8 +1086,11 @@ async function loadModels({ force = false } = {}) {
         }
       }
       // Cache AFTER enrichment so the saved rows keep the per-account limits.
-      gateCache[gw.id] = { at: Date.now(), rows };
-      saveGateCache();
+      // Do not cache a Synap catalog whose free-tier metadata failed: retry next load.
+      if (freeTierOk) {
+        gateCache[gw.id] = { at: Date.now(), rows };
+        saveGateCache();
+      }
       perGate[gw.id] = mapCatalogRows(gw, rows);
     } catch (err) {
       // Stale rows already mapped above stay; cold failure = empty group.
