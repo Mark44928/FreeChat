@@ -8,8 +8,9 @@
 // in-memory set on quota. Secret and shared chats are never persisted here
 // (same invariant as storableChats()).
 const DB_NAME = "freechat";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE = "chats";
+const MINIAPP_STORE = "miniapps";
 const MAX_SAVED = 60;
 
 export function idbAvailable() {
@@ -68,6 +69,7 @@ function openDb(factory) {
       try {
         const db = req.result;
         if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE, { keyPath: "id" });
+        if (!db.objectStoreNames.contains(MINIAPP_STORE)) db.createObjectStore(MINIAPP_STORE, { keyPath: "id" });
       } catch (e) {
         reject(e);
       }
@@ -150,4 +152,62 @@ async function writeRows(rows, factory) {
 
 export async function clearFullChats(factory = globalThis.indexedDB) {
   return saveFullChats([], factory);
+}
+
+// Mini Apps live in the same on-device DB so a full localStorage mirror can
+// never lose them. Null when IndexedDB is unavailable or failed.
+export async function loadSavedMiniApps(factory = globalThis.indexedDB) {
+  if (!factory) return null;
+  let db = null;
+  try {
+    db = await openDb(factory);
+    const tx = db.transaction(MINIAPP_STORE, "readonly");
+    const req = tx.objectStore(MINIAPP_STORE).getAll();
+    const rows = await new Promise((resolve, reject) => {
+      req.onsuccess = () => resolve(req.result || []);
+      req.onerror = () => reject(req.error || new Error("idb getAll failed"));
+    });
+    return Array.isArray(rows) ? rows : [];
+  } catch {
+    return null;
+  } finally {
+    try {
+      db?.close?.();
+    } catch {
+      /* no-op */
+    }
+  }
+}
+
+let miniappWriteChain = Promise.resolve();
+export function saveSavedMiniApps(list, factory = globalThis.indexedDB) {
+  if (!factory) return Promise.resolve(false);
+  const rows = (Array.isArray(list) ? list : []).filter((a) => a && a.id);
+  const run = miniappWriteChain.then(
+    () => writeMiniAppRows(rows, factory),
+    () => writeMiniAppRows(rows, factory)
+  );
+  miniappWriteChain = run.catch(() => false);
+  return run;
+}
+
+async function writeMiniAppRows(rows, factory) {
+  let db = null;
+  try {
+    db = await openDb(factory);
+    const tx = db.transaction(MINIAPP_STORE, "readwrite");
+    const st = tx.objectStore(MINIAPP_STORE);
+    st.clear();
+    for (const row of rows) st.put(row);
+    await txDone(tx);
+    return true;
+  } catch {
+    return false;
+  } finally {
+    try {
+      db?.close?.();
+    } catch {
+      /* no-op */
+    }
+  }
 }

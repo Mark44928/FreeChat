@@ -83,7 +83,7 @@ const mdSrc = readFileSync(new URL("../js/markdown.js", import.meta.url), "utf8"
 const coreSrc = readFileSync(new URL("../js/core.js", import.meta.url), "utf8");
 
 // Contract checks.
-check("mini app sheet + library markup present", ["miniapp-sheet", "miniapp-frame", "miniapp-code", "miniapp-code-btn", "miniapp-reload", "miniapp-copy", "miniapp-download", "miniapp-close", "apps-open", "apps-sheet", "apps-list"].every((id) => html.includes(`id="${id}"`)));
+check("mini app sheet + library markup present", ["miniapp-sheet", "miniapp-frame", "miniapp-code", "miniapp-code-btn", "miniapp-save", "miniapp-reload", "miniapp-copy", "miniapp-download", "miniapp-close", "apps-open", "apps-sheet", "apps-list"].every((id) => html.includes(`id="${id}"`)));
 const sandboxAttr = (html.match(/id="miniapp-frame"[^>]*sandbox="([^"]+)"/) || html.match(/sandbox="([^"]+)"[^>]*id="miniapp-frame"/) || [])[1] || "";
 check("preview iframe is sandboxed without same-origin", sandboxAttr.includes("allow-scripts") && !sandboxAttr.includes("allow-same-origin") && !sandboxAttr.includes("allow-top-navigation"));
 check("html fences get a Run app button", mdSrc.includes("app-run-btn") && mdSrc.includes('data-app-run') && mdSrc.includes('lower === "html"') && mdSrc.includes('lower === "mini-app"'));
@@ -115,7 +115,9 @@ check("html without head gets one injected", app.normalizeMiniAppHtml(noHead).in
   const scrollIdx = scrolled.indexOf('freechat-miniapp-scroll');
   check("scroll-safety style is appended after app CSS (long apps can scroll)",
     scrollIdx > scrolled.indexOf("overflow:hidden") && scrollIdx < scrolled.lastIndexOf("</head>") &&
-    scrolled.includes("overflow-y:auto!important") && scrolled.includes("height:auto!important"));
+    scrolled.includes("overflow-y:auto!important") && !scrolled.includes("height:auto!important"));
+  check("storage shim is injected after CSP and before app scripts",
+    scrolled.includes("freechat-miniapp-shim") && scrolled.indexOf("Content-Security-Policy") < scrolled.indexOf("freechat-miniapp-shim") && scrolled.includes("localStorage") && scrolled.includes("defineProperty"));
   const cssSrc = readFileSync(new URL("../css/styles.css", import.meta.url), "utf8");
   check("sheet body is constrained so code view/iframe scroll instead of truncating",
     /\.miniapp-body \{[^}]*flex: 1 1 0[^}]*min-height: 0[^}]*overflow: hidden/.test(cssSrc) &&
@@ -167,6 +169,8 @@ app.toggleMiniAppCode();
 check("Code toggle shows source and hides preview", pre.hidden === false && frame.hidden === true && getEl("#miniapp-code-btn").textContent === "Preview");
 app.toggleMiniAppCode();
 check("Second toggle returns to preview", pre.hidden === true && frame.hidden === false && getEl("#miniapp-code-btn").textContent === "Code");
+const savedFromSheet = app.saveMiniAppToLibrary();
+check("Save to library button persists the active app", savedFromSheet === true && app.loadMiniApps().some((a) => a.title === "Calc") && appSrc.includes("saveMiniAppToLibrary") && appSrc.includes('$("#miniapp-save")'));
 app.closeMiniApp();
 check("closeMiniApp closes the sheet", !sheet.classList.contains("open"));
 

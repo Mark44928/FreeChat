@@ -2,7 +2,7 @@
 import * as core from "./core.js";
 import { renderMarkdown, wireCopyButtons, highlightCode } from "./markdown.js";
 import { streamChat, ChatError, buildMessages } from "./chat.js";
-import { idbAvailable, loadFullChats, saveFullChats } from "./idb.js";
+import { idbAvailable, loadFullChats, saveFullChats, loadSavedMiniApps, saveSavedMiniApps } from "./idb.js";
 import * as githubMcp from "./github-mcp.js";
 import * as wolframMcp from "./wolfram-mcp.js";
 import * as timed from "./timed-themes.js";
@@ -6078,10 +6078,16 @@ fill();
 ];
 const MINI_APP_BASE_STYLE =
   "<style>html,body{margin:0;padding:0}body{font-family:system-ui,-apple-system,'Segoe UI',sans-serif;padding:16px;line-height:1.45}</style>";
+// Some generated apps touch localStorage even though the opaque sandbox makes
+// it throw. Give them an in-memory Storage shim so one getItem call cannot
+// brick the whole app; it never reaches the parent origin's storage.
+const MINI_APP_SHIM =
+  "<script id=\"freechat-miniapp-shim\">(function(){function m(){var s={};return{getItem:function(k){return Object.prototype.hasOwnProperty.call(s,k)?s[k]:null},setItem:function(k,v){s[k]=String(v)},removeItem:function(k){delete s[k]},clear:function(){s={}},key:function(i){return Object.keys(s)[i]||null},get length(){return Object.keys(s).length}}}try{window.localStorage.getItem('__fc');}catch(e){var ls=m(),ss=m();try{Object.defineProperty(window,'localStorage',{configurable:true,value:ls})}catch(e2){}try{Object.defineProperty(window,'sessionStorage',{configurable:true,value:ss})}catch(e3){}}})();</script>";
 // Appended at the END of <head> so it wins over app CSS that pins height:100vh
 // or overflow:hidden; long Mini Apps must always be scrollable inside the frame.
+// Never override height: full-screen canvas games size height:100% from it.
 const MINI_APP_SCROLL_STYLE =
-  "<style id=\"freechat-miniapp-scroll\">html,body{height:auto!important;min-height:100%!important;max-width:100%!important;overflow-y:auto!important;overflow-x:auto!important;-webkit-overflow-scrolling:touch}body{overscroll-behavior:contain}</style>";
+  "<style id=\"freechat-miniapp-scroll\">html,body{min-height:100%;max-width:100%;overflow-y:auto!important;overflow-x:auto!important;-webkit-overflow-scrolling:touch}body{overscroll-behavior:contain}</style>";
 
 function miniAppCspMeta() {
   return `<meta http-equiv="Content-Security-Policy" content="${MINI_APP_CSP}">`;
@@ -6089,7 +6095,7 @@ function miniAppCspMeta() {
 export function normalizeMiniAppHtml(code) {
   const src = String(code || "").trim();
   const meta = miniAppCspMeta();
-  const headBits = meta + MINI_APP_BASE_STYLE;
+  const headBits = meta + MINI_APP_SHIM + MINI_APP_BASE_STYLE;
   const withScroll = (html) => (/<\/head\s*>/i.test(html)
     ? html.replace(/<\/head\s*>/i, (m) => MINI_APP_SCROLL_STYLE + m)
     : html);
@@ -6112,31 +6118,66 @@ export function miniAppTitle(code) {
   const clean = raw.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
   return clean ? clean.slice(0, 60) : "Mini App";
 }
+function cleanMiniApps(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  const seen = new Set();
+  for (const a of raw) {
+    if (!a || typeof a !== "object") continue;
+    const id = typeof a.id === "string" && a.id.trim() ? a.id.trim() : "";
+    const title = typeof a.title === "string" ? a.title.trim().slice(0, 80) : "";
+    const code = typeof a.code === "string" ? a.code.slice(0, 500000) : "";
+    const version = Number.isFinite(Number(a.version)) && Number(a.version) > 0 ? Math.floor(Number(a.version)) : 1;
+    if (!id || !title || !code.trim() || seen.has(id)) continue;
+    seen.add(id);
+    out.push({ id, title: title || "Mini App", code, version, ts: Number(a.ts) || 0 });
+    if (out.length >= MINI_APP_CAP) break;
+  }
+  return out;
+}
+let miniAppMemory = null; // set only when localStorage writes fail (quota/private mode)
 export function loadMiniApps() {
+  if (miniAppMemory) return cleanMiniApps(miniAppMemory);
   try {
-    const raw = JSON.parse(store.get(LS.miniapps) || "[]");
-    if (!Array.isArray(raw)) return [];
-    const out = [];
-    const seen = new Set();
-    for (const a of raw) {
-      if (!a || typeof a !== "object") continue;
-      const id = typeof a.id === "string" && a.id.trim() ? a.id.trim() : "";
-      const title = typeof a.title === "string" ? a.title.trim().slice(0, 80) : "";
-      const code = typeof a.code === "string" ? a.code.slice(0, 500000) : "";
-      const version = Number.isFinite(Number(a.version)) && Number(a.version) > 0 ? Math.floor(Number(a.version)) : 1;
-      if (!id || !title || !code.trim() || seen.has(id)) continue;
-      seen.add(id);
-      out.push({ id, title: title || "Mini App", code, version, ts: Number(a.ts) || 0 });
-      if (out.length >= MINI_APP_CAP) break;
-    }
-    return out;
+    return cleanMiniApps(JSON.parse(store.get(LS.miniapps) || "[]"));
   } catch {
     return [];
   }
 }
+function writeMiniAppMirror(list) {
+  let ok = true;
+  try {
+    if (list.length) localStorage.setItem(LS.miniapps, JSON.stringify(list));
+    else localStorage.removeItem(LS.miniapps);
+  } catch {
+    ok = false;
+  }
+  miniAppMemory = ok ? null : list.slice();
+  return ok;
+}
 function persistMiniApps(list) {
-  if (list.length) store.set(LS.miniapps, JSON.stringify(list));
-  else store.remove(LS.miniapps);
+  const trimmed = list.slice(0, MINI_APP_CAP);
+  const mirrorOk = writeMiniAppMirror(trimmed);
+  if (idbAvailable()) saveSavedMiniApps(trimmed).catch(() => {});
+  return mirrorOk || idbAvailable();
+}
+async function hydrateMiniAppsFromIdb() {
+  const stored = await loadSavedMiniApps();
+  if (stored === null) return;
+  const local = loadMiniApps();
+  if (!stored.length) {
+    if (local.length) saveSavedMiniApps(local).catch(() => {});
+    return;
+  }
+  const byId = new Map();
+  for (const a of [...local, ...cleanMiniApps(stored)]) {
+    if (!a || !a.id) continue;
+    const prev = byId.get(a.id);
+    if (!prev || (a.ts || 0) >= (prev.ts || 0)) byId.set(a.id, a);
+  }
+  const merged = [...byId.values()].sort((a, b) => (b.ts || 0) - (a.ts || 0)).slice(0, MINI_APP_CAP);
+  writeMiniAppMirror(merged);
+  saveSavedMiniApps(merged).catch(() => {});
 }
 export function saveMiniApp(code) {
   const src = String(code || "").trim();
@@ -6155,6 +6196,24 @@ export function saveMiniApp(code) {
   list.unshift(entry);
   persistMiniApps(list.slice(0, MINI_APP_CAP));
   return entry;
+}
+export function saveMiniAppToLibrary() {
+  if (!activeMiniApp) return false;
+  const entry = saveMiniApp(activeMiniApp.code);
+  if (!entry) {
+    toast("Could not save this Mini App.", "error");
+    return false;
+  }
+  activeMiniApp = entry;
+  renderMiniAppSheet();
+  renderMiniAppsList();
+  const durable = !miniAppMemory || idbAvailable();
+  toast(
+    durable ? "Saved to Mini Apps library." : "Saved for this session only — browser storage is full.",
+    durable ? "ok" : "error",
+    2200
+  );
+  return true;
 }
 export function deleteMiniApp(id) {
   const list = loadMiniApps();
@@ -6773,6 +6832,7 @@ function wire() {
   });
   $("#miniapp-close")?.addEventListener("click", closeMiniApp);
   $("#miniapp-code-btn")?.addEventListener("click", toggleMiniAppCode);
+  $("#miniapp-save")?.addEventListener("click", saveMiniAppToLibrary);
   $("#miniapp-reload")?.addEventListener("click", reloadMiniApp);
   $("#miniapp-copy")?.addEventListener("click", copyMiniAppCode);
   $("#miniapp-download")?.addEventListener("click", downloadMiniApp);
@@ -7000,6 +7060,7 @@ async function boot() {
   syncCustomBox();
   wire();
   await hydrateChatsFromIdb();
+  await hydrateMiniAppsFromIdb();
   draftMem = loadDrafts(); // sidebar pills; the composer itself stays blank on boot
   const sharedLoaded = loadSharedFromHash();
   if (!sharedLoaded) {

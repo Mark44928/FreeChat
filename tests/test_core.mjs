@@ -1027,6 +1027,14 @@ function makeFakeIdb() {
   check("idb open failure returns null/false instead of throwing",
     (await idb.loadFullChats(broken)) === null && (await idb.saveFullChats([chat], broken)) === false);
 }
+{
+  const fake = makeFakeIdb();
+  const list = [{ id: "ma1", title: "Calc", code: "<h1>Calc</h1>", version: 2, ts: 9 }];
+  const ok = await idb.saveSavedMiniApps(list, fake);
+  const got = await idb.loadSavedMiniApps(fake);
+  check("idb round-trips mini apps", ok === true && Array.isArray(got) && got.length === 1 && got[0].title === "Calc" && got[0].version === 2);
+  check("idb mini apps degrade cleanly", (await idb.loadSavedMiniApps(undefined)) === null && (await idb.saveSavedMiniApps(list, undefined)) === false);
+}
 check("chat persistence: IDB backup + hydration + non-destructive quota path",
   appSrc.includes('from "./idb.js"') &&
   appSrc.includes("saveFullChats(state.chats)") &&
@@ -1034,6 +1042,10 @@ check("chat persistence: IDB backup + hydration + non-destructive quota path",
   appSrc.includes("state.chats = mergeChatsById(full, state.chats);") &&
   !appSrc.includes("state.chats = state.chats.slice(0, 10)") &&
   !appSrc.includes("state.chats = active ? [active] : [];"));
+check("mini app persistence has IDB backup + hydration fallback",
+  appSrc.includes("loadSavedMiniApps") && appSrc.includes("saveSavedMiniApps") &&
+  appSrc.includes("await hydrateMiniAppsFromIdb();") && appSrc.includes("writeMiniAppMirror") &&
+  readFileSync(join(ROOT, "js/idb.js"), "utf8").includes("MINIAPP_STORE = \"miniapps\""));
 check("service worker precaches js/idb.js", /SHELL = \[[\s\S]*?\.\/js\/idb\.js/.test(readFileSync(join(ROOT, "sw.js"), "utf8")));
 
 // ---------- GitHub MCP client (remote server, runtime tool discovery) ----------
