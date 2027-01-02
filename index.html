@@ -146,6 +146,11 @@
       <span class="settings-head-note">Free · No login</span>
     </div>
     <div class="settings-body" id="settings-body">
+      <section class="set-group prochat-group" id="prochat-group" aria-labelledby="set-prochat" hidden>
+        <h2 id="set-prochat">ProChat <small>totally real</small></h2>
+        <button class="prochat-buy" id="buy-prochat" type="button">Buy ProChat — $12/month</button>
+        <p class="set-hint">Unlimited context, 900 IQ mode, zero rate limits, emotional support.</p>
+      </section>
       <section class="set-group" aria-labelledby="set-appearance">
         <h2 id="set-appearance">Appearance</h2>
         <label class="set-row"><span>Theme</span><select id="theme">
@@ -487,6 +492,15 @@
   </div>
 </div>
 <div class="sr-status" id="sr-status" role="status" aria-live="polite"></div>
+<div class="sheet prochat-sheet" id="prochat-sheet" role="alertdialog" aria-modal="true" aria-labelledby="prochat-title" aria-hidden="true">
+  <div class="sheet-panel prochat-panel">
+    <div class="sheet-head"><strong id="prochat-title">ProChat — $12/month</strong></div>
+    <p class="prochat-body">You can buy it when pigs fly.</p>
+    <div class="break-actions">
+      <button class="primary" id="prochat-what" type="button">What??</button>
+    </div>
+  </div>
+</div>
 <div class="sheet" id="break-sheet" role="alertdialog" aria-modal="true" aria-labelledby="break-title" aria-hidden="true">
   <div class="sheet-panel">
     <div class="sheet-head"><strong id="break-title">Just checking in</strong></div>

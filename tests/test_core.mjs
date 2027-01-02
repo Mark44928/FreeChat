@@ -553,17 +553,57 @@ check("stream paint is block-aware (no full reparse per frame)", appSrc.includes
 check("model picker loading skeleton", appSrc.includes("models-loading") && appSrc.includes("skel-row"));
 check("attachment previews use hardened sandbox + sanitized svg", appSrc.includes('setAttribute("sandbox", "allow-scripts allow-forms allow-modals")') && !appSrc.includes('sandbox", "allow-scripts allow-same-origin') && !appSrc.includes("allow-scripts allow-same-origin") && appSrc.includes("svgMarkup") && appSrc.includes("DOMParser") && appSrc.includes("openPreview") && html.includes('id="preview-sheet"'));
 check("preview kinds cover html/svg/md/code/pdf", appSrc.includes('return "svg"') && appSrc.includes('return "html"') && appSrc.includes('return "md"') && appSrc.includes("preview-frame") && appSrc.includes("application/pdf"));
-check("long thinking stream scrolls and follows", readFileSync(join(ROOT, "css/styles.css"), "utf8").includes("max-height: 480px") && readFileSync(join(ROOT, "css/styles.css"), "utf8").includes("overscroll-behavior: contain") && appSrc.includes("thinkBody.scrollTop = thinkBody.scrollHeight"));
+check("long thinking stream scrolls and follows", readFileSync(join(ROOT, "css/styles.css"), "utf8").includes("max-height: 480px") && readFileSync(join(ROOT, "css/styles.css"), "utf8").includes("overscroll-behavior: contain") && appSrc.includes("scrollTopInstant(thinkBody, thinkBody.scrollHeight)"));
 check("no geolocation in app", !appSrc.includes("getCurrentPosition") && !appSrc.includes("fc-here"));
 check("old-computer theme + font styles wired", appSrc.includes('"old-computer"') && appSrc.includes("applyFont") && html.includes('id="fontstyle"') && readFileSync(join(ROOT, "css/styles.css"), "utf8").includes('[data-theme="old-computer"]') && readFileSync(join(ROOT, "css/styles.css"), "utf8").includes('[data-font="pixel"]'));
 check("jump-to-latest can be disabled in Settings", appSrc.includes("applyJump") && html.includes('id="jump-toggle"') && appSrc.includes('data-jump'));
 check("sticky scroll with jump-to-latest", appSrc.includes("scrollPinned") && appSrc.includes("jump-latest") && appSrc.includes("paintJump") && readFileSync(join(ROOT, "css/styles.css"), "utf8").includes(".jump-latest"));
-check("streamed code blocks never unpin live follow",
+check("streamed code blocks never unpin live follow (instant auto-scroll, no smooth lag)",
   appSrc.includes("const stayPinned = scrollPinned;") &&
   appSrc.includes("if (stayPinned) scrollToBottom({ force: true });") &&
-  appSrc.includes("let lastAutoScrollTop = -1;") &&
-  appSrc.includes("lastAutoScrollTop = area.scrollTop;") &&
-  appSrc.includes("Math.abs(area.scrollTop - lastAutoScrollTop) < 2 && gap > 80"));
+  appSrc.includes("function scrollTopInstant(el, top)") &&
+  appSrc.includes('el.style.scrollBehavior = "auto";') &&
+  appSrc.includes("scrollTopInstant(area, area.scrollHeight);") &&
+  appSrc.includes("scrollTopInstant(thinkBody, thinkBody.scrollHeight);") &&
+  appSrc.includes("if (scrollPinned && lastAutoScrollTop >= 0 && area.scrollTop >= lastAutoScrollTop - 2)") && appSrc.includes("lastAutoScrollTop = scrollPinned ? area.scrollTop : -1;") && !appSrc.includes("lastAutoScrollTop = -1;\n      scrollPinned = gap < 80;") &&
+  !readFileSync(join(ROOT, "css/styles.css"), "utf8").includes(".chat-scroll { flex: 1; overflow-y: auto; padding: 20px 14px 0; scroll-behavior: smooth"));
+check("auto-follow scroll bypasses CSS scroll-behavior:smooth while snapping",
+  (() => {
+    const src = appSrc.match(/function scrollTopInstant\(el, top\) \{[\s\S]*?\n\}/);
+    if (!src) return false;
+    const fn = new Function("return (" + src[0] + ")")();
+    const el = {
+      _top: 0,
+      style: {
+        scrollBehavior: "",
+        removeProperty(k) { if (k === "scroll-behavior") this.scrollBehavior = ""; },
+      },
+      get scrollTop() { return this._top; },
+      set scrollTop(v) {
+        if (this.style.scrollBehavior !== "auto") { this._lagged = true; this._top += 1; }
+        else this._top = v;
+      },
+    };
+    fn(el, 1800);
+    return el._top === 1800 && !el._lagged && el.style.scrollBehavior === "";
+  })());
+check("fluffless default layout hides decorative chrome and flattens the composer",
+  (() => {
+    const css = readFileSync(join(ROOT, "css/styles.css"), "utf8");
+    const fluff = css.slice(css.indexOf("Fluffless layout"));
+    return fluff.includes(".mascot-mini-wrap { display: none !important; }") &&
+      fluff.includes(".topbar .ctx { display: none; }") &&
+      fluff.includes(".welcome-mark { display: none; }") &&
+      fluff.includes(".welcome .lede { display: none; }") &&
+      fluff.includes(".onboard-card { display: none !important; }") &&
+      fluff.includes(".suggest .s-num { display: none; }") &&
+      fluff.includes(".composer-foot .hint { display: none; }") &&
+      fluff.includes(".suggestions {") && fluff.includes("justify-content: center") &&
+      fluff.includes(".composer {") && fluff.includes("backdrop-filter: none") &&
+      fluff.includes(".msg { animation: none; }") &&
+      html.includes('id="welcome"') && html.includes('id="suggestions"') &&
+      html.includes('id="composer-hint"') && html.includes('id="mascot-toggle"');
+  })());
 check("jump pill entrance keeps centering transform", readFileSync(join(ROOT, "css/styles.css"), "utf8").includes("@keyframes merit-in") && readFileSync(join(ROOT, "css/styles.css"), "utf8").includes("translateX(-50%) translateY"));
 check("current model resolves gate+id exactly (no cross-gate fallback)", appSrc.includes("(m) => m.id === state.model && m.gate === state.gateway") && !appSrc.includes("state.models.find((m) => m.id === state.model) ||")); 
 check("copy button shows check feedback", appSrc.includes("Copied ✓") && appSrc.includes("is-copied"));
@@ -677,6 +717,19 @@ check("seasonal particles wired (toggle + density + opacity, season themes only)
   && appSrc.includes('data-particles') && appSrc.includes('data-density') && appSrc.includes('data-opacity')
   && cssText.includes('--flake-peak') && cssText.includes('--leaf-peak'));
 check("first-run onboarding card + dismissal", html.includes('id="onboard-card"') && html.includes('id="onboard-dismiss"') && appSrc.includes("fc-onboarded") && appSrc.includes("state.onboarded"));
+check("April Fools ProChat appears only on local April 1",
+  core.isAprilFools(new Date(2027, 3, 1, 12)) === true &&
+  core.isAprilFools(new Date(2027, 3, 2, 12)) === false &&
+  core.isAprilFools(new Date(2027, 2, 31, 12)) === false &&
+  core.isAprilFools(new Date(2026, 3, 1, 0)) === true);
+check("April Fools ProChat settings offer, punchline and What?? dismiss are wired",
+  html.includes('id="prochat-group"') && html.includes("Buy ProChat — $12/month") &&
+  html.includes("You can buy it when pigs fly.") &&
+  html.includes('id="prochat-sheet"') && html.includes(">What??<") &&
+  appSrc.includes("syncProChatEasterEgg") && appSrc.includes("core.isAprilFools(now)") &&
+  appSrc.includes("openProChat") && appSrc.includes("closeProChat") &&
+  appSrc.includes('id === "prochat-sheet"') &&
+  readFileSync(join(ROOT, "css/styles.css"), "utf8").includes(".prochat-buy"));
 check("per-message token counts mirror the meter", appSrc.includes("function msgTokens") && appSrc.includes("msg-count") && appSrc.includes("chars += 3600"));
 check("deleteMessage + importChatsFromFile defined", (() => { const defined = new Set([...appSrc.matchAll(/(?:async\s+)?function\s+([A-Za-z_$][\w$]*)/g)].map((m) => m[1])); return defined.has("deleteMessage") && defined.has("importChatsFromFile") && defined.has("msgTokens") && defined.has("countHtml"); })());
 

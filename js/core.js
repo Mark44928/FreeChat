@@ -1539,6 +1539,11 @@ export function contextState(used, limit) {
   return { used, limit, ratio, level };
 }
 
+// Device-local April 1 check for seasonal jokes / easter eggs.
+export function isAprilFools(date = new Date()) {
+  return date.getMonth() === 3 && date.getDate() === 1;
+}
+
 // --- Current date/time (baked per request) ---
 // Date at the START of the system prompt (stable daily prefix), full local
 // time with IANA zone + weekday + UTC in the volatile per-turn block. The

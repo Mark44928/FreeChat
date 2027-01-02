@@ -3435,7 +3435,7 @@ async function send(text, presetFiles) {
             const stick =
               thinkBody.scrollHeight - thinkBody.scrollTop - thinkBody.clientHeight < 40;
             paintStreamBubble(thinkBody, assistant.reasoning, thinkPaintState, []);
-            if (stick) thinkBody.scrollTop = thinkBody.scrollHeight;
+            if (stick) scrollTopInstant(thinkBody, thinkBody.scrollHeight);
           }
         }
         // Once answer tokens exist onToken has collapsed the block; a
@@ -5761,21 +5761,37 @@ function ensureJumpBtn() {
     () => {
       const area = $("#chat-scroll");
       const gap = area.scrollHeight - area.scrollTop - area.clientHeight;
-      // A streamed code block can change layout right after our own snap;
-      // that scroll event is not the reader scrolling up. Re-pin instead of
-      // silently stopping the live follow.
-      if (scrollPinned && lastAutoScrollTop >= 0 && Math.abs(area.scrollTop - lastAutoScrollTop) < 2 && gap > 80) {
-        area.scrollTop = area.scrollHeight;
-        lastAutoScrollTop = area.scrollTop;
+      // Our own auto-scroll event or a layout growth (e.g. a streamed code
+      // block expanding) leaves scrollTop at/after the last snap. Keep the
+      // last snap position so later growth can still re-pin; only an actual
+      // upward move past it counts as the reader scrolling away.
+      if (scrollPinned && lastAutoScrollTop >= 0 && area.scrollTop >= lastAutoScrollTop - 2) {
+        if (gap > 80) {
+          scrollTopInstant(area, area.scrollHeight);
+          lastAutoScrollTop = area.scrollTop;
+        }
         paintJump();
         return;
       }
-      lastAutoScrollTop = -1;
       scrollPinned = gap < 80;
+      lastAutoScrollTop = scrollPinned ? area.scrollTop : -1;
       paintJump();
     },
     { passive: true }
   );
+}
+
+// Auto-follow must be instant even when the stylesheet sets scroll-behavior:
+// smooth (the jump button asks for smooth explicitly). Smooth auto-scroll
+// lags behind a growing code block, its scroll events look like the reader
+// scrolling up, and the live follow silently stops.
+function scrollTopInstant(el, top) {
+  if (!el) return;
+  const prev = el.style.scrollBehavior;
+  el.style.scrollBehavior = "auto";
+  el.scrollTop = top;
+  if (prev) el.style.scrollBehavior = prev;
+  else el.style.removeProperty("scroll-behavior");
 }
 
 function scrollToBottom({ force = false } = {}) {
@@ -5786,7 +5802,7 @@ function scrollToBottom({ force = false } = {}) {
     paintJump();
     return;
   }
-  area.scrollTop = area.scrollHeight;
+  scrollTopInstant(area, area.scrollHeight);
   lastAutoScrollTop = area.scrollTop;
   paintJump();
 }
@@ -5857,10 +5873,28 @@ function closeSheet(sheet) {
   lastOpener = null;
 }
 
+// ---------- April Fools: ProChat ----------
+// Only appears on the visitor's local April 1. The offer is a joke; the
+// button opens the punchline sheet and "What??" closes it.
+function syncProChatEasterEgg(now = new Date()) {
+  const group = $("#prochat-group");
+  if (group) group.hidden = !core.isAprilFools(now);
+}
+function openProChat() {
+  const sheet = $("#prochat-sheet");
+  if (!sheet) return;
+  openSheet(sheet, document.activeElement);
+  setTimeout(() => $("#prochat-what")?.focus?.(), 30);
+}
+function closeProChat() {
+  closeSheet($("#prochat-sheet"));
+}
+
 // ---------- settings sheet (dedicated panel; sidebar holds a launcher) ----------
 function openSettingsSheet(focusId) {
   const sheet = $("#settings-sheet");
   if (!sheet) return;
+  syncProChatEasterEgg();
   openSheet(sheet, document.activeElement);
   renderKeyFields();
   renderGithubStatus();
@@ -7064,6 +7098,9 @@ function wire() {
   }
   $("#settings-open")?.addEventListener("click", () => openSettingsSheet());
   $("#settings-close")?.addEventListener("click", closeSettingsSheet);
+  $("#buy-prochat")?.addEventListener("click", openProChat);
+  $("#prochat-what")?.addEventListener("click", closeProChat);
+  $("#prochat-sheet")?.addEventListener("click", (e) => { if (e.target.id === "prochat-sheet") closeProChat(); });
   wireInstall();
   $("#settings-sheet")?.addEventListener("click", (e) => {
     if (e.target.id === "settings-sheet") closeSettingsSheet();
@@ -7147,6 +7184,7 @@ function wire() {
       closePreview();
       closeChatMenus();
       closeModelSheet();
+      closeProChat();
       closeSettingsSheet();
       closeBreakReminderSheet();
       closeImageViewer();
@@ -7222,6 +7260,7 @@ async function boot() {
   applyParticleDensity(store.get(LS.particleDensity) || "normal");
   applyParticleOpacity(store.get(LS.particleOpacity) || "semi");
   applyHandsFree(store.get(LS.handsfree) || "off");
+  syncProChatEasterEgg();
   githubMcp.ghSetToken(store.get(LS.ghToken) || "");
   githubMcp.ghSetReadonly(store.get(LS.ghReadonly) !== "off");
   // Phones always start with the drawer closed; a stored "open" is a desktop
