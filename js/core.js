@@ -1632,6 +1632,20 @@ export function cloudflareImageUrl(model, key) {
   if (!creds.account || !creds.token || !id.startsWith("@cf/")) return "";
   return `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(creds.account)}/ai/run/${id}`;
 }
+// Workers AI image models have different input schemas. FLUX.1 schnell only
+// accepts prompt + steps (no seed/width/height); the rest take the JSON shape.
+export function cloudflareImagePayload(model, { prompt = "", seed, width, height } = {}) {
+  const id = String(model || "").trim();
+  if (id === "@cf/black-forest-labs/flux-1-schnell") {
+    return { prompt: String(prompt || ""), steps: 4 };
+  }
+  return { prompt: String(prompt || ""), seed, width, height };
+}
+
+export function cloudflareImageSquareOnly(model) {
+  return String(model || "").trim() === "@cf/black-forest-labs/flux-1-schnell";
+}
+
 
 // Keyless public Hugging Face Spaces running on ZeroGPU (anonymous daily
 // quota). Their Gradio API is CORS-clean and needs no key. Each entry names
@@ -1642,12 +1656,14 @@ export const HF_IMAGE_SPACES = [
     space: "black-forest-labs/FLUX.1-schnell",
     host: "black-forest-labs-flux-1-schnell.hf.space",
     label: "FLUX.1 schnell — Hugging Face Space (keyless demo)",
+    maxDim: 2048,
   },
   {
     id: "hf:black-forest-labs/FLUX.2-klein-4B",
     space: "black-forest-labs/FLUX.2-klein-4B",
     host: "black-forest-labs-flux-2-klein-4b.hf.space",
     label: "FLUX.2 klein 4B — Hugging Face Space (keyless demo)",
+    maxDim: 1024,
   },
 ];
 
@@ -1662,7 +1678,8 @@ export function hfImageSpace(model) {
 export function hfSpaceInferData(model, prompt, { seed = 0, width = 1024, height = 1024 } = {}) {
   const space = hfImageSpace(model);
   if (!space) return null;
-  const dim = (v, d) => Math.max(256, Math.min(2048, Math.round((Number(v) || d) / 32) * 32));
+  const maxDim = Number(space.maxDim) || 2048;
+  const dim = (v, d) => Math.max(256, Math.min(maxDim, Math.round((Number(v) || d) / 32) * 32));
   const w = dim(width, 1024);
   const h = dim(height, 1024);
   const s = Math.max(0, Math.floor(Number(seed) || 0)) % 2147483647;

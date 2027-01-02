@@ -1249,6 +1249,7 @@ const runChat = async (rounds) => {
     core.HF_IMAGE_SPACES.some((s) => s.id === "hf:black-forest-labs/FLUX.2-klein-4B" && s.host === "black-forest-labs-flux-2-klein-4b.hf.space") &&
     core.hfSpaceInferData("hf:black-forest-labs/FLUX.1-schnell", "apple", { seed: 5, width: 1024, height: 576 }).join("|") === "apple|5|false|1024|576|4" &&
     core.hfSpaceInferData("hf:black-forest-labs/FLUX.2-klein-4B", "apple", { seed: 5, width: 1024, height: 576 }).join("|") === "apple||Distilled (4 steps)|5|false|1024|576|4|1|false" &&
+    core.hfSpaceInferData("hf:black-forest-labs/FLUX.2-klein-4B", "apple", { seed: 5, width: 4096, height: 4096 }).slice(5, 7).join("x") === "1024x1024" &&
     core.hfImageSpace("hf:black-forest-labs/FLUX.1-schnell") === core.HF_IMAGE_SPACES[0] &&
     appSrc.includes("async function requestHfSpaceImage") && appSrc.includes("/gradio_api/call/infer") &&
     appSrc.includes("core.HF_IMAGE_SPACES.map(") && appSrc.includes("const hfSpace = core.hfImageSpace(pickedModel)") &&
@@ -1262,6 +1263,17 @@ const runChat = async (rounds) => {
     core.cloudflareImageUrl("@cf/black-forest-labs/flux-1-schnell", "tokonly") === "" &&
     html.includes('id="image-model"') && appSrc.includes("requestCloudflareImage") &&
     appSrc.includes("core.CF_IMAGE_MODELS.map(") && appSrc.includes("gw.proxyPosts"));
+  check("Cloudflare FLUX.1 schnell sends only prompt+steps (no seed/width/height), square-only UI, readable 4xx errors",
+    JSON.stringify(core.cloudflareImagePayload("@cf/black-forest-labs/flux-1-schnell", { prompt: "cat", seed: 1, width: 1024, height: 576 })) ===
+      JSON.stringify({ prompt: "cat", steps: 4 }) &&
+    JSON.stringify(core.cloudflareImagePayload("@cf/leonardo/phoenix-1.0", { prompt: "cat", seed: 1, width: 1024, height: 576 })) ===
+      JSON.stringify({ prompt: "cat", seed: 1, width: 1024, height: 576 }) &&
+    core.cloudflareImageSquareOnly("@cf/black-forest-labs/flux-1-schnell") === true &&
+    core.cloudflareImageSquareOnly("@cf/leonardo/phoenix-1.0") === false &&
+    appSrc.includes("core.cloudflareImagePayload(model, { prompt, seed, width, height })") &&
+    appSrc.includes("core.cloudflareImageSquareOnly(modelValue)") &&
+    appSrc.includes("const flux1Square = core.cloudflareImageSquareOnly(cfModel)") &&
+    appSrc.includes("providerError && res.status >= 400 && res.status < 500"));
   check("image generation is abortable via Stop/Esc and shares one AbortController across providers",
     appSrc.includes("let imageAbort = null") && appSrc.includes("function abortImageGeneration") &&
     appSrc.includes("if (imageBusy) abortImageGeneration()") &&

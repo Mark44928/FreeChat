@@ -1500,9 +1500,14 @@ function syncImageModeUI() {
     const savedRatio = store.get(LS.imageRatio) || "square";
     ratioSel.value = IMAGE_RATIOS[savedRatio] ? savedRatio : "square";
     const ovh = modelValue === "ovh:sdxl";
-    ratioSel.disabled = ovh;
-    if (ovh) ratioSel.value = "square";
-    ratioSel.title = ovh ? "OVHcloud SDXL only generates square images" : "Image aspect ratio";
+    const fixedSquare = ovh || core.cloudflareImageSquareOnly(modelValue);
+    ratioSel.disabled = fixedSquare;
+    if (fixedSquare) ratioSel.value = "square";
+    ratioSel.title = ovh
+      ? "OVHcloud SDXL only generates square images"
+      : core.cloudflareImageSquareOnly(modelValue)
+        ? "FLUX.1 schnell always generates square images"
+        : "Image aspect ratio";
   }
   const hordeSel = $("#horde-model");
   if (hordeSel) hordeSel.hidden = !imageMode || !sel || modelValue !== "horde";
@@ -1801,7 +1806,7 @@ async function requestCloudflareImage(model, prompt, key, seed, width = 1024, he
     body = form;
   } else {
     headers["Content-Type"] = "application/json";
-    body = JSON.stringify({ prompt, seed, width, height });
+    body = JSON.stringify(core.cloudflareImagePayload(model, { prompt, seed, width, height }));
   }
   const gw = core.GATEWAYS.cloudflare;
   const proxies = gw.proxyPosts && gw.proxyPosts.length ? gw.proxyPosts : [""];
@@ -1809,7 +1814,30 @@ async function requestCloudflareImage(model, prompt, key, seed, width = 1024, he
   for (const px of proxies) {
     try {
       const res = await fetchWithTimeout(core.proxyUrl(px, target), { method: "POST", headers, body, signal }, 60000);
-      if (!res.ok) { lastErr = new Error(`HTTP ${res.status}`); continue; }
+      if (!res.ok) {
+        let detail = `HTTP ${res.status}`;
+        let raw = "";
+        try {
+          raw = await res.text();
+          if (raw) {
+            try {
+              const data = JSON.parse(raw);
+              const msg = (data?.errors && data.errors[0] && data.errors[0].message) || data?.error?.message || data?.message;
+              detail = msg ? `${detail}: ${String(msg).slice(0, 300)}` : `${detail}: ${raw.trim().slice(0, 300)}`;
+            } catch {
+              detail = `${detail}: ${raw.trim().slice(0, 300)}`;
+            }
+          }
+        } catch { /* keep status */ }
+        lastErr = new Error(detail);
+        let providerError = false;
+        try {
+          const data = JSON.parse(raw);
+          providerError = !!data && (Array.isArray(data.errors) || data.success === false);
+        } catch { /* proxy error, not Cloudflare */ }
+        if (providerError && res.status >= 400 && res.status < 500) break;
+        continue;
+      }
       const ctype = String(res.headers.get("content-type") || "").toLowerCase();
       if (ctype.includes("application/json")) {
         const data = await res.json();
@@ -1888,15 +1916,18 @@ async function generateImage(raw, opts = {}) {
   setMascot("thinking");
   const ts = Date.now();
   const pickedRatio = IMAGE_RATIOS[opts.ratio] ? opts.ratio : currentImageRatio();
-  const ratioKey = imageModel === "ovh:sdxl" ? "square" : pickedRatio;
+  const flux1Square = core.cloudflareImageSquareOnly(cfModel);
+  const ratioKey = imageModel === "ovh:sdxl" || flux1Square ? "square" : pickedRatio;
   const ratioDims = IMAGE_RATIOS[ratioKey] || IMAGE_RATIOS.square;
-  const dims = imageModel === "ovh:sdxl"
-    ? IMAGE_RATIOS.square
-    : imageModel === "horde"
-      ? { w: ratioDims.hordeW, h: ratioDims.hordeH }
-      : cfModel || hfSpace
-        ? { w: ratioDims.cfW, h: ratioDims.cfH }
-        : ratioDims;
+  const dims = flux1Square
+    ? { w: 1024, h: 1024 }
+    : imageModel === "ovh:sdxl"
+      ? IMAGE_RATIOS.square
+      : imageModel === "horde"
+        ? { w: ratioDims.hordeW, h: ratioDims.hordeH }
+        : cfModel || hfSpace
+          ? { w: ratioDims.cfW, h: ratioDims.cfH }
+          : ratioDims;
   const replaceIdx = Number.isInteger(opts.replaceIndex) ? opts.replaceIndex : -1;
   const reused = replaceIdx >= 0 && ownerChat.messages[replaceIdx] && ownerChat.messages[replaceIdx].image ? ownerChat.messages[replaceIdx] : null;
   let assistant;
