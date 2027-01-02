@@ -1243,6 +1243,17 @@ const runChat = async (rounds) => {
     !html.includes('id="key-stability"') && !html.includes('id="key-modelscope"') &&
     !html.includes('id="key-zhipu"') && !appSrc.includes("requestStabilityImage") &&
     !appSrc.includes("requestModelScopeImage") && !appSrc.includes("requestZhipuImage"));
+  check("more keyless image providers: Hugging Face Spaces (FLUX.1 schnell / FLUX.2 klein 4B) wired",
+    core.HF_IMAGE_SPACES.length === 2 &&
+    core.HF_IMAGE_SPACES.some((s) => s.id === "hf:black-forest-labs/FLUX.1-schnell" && s.host === "black-forest-labs-flux-1-schnell.hf.space") &&
+    core.HF_IMAGE_SPACES.some((s) => s.id === "hf:black-forest-labs/FLUX.2-klein-4B" && s.host === "black-forest-labs-flux-2-klein-4b.hf.space") &&
+    core.hfSpaceInferData("hf:black-forest-labs/FLUX.1-schnell", "apple", { seed: 5, width: 1024, height: 576 }).join("|") === "apple|5|false|1024|576|4" &&
+    core.hfSpaceInferData("hf:black-forest-labs/FLUX.2-klein-4B", "apple", { seed: 5, width: 1024, height: 576 }).join("|") === "apple||Distilled (4 steps)|5|false|1024|576|4|1|false" &&
+    core.hfImageSpace("hf:black-forest-labs/FLUX.1-schnell") === core.HF_IMAGE_SPACES[0] &&
+    appSrc.includes("async function requestHfSpaceImage") && appSrc.includes("/gradio_api/call/infer") &&
+    appSrc.includes("core.HF_IMAGE_SPACES.map(") && appSrc.includes("const hfSpace = core.hfImageSpace(pickedModel)") &&
+    appSrc.includes("parseGradioSse") && appSrc.includes("hfImageUrlFromData") &&
+    appSrc.includes("requestHfSpaceImage(pickedModel, prompt, seed, dims.w, dims.h, ac.signal)"));
   check("Cloudflare Workers AI free image models: list, URL and relay call wired",
     core.CF_IMAGE_MODELS.some((m) => m.id === "@cf/black-forest-labs/flux-1-schnell") &&
     core.CF_IMAGE_MODELS.some((m) => m.id === "@cf/leonardo/phoenix-1.0") &&

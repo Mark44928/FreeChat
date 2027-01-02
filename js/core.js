@@ -1633,6 +1633,45 @@ export function cloudflareImageUrl(model, key) {
   return `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(creds.account)}/ai/run/${id}`;
 }
 
+// Keyless public Hugging Face Spaces running on ZeroGPU (anonymous daily
+// quota). Their Gradio API is CORS-clean and needs no key. Each entry names
+// the Space host and its /infer endpoint; no model ids are guessed here.
+export const HF_IMAGE_SPACES = [
+  {
+    id: "hf:black-forest-labs/FLUX.1-schnell",
+    space: "black-forest-labs/FLUX.1-schnell",
+    host: "black-forest-labs-flux-1-schnell.hf.space",
+    label: "FLUX.1 schnell — Hugging Face Space (keyless demo)",
+  },
+  {
+    id: "hf:black-forest-labs/FLUX.2-klein-4B",
+    space: "black-forest-labs/FLUX.2-klein-4B",
+    host: "black-forest-labs-flux-2-klein-4b.hf.space",
+    label: "FLUX.2 klein 4B — Hugging Face Space (keyless demo)",
+  },
+];
+
+export function hfImageSpace(model) {
+  const id = String(model || "").trim();
+  return HF_IMAGE_SPACES.find((s) => s.id === id) || null;
+}
+
+// Gradio /infer positional payload for a Space. Width/height are multiples
+// of 32 inside the sliders' 256..2048 range; seed uses the Space's 31-bit
+// positive range (0 asks the Space to randomize when randomize_seed=true).
+export function hfSpaceInferData(model, prompt, { seed = 0, width = 1024, height = 1024 } = {}) {
+  const space = hfImageSpace(model);
+  if (!space) return null;
+  const dim = (v, d) => Math.max(256, Math.min(2048, Math.round((Number(v) || d) / 32) * 32));
+  const w = dim(width, 1024);
+  const h = dim(height, 1024);
+  const s = Math.max(0, Math.floor(Number(seed) || 0)) % 2147483647;
+  if (space.id.endsWith("FLUX.2-klein-4B")) {
+    return [String(prompt || ""), [], "Distilled (4 steps)", s, false, w, h, 4, 1.0, false];
+  }
+  return [String(prompt || ""), s, false, w, h, 4];
+}
+
 // Keyless Pollinations image endpoint (verified CORS-clean 2026).
 export function imageUrl(prompt, { width = 768, height = 768, seed } = {}) {
   const text = String(prompt || "").trim();

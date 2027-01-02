@@ -1371,6 +1371,7 @@ function normalizeImageModel(id) {
   const raw = String(id || "").trim();
   if (raw === "pollinations" || raw === "horde" || raw === "ovh:sdxl") return raw;
   if (raw.startsWith("horde:")) return raw.slice(6).trim() ? raw : "horde";
+  if (core.hfImageSpace(raw)) return raw;
   if (core.CF_IMAGE_MODELS.some((m) => m.id === raw)) return raw;
   return "";
 }
@@ -1393,6 +1394,8 @@ function imageModelLabel(id) {
   if (id === "horde") return "AI Horde";
   if (String(id || "").startsWith("horde:")) return `AI Horde · ${String(id).slice(6)}`;
   if (id === "ovh:sdxl") return "OVHcloud SDXL";
+  const hf = core.hfImageSpace(id);
+  if (hf) return hf.label;
 
   const found = core.CF_IMAGE_MODELS.find((m) => m.id === id);
   return found ? found.label : id;
@@ -1470,6 +1473,9 @@ function populateImageModels() {
     `<option value="pollinations">Pollinations — keyless</option>` +
     `<option value="horde">AI Horde — keyless, queue</option>` +
     `<option value="ovh:sdxl">Stable Diffusion XL — free (OVHcloud)</option>` +
+    core.HF_IMAGE_SPACES.map(
+      (s) => `<option value="${escapeAttr(s.id)}">${escapeHtml(s.label)}</option>`
+    ).join("") +
 
     core.CF_IMAGE_MODELS.map(
       (m) => `<option value="${escapeAttr(m.id)}">${escapeHtml(m.label)} — Cloudflare</option>`
@@ -1518,6 +1524,116 @@ function syncImageModeUI() {
   const card = $("#onboard-card");
   if (card) card.hidden = state.onboarded || imageMode;
   rollSuggestions(current);
+}
+
+function gradioErrorMessage(raw) {
+  const text = String(raw || "").trim();
+  if (!text) return "Hugging Face Space failed";
+  try {
+    const v = JSON.parse(text);
+    if (Array.isArray(v)) {
+      const parts = v.map((x) => (typeof x === "string" ? x : x && x.message ? x.message : "")).filter(Boolean);
+      if (parts.length) return parts.join(" ").slice(0, 500);
+    }
+    if (v && typeof v === "object" && v.message) return String(v.message).slice(0, 500);
+    if (typeof v === "string" && v.trim()) return v.trim().slice(0, 500);
+  } catch {
+    /* plain text */
+  }
+  return text.slice(0, 500);
+}
+
+function parseGradioSse(body) {
+  let event = "";
+  let dataLines = [];
+  let lastData = null;
+  let error = "";
+  const flush = () => {
+    if (!event && !dataLines.length) return;
+    const raw = dataLines.join("\n").trim();
+    if (event === "error" && raw) error = gradioErrorMessage(raw);
+    else if (raw && event !== "heartbeat") {
+      try {
+        const parsed = JSON.parse(raw);
+        if (event === "complete" || lastData === null) lastData = parsed;
+      } catch {
+        /* ignore non-JSON keepalives */
+      }
+    }
+    event = "";
+    dataLines = [];
+  };
+  for (const line of String(body || "").split(/\r?\n/)) {
+    if (!line) { flush(); continue; }
+    if (line.startsWith("event:")) event = line.slice(6).trim();
+    else if (line.startsWith("data:")) dataLines.push(line.slice(5).replace(/^ /, ""));
+  }
+  flush();
+  return { data: lastData, error };
+}
+
+function hfImageUrlFromData(data, host) {
+  const find = (v) => {
+    if (!v) return "";
+    if (typeof v === "string") {
+      if (/^https?:\/\//i.test(v)) return v;
+      if (v.startsWith("/") && host) return `https://${host}${v}`;
+      return "";
+    }
+    if (Array.isArray(v)) {
+      for (const x of v) {
+        const u = find(x);
+        if (u) return u;
+      }
+      return "";
+    }
+    if (typeof v === "object") {
+      if (typeof v.url === "string") {
+        const u = find(v.url);
+        if (u) return u;
+      }
+      for (const k of ["image", "images", "data", "path"]) {
+        const u = find(v[k]);
+        if (u) return u;
+      }
+    }
+    return "";
+  };
+  return find(data);
+}
+
+async function requestHfSpaceImage(spaceId, prompt, seed, width, height, signal) {
+  const space = core.hfImageSpace(spaceId);
+  if (!space) throw new Error("Unknown Hugging Face image Space");
+  const endpoint = `https://${space.host}/gradio_api/call/infer`;
+  const data = core.hfSpaceInferData(spaceId, prompt, { seed, width, height });
+  const post = await fetchWithTimeout(
+    endpoint,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ data }),
+      signal,
+    },
+    30000
+  );
+  if (!post.ok) throw new Error(`Hugging Face Space submit failed (HTTP ${post.status})`);
+  const job = await post.json().catch(() => null);
+  const eventId = job && job.event_id;
+  if (!eventId) throw new Error(gradioErrorMessage(job && (job.error || job.message)) || "Hugging Face Space did not return an event id");
+  const streamRes = await fetchWithTimeout(
+    `${endpoint}/${encodeURIComponent(eventId)}`,
+    { headers: { Accept: "text/event-stream" }, signal },
+    150000
+  );
+  if (!streamRes.ok) throw new Error(`Hugging Face Space stream failed (HTTP ${streamRes.status})`);
+  const parsed = parseGradioSse(await streamRes.text());
+  if (parsed.error) throw new Error(parsed.error);
+  const imageUrl = hfImageUrlFromData(parsed.data, space.host);
+  if (!imageUrl) throw new Error("Hugging Face Space returned no image — the anonymous ZeroGPU quota may be used up.");
+  const imgRes = await fetchWithTimeout(imageUrl, { signal }, 60000);
+  if (!imgRes.ok) throw new Error(`Hugging Face image download failed (HTTP ${imgRes.status})`);
+  return await readAsImageDataUrl(await imgRes.blob());
 }
 
 async function readAsImageDataUrl(blob) {
@@ -1733,6 +1849,7 @@ async function generateImage(raw, opts = {}) {
       ? String(($("#horde-model") && $("#horde-model").value) || "")
       : "";
   const imageModel = pickedModel.startsWith("horde") ? "horde" : pickedModel;
+  const hfSpace = core.hfImageSpace(pickedModel);
   const cfModel = pickedModel.startsWith("@cf/") ? pickedModel : "";
   const cfKey = cfModel ? String(state.keys.cloudflare || "").trim() : "";
   if (cfModel && !core.cloudflareImageUrl(cfModel, cfKey)) {
@@ -1777,7 +1894,7 @@ async function generateImage(raw, opts = {}) {
     ? IMAGE_RATIOS.square
     : imageModel === "horde"
       ? { w: ratioDims.hordeW, h: ratioDims.hordeH }
-      : cfModel
+      : cfModel || hfSpace
         ? { w: ratioDims.cfW, h: ratioDims.cfH }
         : ratioDims;
   const replaceIdx = Number.isInteger(opts.replaceIndex) ? opts.replaceIndex : -1;
@@ -1908,6 +2025,15 @@ async function generateImage(raw, opts = {}) {
     String((err && err.message) || err)
   );
   ac.signal.addEventListener("abort", onAbort, { once: true });
+  if (hfSpace) {
+    try {
+      const dataUrl = await requestHfSpaceImage(pickedModel, prompt, seed, dims.w, dims.h, ac.signal);
+      finish(dataUrl);
+    } catch (err) {
+      if (!ac.signal.aborted) fail(errText(err), errKind(err));
+    }
+    return;
+  }
   if (cfModel) {
     try {
       const dataUrl = await requestCloudflareImage(cfModel, prompt, cfKey, seed, dims.w, dims.h, ac.signal);
