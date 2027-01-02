@@ -208,7 +208,13 @@ const streamTilde = app.splitStreamBlocks("~~~py\nprint(1)\n~~~\nno blank");
 check("stream splitter handles tilde fences too",
   streamTilde.stable.includes("print(1)") && streamTilde.tail === "no blank" && streamTilde.fence === false);
 check("stream tail has a rendered-markdown mode",
-  appSrc.includes("stream-tail-md") && appSrc.includes("tailNode.innerHTML = linkifyCitations(renderMarkdown(tail), sources)"));
+  appSrc.includes("stream-tail-md") && appSrc.includes("const streamOpts = { streaming: true };") && appSrc.includes("tailNode.innerHTML = linkifyCitations(renderMarkdown(tail, streamOpts), sources)"));
+check("Run app stays out of live-streamed code blocks until the reply completes",
+  mdSrc.includes("md.renderer.rules.fence = (tokens, idx, options, env)") &&
+  mdSrc.includes("isApp && !(env && env.streaming)") &&
+  mdSrc.includes("opts && opts.streaming ? { streaming: true } : {}") &&
+  appSrc.includes("linkifyCitations(renderMarkdown(stable, streamOpts), sources)") &&
+  !appSrc.includes("renderMarkdown(cleanBody) && streamOpts"));
 check("wire history turns generated image turns into text placeholders (no empty assistant turns)",
   (() => {
     const rows = app.wireHistory({ messages: [

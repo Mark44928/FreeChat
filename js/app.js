@@ -60,8 +60,22 @@ const LS = {
 // theme and picks across the rename. Old keys are left in place (harmless).
 const store = {
   get(k) { try { return localStorage.getItem(k); } catch { return null; } },
-  set(k, v) { try { localStorage.setItem(k, v); } catch { /* private mode */ } },
-  remove(k) { try { localStorage.removeItem(k); } catch { /* private mode */ } },
+  set(k, v) {
+    try { localStorage.setItem(k, v); return true; }
+    catch (err) {
+      const quota = err && (err.name === "QuotaExceededError" || err.code === 22 || err.code === 1014);
+      if (quota) {
+        // A full quota must never break a setting write or startup: drop
+        // rebuildable catalogs first, then retry once.
+        for (const cacheKey of [LS.gateCache, LS.modelIdx]) {
+          try { localStorage.removeItem(cacheKey); } catch { /* ignore */ }
+        }
+        try { localStorage.setItem(k, v); return true; } catch { /* still full */ }
+      }
+      return false;
+    }
+  },
+  remove(k) { try { localStorage.removeItem(k); return true; } catch { return false; } },
 };
 
 function migrateStorage() {
@@ -161,19 +175,15 @@ function refreshStreamControls() {
   if (stopBtn) stopBtn.hidden = !live && !imageBusy;
 }
 
-try {
-  for (const gw of Object.values(core.GATEWAYS)) {
-    if (gw.keyed) state.keys[gw.id] = localStorage.getItem(core.memoryKey(gw.id)) || "";
-  }
-} catch { /* private mode: keys stay in memory */ }
+for (const gw of Object.values(core.GATEWAYS)) {
+  if (gw.keyed) state.keys[gw.id] = store.get(core.memoryKey(gw.id)) || "";
+}
 
 function saveKey(id, value) {
   const v = (value || "").trim();
   state.keys[id] = v;
-  try {
-    if (v) localStorage.setItem(core.memoryKey(id), v);
-    else localStorage.removeItem(core.memoryKey(id));
-  } catch { /* keep in-memory only */ }
+  if (v) store.set(core.memoryKey(id), v);
+  else store.remove(core.memoryKey(id));
 }
 
 let current = null; // active chat object
@@ -575,12 +585,7 @@ function storableChats(compactGenerated = true) {
 
 function saveChats() {
   const payload = JSON.stringify(storableChats());
-  let mirrorSaved = true;
-  try {
-    localStorage.setItem(LS.chats, payload);
-  } catch {
-    mirrorSaved = false; // quota: IDB (below) is the spill target, never drop chats
-  }
+  const mirrorSaved = store.set(LS.chats, payload); // quota: IDB (below) is the spill target, never drop chats
   // Full-fidelity IndexedDB backup (async, large quota). Secret/shared chats
   // are filtered inside saveFullChats. Without IndexedDB the compact mirror
   // is the only store, so an overflow can only warn.
@@ -651,7 +656,7 @@ function newChat(secret = false) {
   };
   state.chats.unshift(c);
   state.activeId = c.id;
-  if (!c.secret) localStorage.setItem(LS.active, c.id);
+  if (!c.secret) store.set(LS.active, c.id);
   saveChats();
   return c;
 }
@@ -686,7 +691,7 @@ let modelsLoading = null; // in-flight loadModels dedupe
 
 function loadGateCache() {
   try {
-    const raw = localStorage.getItem(LS.gateCache);
+    const raw = store.get(LS.gateCache);
     if (!raw) return;
     const saved = JSON.parse(raw);
     if (saved && typeof saved === "object") gateCache = saved;
@@ -694,9 +699,7 @@ function loadGateCache() {
 }
 
 function saveGateCache() {
-  try {
-    localStorage.setItem(LS.gateCache, JSON.stringify(gateCache));
-  } catch { /* quota/private mode: keep in memory */ }
+  store.set(LS.gateCache, JSON.stringify(gateCache));
 }
 
 function fetchWithTimeout(url, opts = {}, ms = GATE_TIMEOUT_MS) {
@@ -723,7 +726,7 @@ function fetchWithTimeout(url, opts = {}, ms = GATE_TIMEOUT_MS) {
 
 function loadCachedIndex() {
   try {
-    const raw = localStorage.getItem(LS.modelIdx);
+    const raw = store.get(LS.modelIdx);
     if (!raw) return null;
     const saved = JSON.parse(raw);
     if (saved && saved.at && saved.idx) {
@@ -745,9 +748,7 @@ function refreshIndex() {
       const idx = core.buildModelIndex(catalog);
       modelIndex = idx;
       indexFresh = true;
-      try {
-        localStorage.setItem(LS.modelIdx, JSON.stringify({ at: Date.now(), idx }));
-      } catch { /* quota/private mode: keep in memory */ }
+      store.set(LS.modelIdx, JSON.stringify({ at: Date.now(), idx }));
       return true;
     } catch {
       return false;
@@ -1177,6 +1178,7 @@ function citationKey(sources) {
 
 function paintStreamBubble(el, text, state, sources = []) {
   if (!el) return;
+  const streamOpts = { streaming: true };
   const srcKey = citationKey(sources);
   if (state.sourcesKey !== srcKey) {
     state.sourcesKey = srcKey;
@@ -1187,7 +1189,7 @@ function paintStreamBubble(el, text, state, sources = []) {
   const { stable, tail, fence } = splitStreamBlocks(text);
   if (stable !== state.stable) {
     state.stable = stable;
-    state.html = stable ? linkifyCitations(renderMarkdown(stable), sources) : "";
+    state.html = stable ? linkifyCitations(renderMarkdown(stable, streamOpts), sources) : "";
   }
   if (el._smStable !== state.stable) {
     el._smStable = state.stable;
@@ -1203,7 +1205,7 @@ function paintStreamBubble(el, text, state, sources = []) {
     if (tailNode._smTail !== tail || tailNode._smSrcKey !== srcKey) {
       tailNode._smTail = tail;
       tailNode._smSrcKey = srcKey;
-      tailNode.innerHTML = linkifyCitations(renderMarkdown(tail), sources);
+      tailNode.innerHTML = linkifyCitations(renderMarkdown(tail, streamOpts), sources);
     }
     if (tailNode._smMd !== true) {
       tailNode._smMd = true;
@@ -2138,8 +2140,8 @@ function renderModels() {
     btn.addEventListener("click", () => {
       state.gateway = btn.dataset.gate;
       state.model = btn.dataset.id;
-      localStorage.setItem(LS.gate, state.gateway);
-      localStorage.setItem(LS.model, state.model);
+      store.set(LS.gate, state.gateway);
+      store.set(LS.model, state.model);
       closeModelSheet();
       renderModels();
       renderModelPill();
@@ -2203,9 +2205,7 @@ function persistCustom() {
     } else {
       state.custom = raw;
     }
-    try {
-      localStorage.setItem(LS.custom, state.custom);
-    } catch {}
+    store.set(LS.custom, state.custom);
     if (current) saveChats();
   }, 250);
 }
@@ -2793,7 +2793,7 @@ function speechChunks(text) {
 function pickVoice() {
   const voices = window.speechSynthesis?.getVoices?.() || [];
   if (!voices.length) return null;
-  const saved = localStorage.getItem(LS.ttsVoice);
+  const saved = store.get(LS.ttsVoice);
   if (saved) {
     const v = voices.find((x) => x.voiceURI === saved || x.name === saved);
     if (v) return v;
@@ -3268,6 +3268,7 @@ async function send(text, presetFiles) {
         const lastWrap = $("#messages").lastElementChild;
         const visibleBubble = lastWrap && typeof lastWrap.querySelector === "function" ? lastWrap.querySelector(".bubble") : null;
         if (visibleBubble) bubble = visibleBubble;
+        const stayPinned = scrollPinned;
         if (bubble) paintStreamBubble(bubble, assistant.content, streamPaintState, Array.isArray(assistant.sources) ? assistant.sources : []);
         // Preview OFF: skip the live think-body paint entirely (the block
         // stays open with its static "Thinking…" label; the reasoning still
@@ -3290,7 +3291,8 @@ async function send(text, presetFiles) {
               : thinkLabel.textContent;
           }
         }
-        scrollToBottom();
+        if (stayPinned) scrollToBottom({ force: true });
+        else scrollToBottom();
       });
     };
     reqMessages = [
@@ -3473,7 +3475,7 @@ function forkFromMessage(index) {
   state.chats.unshift(fork);
   state.activeId = fork.id;
   current = fork;
-  if (!fork.secret) localStorage.setItem(LS.active, fork.id);
+  if (!fork.secret) store.set(LS.active, fork.id);
   saveChats();
   renderChatList();
   renderChat();
@@ -3614,7 +3616,7 @@ export function switchToChat(id) {
   if (!c) return;
   closeImageViewer();
   state.activeId = id;
-  if (!c.secret) localStorage.setItem(LS.active, id);
+  if (!c.secret) store.set(LS.active, id);
   current = c;
   restoreDraft();
   renderChatList();
@@ -3962,8 +3964,8 @@ function deleteChat(id) {
   if (state.activeId === id) {
     const next = state.chats.find((c) => !c.secret) || state.chats[0] || null;
     state.activeId = next?.id || null;
-    if (next && !next.secret) localStorage.setItem(LS.active, next.id);
-    else if (!next) localStorage.setItem(LS.active, "");
+    if (next && !next.secret) store.set(LS.active, next.id);
+    else if (!next) store.set(LS.active, "");
     current = next;
     if (!current) current = newChat(false);
     restoreDraft();
@@ -4014,7 +4016,7 @@ function clearAllChats() {
   const kept = state.chats.filter((c) => c.secret);
   state.chats = kept;
   state.activeId = kept[0]?.id || null;
-  localStorage.removeItem(LS.chats);
+  store.remove(LS.chats);
   store.set(LS.active, "");
   current = kept[0] || newChat(false);
   // Drafts of the deleted chats go with them; secret chats keep theirs.
@@ -4896,7 +4898,7 @@ export function applyFont(f) {
   // honest place to switch back, and the custom family should not linger.
   if (customFont) dropCustomFontState();
   document.documentElement.setAttribute("data-font", f);
-  localStorage.setItem(LS.font, f);
+  store.set(LS.font, f);
   const sel = $("#fontstyle");
   if (sel) sel.value = f;
 }
@@ -5472,7 +5474,7 @@ function setSidebar(open) {
   const mobile = window.matchMedia("(max-width: 839px)").matches;
   // The stored preference is a desktop rail preference; a phone toggle must
   // not hide the rail later on a wide screen.
-  if (!mobile) localStorage.setItem(LS.sidebar, open ? "open" : "closed");
+  if (!mobile) store.set(LS.sidebar, open ? "open" : "closed");
   $("#scrim")?.classList.toggle("show", !!open && mobile);
   const toggle = $("#sidebar-toggle");
   if (toggle) toggle.setAttribute("aria-expanded", String(!!open));
@@ -5511,8 +5513,8 @@ function exitTemporary() {
   state.chats = state.chats.filter((c) => c.id !== id);
   const next = state.chats.find((c) => !c.secret) || null;
   state.activeId = next?.id || null;
-  if (next) localStorage.setItem(LS.active, next.id);
-  else localStorage.setItem(LS.active, "");
+  if (next) store.set(LS.active, next.id);
+  else store.set(LS.active, "");
   current = next || newChat(false);
   saveChats();
   renderChatList();
@@ -5567,6 +5569,7 @@ function thinkBlockHtml(reasoning, ms, open) {
 // Jump-to-latest pill. Sending your own message re-pins instantly.
 let scrollPinned = true;
 let jumpBtn = null;
+let lastAutoScrollTop = -1;
 
 function paintJump() {
   if (!jumpBtn) return;
@@ -5601,6 +5604,16 @@ function ensureJumpBtn() {
     () => {
       const area = $("#chat-scroll");
       const gap = area.scrollHeight - area.scrollTop - area.clientHeight;
+      // A streamed code block can change layout right after our own snap;
+      // that scroll event is not the reader scrolling up. Re-pin instead of
+      // silently stopping the live follow.
+      if (scrollPinned && lastAutoScrollTop >= 0 && Math.abs(area.scrollTop - lastAutoScrollTop) < 2 && gap > 80) {
+        area.scrollTop = area.scrollHeight;
+        lastAutoScrollTop = area.scrollTop;
+        paintJump();
+        return;
+      }
+      lastAutoScrollTop = -1;
       scrollPinned = gap < 80;
       paintJump();
     },
@@ -5617,6 +5630,7 @@ function scrollToBottom({ force = false } = {}) {
     return;
   }
   area.scrollTop = area.scrollHeight;
+  lastAutoScrollTop = area.scrollTop;
   paintJump();
 }
 function autoGrow() {
@@ -6152,13 +6166,7 @@ export function loadMiniApps() {
   }
 }
 function writeMiniAppMirror(list) {
-  let ok = true;
-  try {
-    if (list.length) localStorage.setItem(LS.miniapps, JSON.stringify(list));
-    else localStorage.removeItem(LS.miniapps);
-  } catch {
-    ok = false;
-  }
+  const ok = list.length ? store.set(LS.miniapps, JSON.stringify(list)) : (store.remove(LS.miniapps), true);
   miniAppMemory = ok ? null : list.slice();
   return ok;
 }
@@ -6446,7 +6454,7 @@ function cmdkActions() {
     { label: "Find in chat", hint: "Ctrl+F", run: () => openFindBar() },
     { label: "Focus composer", hint: "type", run: () => $("#input")?.focus() },
     { label: "Toggle theme", hint: "next built-in", run: () => {
-        const cur = localStorage.getItem(LS.theme) || "default";
+        const cur = store.get(LS.theme) || "default";
         const next = THEMES[(THEMES.indexOf(cur) + 1 + THEMES.length) % THEMES.length];
         applyTheme(next);
         toast("Theme: " + next, "info", 1800);
@@ -6648,7 +6656,7 @@ function wire() {
   });
   $("#effort").addEventListener("change", (e) => {
     state.effort = e.target.value;
-    localStorage.setItem(LS.effort, state.effort);
+    store.set(LS.effort, state.effort);
   });
   $("#theme").addEventListener("change", (e) => applyTheme(e.target.value));
   $("#custom-theme-new")?.addEventListener("click", openCustomThemeEditor);
@@ -7020,7 +7028,7 @@ function wire() {
     if (!mobile) {
       document.documentElement.setAttribute(
         "data-sidebar",
-        localStorage.getItem(LS.sidebar) || "open"
+        store.get(LS.sidebar) || "open"
       );
     }
     $("#scrim")?.classList.toggle(
@@ -7037,9 +7045,9 @@ async function boot() {
   injectCustomThemeStyles();
   syncThemePicker();
   renderCustomThemeList();
-  applyTheme(resolveThemeId(localStorage.getItem(LS.theme) || "default"));
+  applyTheme(resolveThemeId(store.get(LS.theme) || "default"));
   initTimedThemes();
-  applyFont(localStorage.getItem(LS.font) || "default");
+  applyFont(store.get(LS.font) || "default");
   // Saved-font presets must exist (and be listed) BEFORE the active-font
   // restore so the picker can show the matching saved entry, never a
   // dangling "Custom" state.
@@ -7061,7 +7069,7 @@ async function boot() {
   githubMcp.ghSetReadonly(store.get(LS.ghReadonly) !== "off");
   // Phones always start with the drawer closed; a stored "open" is a desktop
   // preference and would cover the whole screen on a phone.
-  const storedSidebar = localStorage.getItem(LS.sidebar);
+  const storedSidebar = store.get(LS.sidebar);
   const isMobile = window.matchMedia("(max-width: 839px)").matches;
   setSidebar(isMobile ? false : storedSidebar !== "closed");
   syncCustomBox();

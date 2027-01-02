@@ -290,11 +290,16 @@ for (const f of ["google-sans", "google-sans-flex"]) {
     && (cssSrcForFonts.match(new RegExp(`\\[data-font="${f}"\\]`, "g")) || []).length >= 1);
 }
 check("google fonts css2 link loads both new families", html.includes("family=Google+Sans:wght@") && html.includes("family=Google+Sans+Flex:"));
+check("storage quota: every direct localStorage access lives inside the guarded store/shim",
+  appSrc.includes("err.name === \"QuotaExceededError\"") &&
+  appSrc.includes("for (const cacheKey of [LS.gateCache, LS.modelIdx])") &&
+  appSrc.includes("const mirrorSaved = store.set(LS.chats, payload)") &&
+  !/localStorage\.(setItem|getItem|removeItem)/.test(appSrc.replace(/const store = \{[\s\S]*?\n\};/, "").replace(/<script id=\\"freechat-miniapp-shim\\">[\s\S]*?<\/script>/, "")));
 check("applyFont contract: data-font + fc-font + select sync",
   appSrc.includes("function applyFont(f) {")
   && appSrc.includes("f = FONT_ALIASES[f] || f;")
   && appSrc.includes('document.documentElement.setAttribute("data-font", f);')
-  && appSrc.includes("localStorage.setItem(LS.font, f);")
+  && appSrc.includes("store.set(LS.font, f);")
   && appSrc.includes("sel.value = f;")
   && appSrc.includes('$("#fontstyle")?.addEventListener("change", (e) => applyFont(e.target.value));'));
 const readmeFontCounts = [...readFileSync(join(ROOT, "README.md"), "utf8").matchAll(/(\d+) font styles/g)].map((m) => Number(m[1]));
@@ -553,6 +558,12 @@ check("no geolocation in app", !appSrc.includes("getCurrentPosition") && !appSrc
 check("old-computer theme + font styles wired", appSrc.includes('"old-computer"') && appSrc.includes("applyFont") && html.includes('id="fontstyle"') && readFileSync(join(ROOT, "css/styles.css"), "utf8").includes('[data-theme="old-computer"]') && readFileSync(join(ROOT, "css/styles.css"), "utf8").includes('[data-font="pixel"]'));
 check("jump-to-latest can be disabled in Settings", appSrc.includes("applyJump") && html.includes('id="jump-toggle"') && appSrc.includes('data-jump'));
 check("sticky scroll with jump-to-latest", appSrc.includes("scrollPinned") && appSrc.includes("jump-latest") && appSrc.includes("paintJump") && readFileSync(join(ROOT, "css/styles.css"), "utf8").includes(".jump-latest"));
+check("streamed code blocks never unpin live follow",
+  appSrc.includes("const stayPinned = scrollPinned;") &&
+  appSrc.includes("if (stayPinned) scrollToBottom({ force: true });") &&
+  appSrc.includes("let lastAutoScrollTop = -1;") &&
+  appSrc.includes("lastAutoScrollTop = area.scrollTop;") &&
+  appSrc.includes("Math.abs(area.scrollTop - lastAutoScrollTop) < 2 && gap > 80"));
 check("jump pill entrance keeps centering transform", readFileSync(join(ROOT, "css/styles.css"), "utf8").includes("@keyframes merit-in") && readFileSync(join(ROOT, "css/styles.css"), "utf8").includes("translateX(-50%) translateY"));
 check("current model resolves gate+id exactly (no cross-gate fallback)", appSrc.includes("(m) => m.id === state.model && m.gate === state.gateway") && !appSrc.includes("state.models.find((m) => m.id === state.model) ||")); 
 check("copy button shows check feedback", appSrc.includes("Copied ✓") && appSrc.includes("is-copied"));
@@ -1251,8 +1262,9 @@ const runChat = async (rounds) => {
     appSrc.includes("assistant.failMsg = \"Image generation stopped.\""));
   check("citations: live streaming linkify, grouped/ranges and anchor-safe rendering wired",
     appSrc.includes("function paintStreamBubble(el, text, state, sources = [])") &&
-    appSrc.includes("linkifyCitations(renderMarkdown(stable), sources)") &&
-    appSrc.includes("linkifyCitations(renderMarkdown(tail), sources)") &&
+    appSrc.includes("const streamOpts = { streaming: true };") &&
+    appSrc.includes("linkifyCitations(renderMarkdown(stable, streamOpts), sources)") &&
+    appSrc.includes("linkifyCitations(renderMarkdown(tail, streamOpts), sources)") &&
     appSrc.includes("function citationKey(sources)") &&
     appSrc.includes("onSources: (sources) => {") &&
     readFileSync(join(ROOT, "js/chat.js"), "utf8").includes("onSources(sourcesOut.slice())") &&

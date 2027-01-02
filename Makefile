@@ -23,6 +23,7 @@ test:
 	@node tests/test_timed_themes.mjs
 
 	@node --loader ./tests/loader.mjs tests/boot-smoke.mjs 2>/dev/null || node --experimental-loader ./tests/loader.mjs tests/boot-smoke.mjs
+	@node --loader ./tests/loader.mjs tests/test_app_quota.mjs 2>/dev/null || node --experimental-loader ./tests/loader.mjs tests/test_app_quota.mjs
 	@node --loader ./tests/loader.mjs tests/test_app_citations.mjs 2>/dev/null || node --experimental-loader ./tests/loader.mjs tests/test_app_citations.mjs
 	@node --loader ./tests/loader.mjs tests/test_app_export.mjs 2>/dev/null || node --experimental-loader ./tests/loader.mjs tests/test_app_export.mjs
 	@node --loader ./tests/loader.mjs tests/test_app_custom_themes.mjs 2>/dev/null || node --experimental-loader ./tests/loader.mjs tests/test_app_custom_themes.mjs

@@ -27,7 +27,7 @@ function highlighted(code, lang) {
   return md.utils.escapeHtml(code);
 }
 
-md.renderer.rules.fence = (tokens, idx) => {
+md.renderer.rules.fence = (tokens, idx, options, env) => {
   const token = tokens[idx];
   const info = (token.info || "").trim();
   const lang = info ? info.split(/\s+/)[0] : "";
@@ -36,7 +36,7 @@ md.renderer.rules.fence = (tokens, idx) => {
   const label = md.utils.escapeHtml(lang || "code");
   const cls = lang ? `hljs language-${lang}` : "hljs";
   const inner = highlighted(token.content, lang);
-  const run = isApp ? `<button class="app-run-btn" type="button" data-app-run title="Run this HTML in a sandboxed Mini App">Run app</button>` : "";
+  const run = isApp && !(env && env.streaming) ? `<button class="app-run-btn" type="button" data-app-run title="Run this HTML in a sandboxed Mini App">Run app</button>` : "";
   // Long blocks collapse to a fixed height with a Show-all toggle; the full
   // code stays in the DOM (Copy and Run app always act on the whole block).
   const lineCount = token.content ? token.content.split("\n").length - (token.content.endsWith("\n") ? 1 : 0) : 0;
@@ -52,8 +52,8 @@ md.renderer.rules.fence = (tokens, idx) => {
   );
 };
 
-export function renderMarkdown(src) {
-  return md.render(String(src || ""));
+export function renderMarkdown(src, opts) {
+  return md.render(String(src || ""), opts && opts.streaming ? { streaming: true } : {});
 }
 
 // Highlight a code/text snippet for attachment previews (same hljs path
